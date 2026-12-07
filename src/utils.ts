@@ -1,3 +1,9 @@
+/** A mutable indexed numeric buffer (e.g. `Float32Array`, `Float64Array`, or `number[]`). */
+export interface MutableArrayLike<T> {
+  [index: number]: T;
+  readonly length: number;
+}
+
 /** Converts degrees to radians. */
 export function degToRad(deg: number): number {
   return deg * (Math.PI / 180);

@@ -1,3 +1,5 @@
+import type { MutableArrayLike } from "../utils.js";
+
 /** A mutable 2D vector-like object with `x` and `y` components. */
 export interface Vec2Like {
   x: number;
@@ -8,12 +10,6 @@ export interface Vec2Like {
 export interface ReadonlyVec2 {
   readonly x: number;
   readonly y: number;
-}
-
-/** A mutable indexed numeric buffer (e.g. `Float32Array`, `Float64Array`, or `number[]`). */
-export interface MutableArrayLike<T> {
-  [index: number]: T;
-  readonly length: number;
 }
 
 /**
