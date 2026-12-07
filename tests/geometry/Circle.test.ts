@@ -201,7 +201,7 @@ describe("Circle", () => {
       expect(c.center).toEqual({ x: 2, y: 1.5 });
       expect(c.radius).toBeCloseTo(2.5);
       for (const p of pts) {
-        expect(c.containsPoint(p)).toBe(true);
+        expect(c.distanceToPoint(p)).toBe(0);
       }
     });
 
@@ -233,29 +233,6 @@ describe("Circle", () => {
   });
 
   describe("spatial queries", () => {
-    it("tests point containment, circle containment, and circle intersection", () => {
-      const c = new Circle({ x: 1, y: 2 }, 5);
-
-      expect(c.containsPoint({ x: 1, y: 2 })).toBe(true);
-      expect(c.containsPoint({ x: 6, y: 2 })).toBe(true); // on boundary
-      expect(c.containsPoint({ x: 6.01, y: 2 })).toBe(false);
-
-      expect(c.containsCircle(new Circle({ x: 2, y: 2 }, 4))).toBe(true); // tangent inside
-      expect(c.containsCircle(new Circle({ x: 2, y: 2 }, 4.1))).toBe(false);
-      expect(c.containsCircle(new Circle({ x: 1, y: 2 }, 6))).toBe(false);
-
-      expect(c.intersectsCircle(new Circle({ x: 9, y: 2 }, 3))).toBe(true); // tangent outside
-      expect(c.intersectsCircle(new Circle({ x: 9, y: 2 }, 2.99))).toBe(false);
-      expect(c.intersectsCircle(new Circle({ x: 1, y: 2 }, 1))).toBe(true);
-
-      const empty = new Circle().makeEmpty();
-      expect(empty.containsPoint({ x: 0, y: 0 })).toBe(false);
-      expect(empty.containsCircle(c)).toBe(false);
-      expect(c.containsCircle(empty)).toBe(false);
-      expect(empty.intersectsCircle(c)).toBe(false);
-      expect(c.intersectsCircle(empty)).toBe(false);
-    });
-
     it("computes signedDistanceToPoint, distanceToPoint, clampPoint, and pointAtAngle", () => {
       const c = new Circle({ x: 1, y: 2 }, 5);
 
@@ -366,9 +343,6 @@ describe("Circle", () => {
       expect(Circle.circumference(a)).toBeCloseTo(4 * Math.PI);
       expect(Circle.area(a)).toBeCloseTo(4 * Math.PI);
       expect(Circle.isEmpty(a)).toBe(false);
-      expect(Circle.containsPoint(a, { x: 1, y: 0 })).toBe(true);
-      expect(Circle.containsCircle(a, { center: { x: 0, y: 0 }, radius: 1 })).toBe(true);
-      expect(Circle.intersectsCircle(a, b)).toBe(false);
       expect(Circle.signedDistanceToPoint(a, { x: 5, y: 0 })).toBe(3);
       expect(Circle.distanceToPoint(a, { x: 1, y: 0 })).toBe(0);
       expect(Circle.equals(a, { center: { x: 0, y: 0 }, radius: 2 })).toBe(true);

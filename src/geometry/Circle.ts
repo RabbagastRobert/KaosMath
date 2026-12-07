@@ -372,38 +372,6 @@ export class Circle implements CircleLike {
 
   //////// Spatial queries
 
-  /** Returns `true` if `p` is inside or on the boundary of this circle (`false` if empty). */
-  containsPoint(p: ReadonlyVec2): boolean {
-    if (this.radius < 0) {
-      return false;
-    }
-    const dx = p.x - this.center.x;
-    const dy = p.y - this.center.y;
-    return dx * dx + dy * dy <= this.radius * this.radius;
-  }
-
-  /** Returns `true` if `c` is completely contained within this circle (`false` if either is empty). */
-  containsCircle(c: ReadonlyCircle): boolean {
-    if (this.radius < 0 || c.radius < 0 || c.radius > this.radius) {
-      return false;
-    }
-    const diff = this.radius - c.radius;
-    const dx = c.center.x - this.center.x;
-    const dy = c.center.y - this.center.y;
-    return dx * dx + dy * dy <= diff * diff;
-  }
-
-  /** Returns `true` if this circle overlaps or touches `c` (`false` if either is empty). */
-  intersectsCircle(c: ReadonlyCircle): boolean {
-    if (this.radius < 0 || c.radius < 0) {
-      return false;
-    }
-    const rSum = this.radius + c.radius;
-    const dx = c.center.x - this.center.x;
-    const dy = c.center.y - this.center.y;
-    return dx * dx + dy * dy <= rSum * rSum;
-  }
-
   /**
    * Returns the signed Euclidean distance from this circle's boundary to `p`:
    * negative inside, `0` on the boundary, positive outside, and `Infinity` if empty.
@@ -620,38 +588,6 @@ export class Circle implements CircleLike {
   /** Returns `true` if `c` is empty (`radius < 0`). */
   static isEmpty(c: ReadonlyCircle): boolean {
     return c.radius < 0;
-  }
-
-  /** Returns `true` if `p` is inside or on the boundary of `c` (`false` if empty). */
-  static containsPoint(c: ReadonlyCircle, p: ReadonlyVec2): boolean {
-    if (c.radius < 0) {
-      return false;
-    }
-    const dx = p.x - c.center.x;
-    const dy = p.y - c.center.y;
-    return dx * dx + dy * dy <= c.radius * c.radius;
-  }
-
-  /** Returns `true` if `b` is completely contained within `a` (`false` if either is empty). */
-  static containsCircle(a: ReadonlyCircle, b: ReadonlyCircle): boolean {
-    if (a.radius < 0 || b.radius < 0 || b.radius > a.radius) {
-      return false;
-    }
-    const diff = a.radius - b.radius;
-    const dx = b.center.x - a.center.x;
-    const dy = b.center.y - a.center.y;
-    return dx * dx + dy * dy <= diff * diff;
-  }
-
-  /** Returns `true` if `a` and `b` overlap or touch (`false` if either is empty). */
-  static intersectsCircle(a: ReadonlyCircle, b: ReadonlyCircle): boolean {
-    if (a.radius < 0 || b.radius < 0) {
-      return false;
-    }
-    const rSum = a.radius + b.radius;
-    const dx = b.center.x - a.center.x;
-    const dy = b.center.y - a.center.y;
-    return dx * dx + dy * dy <= rSum * rSum;
   }
 
   /** Returns the signed Euclidean distance from `c`'s boundary to `p` (`Infinity` if empty). */

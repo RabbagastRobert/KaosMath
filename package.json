@@ -4,6 +4,10 @@
   "description": "KaosMath - Math library for game development",
   "type": "module",
   "exports": {
+    "./collision/*": {
+      "types": "./dist/src/collision/*.d.ts",
+      "import": "./dist/src/collision/*.js"
+    },
     "./geometry/*": {
       "types": "./dist/src/geometry/*.d.ts",
       "import": "./dist/src/geometry/*.js"
