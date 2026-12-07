@@ -1,0 +1,44 @@
+{
+  "name": "mathkaos",
+  "version": "0.1.0",
+  "description": "MathKaos - Math library for game development",
+  "type": "module",
+  "exports": {
+    "./geometry/*": {
+      "types": "./dist/src/geometry/*.d.ts",
+      "import": "./dist/src/geometry/*.js"
+    },
+    "./matrix/*": {
+      "types": "./dist/src/matrix/*.d.ts",
+      "import": "./dist/src/matrix/*.js"
+    },
+    "./transform/*": {
+      "types": "./dist/src/transform/*.d.ts",
+      "import": "./dist/src/transform/*.js"
+    },
+    "./vector/*": {
+      "types": "./dist/src/vector/*.d.ts",
+      "import": "./dist/src/vector/*.js"
+    },
+    "./utils": {
+      "types": "./dist/src/utils.d.ts",
+      "import": "./dist/src/utils.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint",
+    "lint:fix": "oxlint --fix",
+    "format": "oxfmt --write .",
+    "format:check": "oxfmt --check .",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "oxfmt": "^0.81.0",
+    "oxlint": "^1.96.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
