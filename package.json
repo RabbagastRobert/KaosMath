@@ -1,7 +1,7 @@
 {
-  "name": "mathkaos",
+  "name": "kaosmath",
   "version": "0.1.0",
-  "description": "MathKaos - Math library for game development",
+  "description": "KaosMath - Math library for game development",
   "type": "module",
   "exports": {
     "./geometry/*": {
@@ -40,5 +40,6 @@
     "oxlint": "^1.96.0",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
-  }
+  },
+  "packageManager": "pnpm@12.26.0"
 }
