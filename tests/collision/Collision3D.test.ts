@@ -1,13 +1,17 @@
 import { describe, expect, it } from "vitest";
 
 import { Collision3D } from "../../src/collision/Collision3D.js";
+import { Capsule3D } from "../../src/geometry/Capsule3D.js";
+import { Cone } from "../../src/geometry/Cone.js";
 import { Cuboid } from "../../src/geometry/Cuboid.js";
 import { Cylinder } from "../../src/geometry/Cylinder.js";
+import { Frustum } from "../../src/geometry/Frustum.js";
 import { Line3D } from "../../src/geometry/Line3D.js";
 import { Plane } from "../../src/geometry/Plane.js";
 import { Ray3D } from "../../src/geometry/Ray3D.js";
 import { Sphere } from "../../src/geometry/Sphere.js";
 import { Triangle3D } from "../../src/geometry/Triangle3D.js";
+import { Mat4 } from "../../src/matrix/Mat4.js";
 import { Vec3 } from "../../src/vector/Vec3.js";
 
 describe("Collision3D", () => {
@@ -457,6 +461,131 @@ describe("Collision3D", () => {
       expect(Collision3D.lineIntersectTriangle(seg, tri)?.approxEquals({ x: 0, y: 0, z: -5 })).toBe(
         true,
       );
+    });
+
+    it("tests Capsule3D, Cone, and Frustum containment, intersections, and raycasts", () => {
+      // Capsule3D
+      const cap = new Capsule3D({ x: 0, y: -2, z: 0 }, { x: 0, y: 2, z: 0 }, 1);
+      expect(Collision3D.capsuleContainsPoint(cap, { x: 0.5, y: 0, z: 0 })).toBe(true);
+      expect(Collision3D.capsuleContainsPoint(cap, { x: 1.5, y: 0, z: 0 })).toBe(false);
+      expect(Collision3D.capsuleContainsSphere(cap, new Sphere({ x: 0, y: 0, z: 0 }, 0.5))).toBe(
+        true,
+      );
+      expect(Collision3D.sphereContainsCapsule(new Sphere({ x: 0, y: 0, z: 0 }, 4), cap)).toBe(
+        true,
+      );
+      expect(
+        Collision3D.cuboidContainsCapsule(
+          new Cuboid({ x: -2, y: -4, z: -2 }, { x: 2, y: 4, z: 2 }),
+          cap,
+        ),
+      ).toBe(true);
+      expect(Collision3D.capsuleIntersectsSphere(cap, new Sphere({ x: 2, y: 0, z: 0 }, 1))).toBe(
+        true,
+      );
+      expect(Collision3D.capsuleIntersectsSphere(cap, new Sphere({ x: 3, y: 0, z: 0 }, 1))).toBe(
+        false,
+      );
+      expect(
+        Collision3D.capsuleIntersectsCapsule(
+          cap,
+          new Capsule3D({ x: 2, y: 0, z: -2 }, { x: 2, y: 0, z: 2 }, 1),
+        ),
+      ).toBe(true);
+      expect(
+        Collision3D.capsuleIntersectsCapsule(
+          cap,
+          new Capsule3D({ x: 3, y: 0, z: -2 }, { x: 3, y: 0, z: 2 }, 1),
+        ),
+      ).toBe(false);
+      expect(Collision3D.capsuleIntersectsPlane(cap, Plane.XZ)).toBe(true);
+      expect(
+        Collision3D.capsuleIntersectsLine(
+          cap,
+          new Line3D({ x: 0.5, y: -5, z: 0 }, { x: 0.5, y: 5, z: 0 }),
+        ),
+      ).toBe(true);
+      expect(
+        Collision3D.rayIntersectCapsule(
+          new Ray3D({ x: -5, y: 0, z: 0 }, { x: 1, y: 0, z: 0 }),
+          cap,
+        )?.approxEquals({ x: -1, y: 0, z: 0 }),
+      ).toBe(true);
+      expect(
+        Collision3D.rayIntersectCapsule(
+          new Ray3D({ x: 0, y: 6, z: 0 }, { x: 0, y: -1, z: 0 }),
+          cap,
+        )?.approxEquals({ x: 0, y: 3, z: 0 }),
+      ).toBe(true);
+
+      // Cone: apex=(0,4,0), base at y=0, radius=2, height=4
+      const cone = new Cone({ x: 0, y: 4, z: 0 }, { x: 0, y: -1, z: 0 }, 4, 2);
+      expect(Collision3D.coneContainsPoint(cone, { x: 0, y: 2, z: 0 })).toBe(true);
+      expect(Collision3D.coneContainsPoint(cone, { x: 2, y: 2, z: 0 })).toBe(false);
+      expect(Collision3D.coneContainsSphere(cone, new Sphere({ x: 0, y: 1, z: 0 }, 0.5))).toBe(
+        true,
+      );
+      expect(Collision3D.coneIntersectsSphere(cone, new Sphere({ x: 3, y: 0, z: 0 }, 1))).toBe(
+        true,
+      );
+      expect(Collision3D.coneIntersectsSphere(cone, new Sphere({ x: 4, y: 0, z: 0 }, 1))).toBe(
+        false,
+      );
+      // Ray hitting side at y=2 (radius at y=2 is 1)
+      expect(
+        Collision3D.rayIntersectCone(
+          new Ray3D({ x: -5, y: 2, z: 0 }, { x: 1, y: 0, z: 0 }),
+          cone,
+        )?.approxEquals({ x: -1, y: 2, z: 0 }),
+      ).toBe(true);
+      // Ray hitting base cap from below
+      expect(
+        Collision3D.rayIntersectCone(
+          new Ray3D({ x: 0, y: -3, z: 0 }, { x: 0, y: 1, z: 0 }),
+          cone,
+        )?.approxEquals({ x: 0, y: 0, z: 0 }),
+      ).toBe(true);
+
+      // Frustum: perspective 90 deg FOV, aspect 1, near=1, far=10
+      const frustum = Frustum.fromMat4(Mat4.perspective(Math.PI / 2, 1, 1, 10));
+      expect(Collision3D.frustumContainsPoint(frustum, { x: 0, y: 0, z: -5 })).toBe(true);
+      expect(Collision3D.frustumContainsPoint(frustum, { x: 0, y: 0, z: 0 })).toBe(false);
+      expect(Collision3D.frustumContainsSphere(frustum, new Sphere({ x: 0, y: 0, z: -5 }, 1))).toBe(
+        true,
+      );
+      expect(
+        Collision3D.frustumContainsSphere(frustum, new Sphere({ x: 0, y: 0, z: -1.5 }, 1)),
+      ).toBe(false);
+      expect(
+        Collision3D.frustumIntersectsSphere(frustum, new Sphere({ x: 0, y: 0, z: -0.5 }, 1)),
+      ).toBe(true);
+      expect(
+        Collision3D.frustumIntersectsSphere(frustum, new Sphere({ x: 0, y: 0, z: 2 }, 1)),
+      ).toBe(false);
+      expect(
+        Collision3D.frustumContainsCuboid(
+          frustum,
+          new Cuboid({ x: -1, y: -1, z: -6 }, { x: 1, y: 1, z: -4 }),
+        ),
+      ).toBe(true);
+      expect(
+        Collision3D.frustumIntersectsCuboid(
+          frustum,
+          new Cuboid({ x: -1, y: -1, z: -2 }, { x: 1, y: 1, z: 2 }),
+        ),
+      ).toBe(true);
+      expect(
+        Collision3D.frustumIntersectsCuboid(
+          frustum,
+          new Cuboid({ x: 20, y: 20, z: -5 }, { x: 25, y: 25, z: -3 }),
+        ),
+      ).toBe(false);
+      expect(
+        Collision3D.frustumIntersectsCapsule(
+          frustum,
+          new Capsule3D({ x: 0, y: -1, z: -5 }, { x: 0, y: 1, z: -5 }, 0.5),
+        ),
+      ).toBe(true);
     });
   });
 });

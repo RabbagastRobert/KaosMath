@@ -1,9 +1,15 @@
+import type { ReadonlyCapsule3D } from "../geometry/Capsule3D.js";
+import { Capsule3D } from "../geometry/Capsule3D.js";
+import type { ReadonlyCone } from "../geometry/Cone.js";
+import { Cone } from "../geometry/Cone.js";
 import type { ReadonlyCuboid } from "../geometry/Cuboid.js";
 import type { ReadonlyCylinder } from "../geometry/Cylinder.js";
 import { Cylinder } from "../geometry/Cylinder.js";
+import type { ReadonlyFrustum } from "../geometry/Frustum.js";
 import type { ReadonlyLine3D } from "../geometry/Line3D.js";
 import { Line3D } from "../geometry/Line3D.js";
 import type { ReadonlyPlane } from "../geometry/Plane.js";
+import { Plane } from "../geometry/Plane.js";
 import type { ReadonlyRay3D } from "../geometry/Ray3D.js";
 import type { ReadonlySphere } from "../geometry/Sphere.js";
 import type { ReadonlyTriangle3D } from "../geometry/Triangle3D.js";
@@ -12,6 +18,77 @@ import type { ReadonlyVec3 } from "../vector/Vec3.js";
 import { Vec3 } from "../vector/Vec3.js";
 
 const EPSILON = 1e-12;
+
+/**
+ * Computes the squared distance between 3D line segments `[p1, q1]` and `[p2, q2]`
+ * (Ericson, Real-Time Collision Detection §5.1.9).
+ */
+function segmentToSegmentDistanceSq3D(
+  p1x: number,
+  p1y: number,
+  p1z: number,
+  q1x: number,
+  q1y: number,
+  q1z: number,
+  p2x: number,
+  p2y: number,
+  p2z: number,
+  q2x: number,
+  q2y: number,
+  q2z: number,
+): number {
+  const d1x = q1x - p1x;
+  const d1y = q1y - p1y;
+  const d1z = q1z - p1z;
+  const d2x = q2x - p2x;
+  const d2y = q2y - p2y;
+  const d2z = q2z - p2z;
+  const rx = p1x - p2x;
+  const ry = p1y - p2y;
+  const rz = p1z - p2z;
+
+  const a = d1x * d1x + d1y * d1y + d1z * d1z;
+  const e = d2x * d2x + d2y * d2y + d2z * d2z;
+  const f = d2x * rx + d2y * ry + d2z * rz;
+
+  let s: number;
+  let t: number;
+
+  if (a <= EPSILON && e <= EPSILON) {
+    return rx * rx + ry * ry + rz * rz;
+  }
+  if (a <= EPSILON) {
+    s = 0;
+    t = Math.max(0, Math.min(1, f / e));
+  } else {
+    const c = d1x * rx + d1y * ry + d1z * rz;
+    if (e <= EPSILON) {
+      t = 0;
+      s = Math.max(0, Math.min(1, -c / a));
+    } else {
+      const b = d1x * d2x + d1y * d2y + d1z * d2z;
+      const denom = a * e - b * b;
+      if (denom !== 0) {
+        s = Math.max(0, Math.min(1, (b * f - c * e) / denom));
+      } else {
+        s = 0;
+      }
+      t = (b * s + f) / e;
+      if (t < 0) {
+        t = 0;
+        s = Math.max(0, Math.min(1, -c / a));
+      } else if (t > 1) {
+        t = 1;
+        s = Math.max(0, Math.min(1, (b - c) / a));
+      }
+    }
+  }
+
+  const cx = p1x + d1x * s - (p2x + d2x * t);
+  const cy = p1y + d1y * s - (p2y + d2y * t);
+  const cz = p1z + d1z * s - (p2z + d2z * t);
+  return cx * cx + cy * cy + cz * cz;
+}
 
 function satAxisTest(
   ax: number,
@@ -1116,5 +1193,425 @@ export class Collision3D {
       return null;
     }
     return out.set(l.start.x + dx * param, l.start.y + dy * param, l.start.z + dz * param);
+  }
+
+  //////// Capsule3D, Cone, and Frustum queries
+
+  /** Returns `true` if `cap` contains `p`. */
+  static capsuleContainsPoint(cap: ReadonlyCapsule3D, p: ReadonlyVec3): boolean {
+    if (cap.radius < 0) {
+      return false;
+    }
+    return Capsule3D.signedDistanceToPoint(cap, p) <= 0;
+  }
+
+  /** Returns `true` if `cap` completely contains sphere `s`. */
+  static capsuleContainsSphere(cap: ReadonlyCapsule3D, s: ReadonlySphere): boolean {
+    if (cap.radius < 0 || s.radius < 0 || s.radius > cap.radius) {
+      return false;
+    }
+    return Capsule3D.signedDistanceToPoint(cap, s.center) <= -s.radius;
+  }
+
+  /** Returns `true` if `s` completely contains `cap`. */
+  static sphereContainsCapsule(s: ReadonlySphere, cap: ReadonlyCapsule3D): boolean {
+    if (s.radius < 0 || cap.radius < 0 || cap.radius > s.radius) {
+      return false;
+    }
+    const maxDist = s.radius - cap.radius;
+    const maxDistSq = maxDist * maxDist;
+    const dsx = cap.start.x - s.center.x;
+    const dsy = cap.start.y - s.center.y;
+    const dsz = cap.start.z - s.center.z;
+    const dex = cap.end.x - s.center.x;
+    const dey = cap.end.y - s.center.y;
+    const dez = cap.end.z - s.center.z;
+    return (
+      dsx * dsx + dsy * dsy + dsz * dsz <= maxDistSq &&
+      dex * dex + dey * dey + dez * dez <= maxDistSq
+    );
+  }
+
+  /** Returns `true` if `c` completely contains `cap`. */
+  static cuboidContainsCapsule(c: ReadonlyCuboid, cap: ReadonlyCapsule3D): boolean {
+    if (c.max.x < c.min.x || c.max.y < c.min.y || c.max.z < c.min.z || cap.radius < 0) {
+      return false;
+    }
+    const bounds = Capsule3D.getBounds(cap);
+    return Collision3D.cuboidContainsCuboid(c, bounds);
+  }
+
+  /** Returns `true` if `cone` contains `p`. */
+  static coneContainsPoint(cone: ReadonlyCone, p: ReadonlyVec3): boolean {
+    if (cone.height < 0 || cone.radius < 0) {
+      return false;
+    }
+    return Cone.signedDistanceToPoint(cone, p) <= 0;
+  }
+
+  /** Returns `true` if `cone` completely contains sphere `s`. */
+  static coneContainsSphere(cone: ReadonlyCone, s: ReadonlySphere): boolean {
+    if (cone.height < 0 || cone.radius < 0 || s.radius < 0) {
+      return false;
+    }
+    return Cone.signedDistanceToPoint(cone, s.center) <= -s.radius;
+  }
+
+  /** Returns `true` if frustum `f` (outward normals) contains `p`. */
+  static frustumContainsPoint(f: ReadonlyFrustum, p: ReadonlyVec3): boolean {
+    return (
+      Plane.distanceToPoint(f.left, p) <= 0 &&
+      Plane.distanceToPoint(f.right, p) <= 0 &&
+      Plane.distanceToPoint(f.bottom, p) <= 0 &&
+      Plane.distanceToPoint(f.top, p) <= 0 &&
+      Plane.distanceToPoint(f.near, p) <= 0 &&
+      Plane.distanceToPoint(f.far, p) <= 0
+    );
+  }
+
+  /** Returns `true` if frustum `f` (outward normals) completely contains sphere `s`. */
+  static frustumContainsSphere(f: ReadonlyFrustum, s: ReadonlySphere): boolean {
+    if (s.radius < 0) {
+      return false;
+    }
+    const negR = -s.radius;
+    return (
+      Plane.distanceToPoint(f.left, s.center) <= negR &&
+      Plane.distanceToPoint(f.right, s.center) <= negR &&
+      Plane.distanceToPoint(f.bottom, s.center) <= negR &&
+      Plane.distanceToPoint(f.top, s.center) <= negR &&
+      Plane.distanceToPoint(f.near, s.center) <= negR &&
+      Plane.distanceToPoint(f.far, s.center) <= negR
+    );
+  }
+
+  /** Returns `true` if frustum `f` (outward normals) completely contains cuboid `c`. */
+  static frustumContainsCuboid(f: ReadonlyFrustum, c: ReadonlyCuboid): boolean {
+    if (c.max.x < c.min.x || c.max.y < c.min.y || c.max.z < c.min.z) {
+      return false;
+    }
+    const planes = [f.left, f.right, f.bottom, f.top, f.near, f.far];
+    for (let i = 0; i < 6; i++) {
+      const p = planes[i];
+      const px = p.normal.x >= 0 ? c.max.x : c.min.x;
+      const py = p.normal.y >= 0 ? c.max.y : c.min.y;
+      const pz = p.normal.z >= 0 ? c.max.z : c.min.z;
+      if (p.normal.x * px + p.normal.y * py + p.normal.z * pz + p.constant > 0) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /** Returns `true` if `cap` intersects sphere `s`. */
+  static capsuleIntersectsSphere(cap: ReadonlyCapsule3D, s: ReadonlySphere): boolean {
+    if (cap.radius < 0 || s.radius < 0) {
+      return false;
+    }
+    return (
+      Line3D.distanceToPoint({ start: cap.start, end: cap.end }, s.center) <= cap.radius + s.radius
+    );
+  }
+
+  /** Returns `true` if capsules `a` and `b` intersect. */
+  static capsuleIntersectsCapsule(a: ReadonlyCapsule3D, b: ReadonlyCapsule3D): boolean {
+    if (a.radius < 0 || b.radius < 0) {
+      return false;
+    }
+    const rSum = a.radius + b.radius;
+    const distSq = segmentToSegmentDistanceSq3D(
+      a.start.x,
+      a.start.y,
+      a.start.z,
+      a.end.x,
+      a.end.y,
+      a.end.z,
+      b.start.x,
+      b.start.y,
+      b.start.z,
+      b.end.x,
+      b.end.y,
+      b.end.z,
+    );
+    return distSq <= rSum * rSum;
+  }
+
+  /** Returns `true` if `cap` intersects plane `p`. */
+  static capsuleIntersectsPlane(cap: ReadonlyCapsule3D, p: ReadonlyPlane): boolean {
+    if (cap.radius < 0) {
+      return false;
+    }
+    const dStart = Plane.distanceToPoint(p, cap.start);
+    const dEnd = Plane.distanceToPoint(p, cap.end);
+    if (dStart * dEnd <= 0) {
+      return true;
+    }
+    return Math.min(Math.abs(dStart), Math.abs(dEnd)) <= cap.radius;
+  }
+
+  /** Returns `true` if `cap` intersects line segment `l`. */
+  static capsuleIntersectsLine(cap: ReadonlyCapsule3D, l: ReadonlyLine3D): boolean {
+    if (cap.radius < 0) {
+      return false;
+    }
+    const distSq = segmentToSegmentDistanceSq3D(
+      cap.start.x,
+      cap.start.y,
+      cap.start.z,
+      cap.end.x,
+      cap.end.y,
+      cap.end.z,
+      l.start.x,
+      l.start.y,
+      l.start.z,
+      l.end.x,
+      l.end.y,
+      l.end.z,
+    );
+    return distSq <= cap.radius * cap.radius;
+  }
+
+  /** Returns `true` if `cone` intersects sphere `s`. */
+  static coneIntersectsSphere(cone: ReadonlyCone, s: ReadonlySphere): boolean {
+    if (cone.height < 0 || cone.radius < 0 || s.radius < 0) {
+      return false;
+    }
+    return Cone.distanceToPoint(cone, s.center) <= s.radius;
+  }
+
+  /** Returns `true` if frustum `f` (outward normals) intersects sphere `s`. */
+  static frustumIntersectsSphere(f: ReadonlyFrustum, s: ReadonlySphere): boolean {
+    if (s.radius < 0) {
+      return false;
+    }
+    const r = s.radius;
+    return (
+      Plane.distanceToPoint(f.left, s.center) <= r &&
+      Plane.distanceToPoint(f.right, s.center) <= r &&
+      Plane.distanceToPoint(f.bottom, s.center) <= r &&
+      Plane.distanceToPoint(f.top, s.center) <= r &&
+      Plane.distanceToPoint(f.near, s.center) <= r &&
+      Plane.distanceToPoint(f.far, s.center) <= r
+    );
+  }
+
+  /** Returns `true` if frustum `f` (outward normals) intersects cuboid `c`. */
+  static frustumIntersectsCuboid(f: ReadonlyFrustum, c: ReadonlyCuboid): boolean {
+    if (c.max.x < c.min.x || c.max.y < c.min.y || c.max.z < c.min.z) {
+      return false;
+    }
+    const planes = [f.left, f.right, f.bottom, f.top, f.near, f.far];
+    for (let i = 0; i < 6; i++) {
+      const p = planes[i];
+      const nx = p.normal.x >= 0 ? c.min.x : c.max.x;
+      const ny = p.normal.y >= 0 ? c.min.y : c.max.y;
+      const nz = p.normal.z >= 0 ? c.min.z : c.max.z;
+      if (p.normal.x * nx + p.normal.y * ny + p.normal.z * nz + p.constant > 0) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /** Returns `true` if frustum `f` (outward normals) intersects `cap`. */
+  static frustumIntersectsCapsule(f: ReadonlyFrustum, cap: ReadonlyCapsule3D): boolean {
+    if (cap.radius < 0) {
+      return false;
+    }
+    const r = cap.radius;
+    const planes = [f.left, f.right, f.bottom, f.top, f.near, f.far];
+    for (let i = 0; i < 6; i++) {
+      const p = planes[i];
+      const dStart = Plane.distanceToPoint(p, cap.start);
+      const dEnd = Plane.distanceToPoint(p, cap.end);
+      if (dStart > r && dEnd > r) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /** Returns `true` if `ray` intersects `cap`. */
+  static rayIntersectsCapsule(ray: ReadonlyRay3D, cap: ReadonlyCapsule3D): boolean {
+    return Collision3D.rayIntersectCapsule(ray, cap) !== null;
+  }
+
+  /** Returns `true` if `ray` intersects `cone`. */
+  static rayIntersectsCone(ray: ReadonlyRay3D, cone: ReadonlyCone): boolean {
+    return Collision3D.rayIntersectCone(ray, cone) !== null;
+  }
+
+  /** Computes the closest intersection point of `ray` with `cap` into `out`, or `null` if disjoint. */
+  static rayIntersectCapsule(
+    ray: ReadonlyRay3D,
+    cap: ReadonlyCapsule3D,
+    out = new Vec3(),
+  ): Vec3 | null {
+    if (cap.radius < 0) {
+      return null;
+    }
+    if (Collision3D.capsuleContainsPoint(cap, ray.origin)) {
+      return out.set(ray.origin.x, ray.origin.y, ray.origin.z);
+    }
+
+    const r = cap.radius;
+    const rSq = r * r;
+    const dx = ray.direction.x;
+    const dy = ray.direction.y;
+    const dz = ray.direction.z;
+    const dLenSq = dx * dx + dy * dy + dz * dz;
+    if (dLenSq === 0) {
+      return null;
+    }
+
+    let bestT = Infinity;
+
+    // Test both endcap spheres
+    const checkSphere = (cx: number, cy: number, cz: number): void => {
+      const ox = ray.origin.x - cx;
+      const oy = ray.origin.y - cy;
+      const oz = ray.origin.z - cz;
+      const b = ox * dx + oy * dy + oz * dz;
+      const c = ox * ox + oy * oy + oz * oz - rSq;
+      const disc = b * b - dLenSq * c;
+      if (disc < 0) {
+        return;
+      }
+      const sqrtDisc = Math.sqrt(disc);
+      const t0 = (-b - sqrtDisc) / dLenSq;
+      const t1 = (-b + sqrtDisc) / dLenSq;
+      const t = t0 >= 0 ? t0 : t1 >= 0 ? t1 : Infinity;
+      if (t < bestT) {
+        bestT = t;
+      }
+    };
+
+    checkSphere(cap.start.x, cap.start.y, cap.start.z);
+    checkSphere(cap.end.x, cap.end.y, cap.end.z);
+
+    // Test finite cylindrical body
+    const bax = cap.end.x - cap.start.x;
+    const bay = cap.end.y - cap.start.y;
+    const baz = cap.end.z - cap.start.z;
+    const baba = bax * bax + bay * bay + baz * baz;
+    if (baba > 0) {
+      const oax = ray.origin.x - cap.start.x;
+      const oay = ray.origin.y - cap.start.y;
+      const oaz = ray.origin.z - cap.start.z;
+
+      const bard = bax * dx + bay * dy + baz * dz;
+      const baoa = bax * oax + bay * oay + baz * oaz;
+      const rdoa = dx * oax + dy * oay + dz * oaz;
+      const oaoa = oax * oax + oay * oay + oaz * oaz;
+
+      const a = baba * dLenSq - bard * bard;
+      const b = baba * rdoa - baoa * bard;
+      const c = baba * oaoa - baoa * baoa - rSq * baba;
+      const disc = b * b - a * c;
+      if (a > EPSILON && disc >= 0) {
+        const sqrtDisc = Math.sqrt(disc);
+        const t = (-b - sqrtDisc) / a;
+        if (t >= 0 && t < bestT) {
+          const y = baoa + t * bard;
+          if (y >= 0 && y <= baba) {
+            bestT = t;
+          }
+        }
+      }
+    }
+
+    if (bestT === Infinity) {
+      return null;
+    }
+    return out.set(ray.origin.x + dx * bestT, ray.origin.y + dy * bestT, ray.origin.z + dz * bestT);
+  }
+
+  /** Computes the closest intersection point of `ray` with `cone` into `out`, or `null` if disjoint. */
+  static rayIntersectCone(ray: ReadonlyRay3D, cone: ReadonlyCone, out = new Vec3()): Vec3 | null {
+    if (cone.height < 0 || cone.radius < 0) {
+      return null;
+    }
+    if (Collision3D.coneContainsPoint(cone, ray.origin)) {
+      return out.set(ray.origin.x, ray.origin.y, ray.origin.z);
+    }
+
+    const dx = ray.direction.x;
+    const dy = ray.direction.y;
+    const dz = ray.direction.z;
+    const dd = dx * dx + dy * dy + dz * dz;
+    if (dd === 0) {
+      return null;
+    }
+
+    const dirLen = Math.hypot(cone.direction.x, cone.direction.y, cone.direction.z);
+    const vx = dirLen > 0 ? cone.direction.x / dirLen : 0;
+    const vy = dirLen > 0 ? cone.direction.y / dirLen : -1;
+    const vz = dirLen > 0 ? cone.direction.z / dirLen : 0;
+
+    const H = cone.height;
+    const R = cone.radius;
+    const slantSq = H * H + R * R;
+    let bestT = Infinity;
+
+    if (slantSq > 0 && H > 0) {
+      const cosSq = (H * H) / slantSq;
+      const cox = ray.origin.x - cone.apex.x;
+      const coy = ray.origin.y - cone.apex.y;
+      const coz = ray.origin.z - cone.apex.z;
+
+      const dv = dx * vx + dy * vy + dz * vz;
+      const cov = cox * vx + coy * vy + coz * vz;
+      const dco = dx * cox + dy * coy + dz * coz;
+      const coco = cox * cox + coy * coy + coz * coz;
+
+      const a = dv * dv - cosSq * dd;
+      const b = 2 * (dv * cov - cosSq * dco);
+      const c = cov * cov - cosSq * coco;
+
+      const tryRoot = (t: number): void => {
+        if (t >= 0 && t < bestT) {
+          const h = cov + t * dv;
+          if (h >= -EPSILON && h <= H + EPSILON) {
+            bestT = t;
+          }
+        }
+      };
+
+      if (Math.abs(a) <= EPSILON) {
+        if (Math.abs(b) > EPSILON) {
+          tryRoot(-c / b);
+        }
+      } else {
+        const disc = b * b - 4 * a * c;
+        if (disc >= 0) {
+          const sqrtDisc = Math.sqrt(disc);
+          tryRoot((-b - sqrtDisc) / (2 * a));
+          tryRoot((-b + sqrtDisc) / (2 * a));
+        }
+      }
+    }
+
+    // Test base cap disk
+    const bx = cone.apex.x + vx * H;
+    const by = cone.apex.y + vy * H;
+    const bz = cone.apex.z + vz * H;
+    const denom = dx * vx + dy * vy + dz * vz;
+    if (Math.abs(denom) > EPSILON) {
+      const tBase =
+        ((bx - ray.origin.x) * vx + (by - ray.origin.y) * vy + (bz - ray.origin.z) * vz) / denom;
+      if (tBase >= 0 && tBase < bestT) {
+        const hx = ray.origin.x + dx * tBase - bx;
+        const hy = ray.origin.y + dy * tBase - by;
+        const hz = ray.origin.z + dz * tBase - bz;
+        if (hx * hx + hy * hy + hz * hz <= R * R + EPSILON) {
+          bestT = tBase;
+        }
+      }
+    }
+
+    if (bestT === Infinity) {
+      return null;
+    }
+    return out.set(ray.origin.x + dx * bestT, ray.origin.y + dy * bestT, ray.origin.z + dz * bestT);
   }
 }
