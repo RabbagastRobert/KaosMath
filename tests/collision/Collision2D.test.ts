@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import { Collision2D } from "../../src/collision/Collision2D.js";
 import { Circle } from "../../src/geometry/Circle.js";
+import { Line2D } from "../../src/geometry/Line2D.js";
+import { Ray2D } from "../../src/geometry/Ray2D.js";
 import { Rect } from "../../src/geometry/Rect.js";
+import { Triangle2D } from "../../src/geometry/Triangle2D.js";
+import { Vec2 } from "../../src/vector/Vec2.js";
 
 describe("Collision2D", () => {
   describe("containment", () => {
@@ -198,6 +202,152 @@ describe("Collision2D", () => {
       const empty = new Rect().makeEmpty();
       expect(Collision2D.rectIntersectsRect(empty, r)).toBe(false);
       expect(Collision2D.rectIntersectsRect(r, empty)).toBe(false);
+    });
+
+    it("tests line, triangle, and ray containment", () => {
+      const c = new Circle({ x: 0, y: 0 }, 5);
+      const r = new Rect({ x: -5, y: -5 }, { x: 5, y: 5 });
+      const tri = new Triangle2D({ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 0, y: 10 });
+      const cwTri = tri.clone().flip();
+
+      expect(Collision2D.circleContainsLine(c, new Line2D({ x: -3, y: 0 }, { x: 3, y: 4 }))).toBe(
+        true,
+      );
+      expect(Collision2D.circleContainsLine(c, new Line2D({ x: 0, y: 0 }, { x: 6, y: 0 }))).toBe(
+        false,
+      );
+      expect(
+        Collision2D.circleContainsTriangle(
+          c,
+          new Triangle2D({ x: 0, y: 0 }, { x: 3, y: 0 }, { x: 0, y: 4 }),
+        ),
+      ).toBe(true);
+
+      expect(Collision2D.rectContainsLine(r, new Line2D({ x: -5, y: 0 }, { x: 5, y: 5 }))).toBe(
+        true,
+      );
+      expect(
+        Collision2D.rectContainsTriangle(
+          r,
+          new Triangle2D({ x: -1, y: -1 }, { x: 4, y: 0 }, { x: 0, y: 5 }),
+        ),
+      ).toBe(true);
+
+      expect(Collision2D.triangleContainsPoint(tri, { x: 2, y: 2 })).toBe(true);
+      expect(Collision2D.triangleContainsPoint(cwTri, { x: 2, y: 2 })).toBe(true);
+      expect(Collision2D.triangleContainsPoint(tri, { x: 5, y: 5 })).toBe(true); // on hypotenuse
+      expect(Collision2D.triangleContainsPoint(tri, { x: 6, y: 6 })).toBe(false);
+
+      expect(
+        Collision2D.triangleContainsLine(tri, new Line2D({ x: 1, y: 1 }, { x: 4, y: 4 })),
+      ).toBe(true);
+      expect(
+        Collision2D.triangleContainsTriangle(
+          tri,
+          new Triangle2D({ x: 1, y: 1 }, { x: 4, y: 1 }, { x: 1, y: 4 }),
+        ),
+      ).toBe(true);
+      expect(Collision2D.triangleContainsCircle(tri, new Circle({ x: 2, y: 2 }, 1))).toBe(true);
+      expect(Collision2D.triangleContainsCircle(tri, new Circle({ x: 2, y: 2 }, 2.5))).toBe(false);
+      expect(Collision2D.triangleContainsRect(tri, new Rect({ x: 1, y: 1 }, { x: 3, y: 3 }))).toBe(
+        true,
+      );
+      expect(Collision2D.triangleContainsRect(tri, new Rect({ x: 1, y: 1 }, { x: 6, y: 6 }))).toBe(
+        false,
+      );
+    });
+
+    it("tests line, triangle, and ray intersections and hit points", () => {
+      const l1 = new Line2D({ x: 0, y: 0 }, { x: 4, y: 4 });
+      const l2 = new Line2D({ x: 0, y: 4 }, { x: 4, y: 0 });
+      expect(Collision2D.lineIntersectsLine(l1, l2)).toBe(true);
+      expect(Collision2D.lineIntersectLine(l1, l2)?.approxEquals({ x: 2, y: 2 })).toBe(true);
+      expect(Collision2D.lineIntersectsLine(l1, new Line2D({ x: 0, y: 1 }, { x: 3, y: 4 }))).toBe(
+        false,
+      );
+
+      const c = new Circle({ x: 5, y: 0 }, 2);
+      expect(Collision2D.lineIntersectsCircle(new Line2D({ x: 0, y: 0 }, { x: 4, y: 0 }), c)).toBe(
+        true,
+      );
+      expect(Collision2D.lineIntersectsCircle(new Line2D({ x: 0, y: 3 }, { x: 10, y: 3 }), c)).toBe(
+        false,
+      );
+
+      const r = new Rect({ x: 2, y: -2 }, { x: 6, y: 2 });
+      expect(Collision2D.lineIntersectsRect(new Line2D({ x: 0, y: 0 }, { x: 3, y: 0 }), r)).toBe(
+        true,
+      );
+      expect(Collision2D.lineIntersectsRect(new Line2D({ x: 0, y: 3 }, { x: 10, y: 3 }), r)).toBe(
+        false,
+      );
+
+      const tri = new Triangle2D({ x: 0, y: 0 }, { x: 4, y: 0 }, { x: 2, y: 4 });
+      expect(
+        Collision2D.lineIntersectsTriangle(new Line2D({ x: -1, y: 2 }, { x: 5, y: 2 }), tri),
+      ).toBe(true);
+      expect(Collision2D.triangleIntersectsCircle(tri, new Circle({ x: 5, y: 0 }, 1))).toBe(true);
+      expect(Collision2D.triangleIntersectsCircle(tri, new Circle({ x: 6, y: 0 }, 1))).toBe(false);
+      expect(
+        Collision2D.triangleIntersectsRect(tri, new Rect({ x: 1, y: 1 }, { x: 3, y: 3 })),
+      ).toBe(true);
+      expect(
+        Collision2D.triangleIntersectsTriangle(
+          tri,
+          new Triangle2D({ x: 2, y: 2 }, { x: 6, y: 2 }, { x: 4, y: 6 }),
+        ),
+      ).toBe(true);
+      expect(
+        Collision2D.triangleIntersectsTriangle(
+          tri,
+          new Triangle2D({ x: 10, y: 0 }, { x: 12, y: 0 }, { x: 11, y: 2 }),
+        ),
+      ).toBe(false);
+
+      // Ray hit-point queries
+      const ray = new Ray2D({ x: 0, y: 0 }, { x: 1, y: 0 });
+      const out = new Vec2();
+      expect(Collision2D.rayIntersectsCircle(ray, c)).toBe(true);
+      expect(Collision2D.rayIntersectCircle(ray, c, out)).toBe(out);
+      expect(out.approxEquals({ x: 3, y: 0 })).toBe(true);
+
+      // Ray starting inside circle returns exit point
+      expect(
+        Collision2D.rayIntersectCircle(new Ray2D({ x: 5, y: 0 }, { x: 1, y: 0 }), c)?.approxEquals({
+          x: 7,
+          y: 0,
+        }),
+      ).toBe(true);
+
+      expect(Collision2D.rayIntersectsRect(ray, r)).toBe(true);
+      expect(Collision2D.rayIntersectRect(ray, r)?.approxEquals({ x: 2, y: 0 })).toBe(true);
+
+      expect(
+        Collision2D.rayIntersectLine(
+          ray,
+          new Line2D({ x: 4, y: -2 }, { x: 4, y: 2 }),
+        )?.approxEquals({ x: 4, y: 0 }),
+      ).toBe(true);
+
+      expect(
+        Collision2D.rayIntersectTriangle(
+          new Ray2D({ x: -2, y: 2 }, { x: 1, y: 0 }),
+          tri,
+        )?.approxEquals({ x: 1, y: 2 }),
+      ).toBe(true);
+
+      expect(
+        Collision2D.rayIntersectRay(
+          new Ray2D({ x: 0, y: 0 }, { x: 1, y: 0 }),
+          new Ray2D({ x: 3, y: -2 }, { x: 0, y: 1 }),
+        )?.approxEquals({ x: 3, y: 0 }),
+      ).toBe(true);
+      expect(
+        Collision2D.rayIntersectsRay(
+          new Ray2D({ x: 0, y: 0 }, { x: 1, y: 0 }),
+          new Ray2D({ x: 3, y: 2 }, { x: 0, y: 1 }),
+        ),
+      ).toBe(false);
     });
   });
 });
