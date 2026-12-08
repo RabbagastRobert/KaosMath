@@ -8,15 +8,7 @@
       "types": "./dist/src/collision/index.d.ts",
       "import": "./dist/src/collision/index.js"
     },
-    "./collision/*": {
-      "types": "./dist/src/collision/index.d.ts",
-      "import": "./dist/src/collision/index.js"
-    },
     "./geometry": {
-      "types": "./dist/src/geometry/index.d.ts",
-      "import": "./dist/src/geometry/index.js"
-    },
-    "./geometry/*": {
       "types": "./dist/src/geometry/index.d.ts",
       "import": "./dist/src/geometry/index.js"
     },
@@ -24,23 +16,11 @@
       "types": "./dist/src/matrix/index.d.ts",
       "import": "./dist/src/matrix/index.js"
     },
-    "./matrix/*": {
-      "types": "./dist/src/matrix/index.d.ts",
-      "import": "./dist/src/matrix/index.js"
-    },
     "./transform": {
       "types": "./dist/src/transform/index.d.ts",
       "import": "./dist/src/transform/index.js"
     },
-    "./transform/*": {
-      "types": "./dist/src/transform/index.d.ts",
-      "import": "./dist/src/transform/index.js"
-    },
     "./vector": {
-      "types": "./dist/src/vector/index.d.ts",
-      "import": "./dist/src/vector/index.js"
-    },
-    "./vector/*": {
       "types": "./dist/src/vector/index.d.ts",
       "import": "./dist/src/vector/index.js"
     },
