@@ -2656,6 +2656,11 @@ export class Collision3D {
     return dx * dx + dy * dy + dz * dz <= s.radius * s.radius;
   }
 
+  /** Returns `true` if triangles `a` and `b` overlap or touch (3D GJK). */
+  static triangleIntersectsTriangle(a: ReadonlyTriangle3D, b: ReadonlyTriangle3D): boolean {
+    return gjkIntersects3D(makeTriangleSupport(a), makeTriangleSupport(b));
+  }
+
   /**
    * Returns `true` if triangle `t` and box `c` overlap or touch (`false` if box is empty).
    * Uses the 13-axis Separating Axis Theorem (Akenine-Möller).
@@ -3280,6 +3285,65 @@ export class Collision3D {
       seg.end.z,
     );
     return distSq <= cap.radius * cap.radius;
+  }
+
+  /** Returns `true` if `cap` intersects axis-aligned box `c` (`false` if either is empty). */
+  static capsuleIntersectsBox(cap: ReadonlyCapsule3D, c: ReadonlyBox3D): boolean {
+    if (!(cap.radius >= 0 && c.min.x <= c.max.x && c.min.y <= c.max.y && c.min.z <= c.max.z)) {
+      return false;
+    }
+    return gjkIntersects3D(makeCapsuleSupport(cap), makeBoxSupport(c));
+  }
+
+  /** Returns `true` if `cap` intersects triangle `tri` (`false` if capsule is empty). */
+  static capsuleIntersectsTriangle(cap: ReadonlyCapsule3D, tri: ReadonlyTriangle3D): boolean {
+    if (!(cap.radius >= 0)) {
+      return false;
+    }
+    return gjkIntersects3D(makeCapsuleSupport(cap), makeTriangleSupport(tri));
+  }
+
+  /**
+   * Computes the closest intersection point along segment `seg` against capsule `cap` into `out`,
+   * or `null` if disjoint (leaves `out` untouched on miss).
+   */
+  static segmentIntersectCapsule(
+    seg: ReadonlySegment3D,
+    cap: ReadonlyCapsule3D,
+    out = new Vec3(),
+  ): Vec3 | null {
+    if (!(cap.radius >= 0)) {
+      return null;
+    }
+    if (Collision3D.capsuleContainsPoint(cap, seg.start)) {
+      return out.set(seg.start.x, seg.start.y, seg.start.z);
+    }
+    const dx = seg.end.x - seg.start.x;
+    const dy = seg.end.y - seg.start.y;
+    const dz = seg.end.z - seg.start.z;
+    const len = Math.hypot(dx, dy, dz);
+    if (len === 0) {
+      return null;
+    }
+    const invLen = 1 / len;
+    const ux = dx * invLen;
+    const uy = dy * invLen;
+    const uz = dz * invLen;
+    const tmp = new Vec3();
+    const hit = Collision3D.rayIntersectCapsule(
+      { origin: seg.start, direction: { x: ux, y: uy, z: uz } },
+      cap,
+      tmp,
+    );
+    if (hit === null) {
+      return null;
+    }
+    const distAlong =
+      (hit.x - seg.start.x) * ux + (hit.y - seg.start.y) * uy + (hit.z - seg.start.z) * uz;
+    if (distAlong <= len * (1 + 1e-9)) {
+      return out.copy(hit);
+    }
+    return null;
   }
 
   /** Returns `true` if `cone` intersects sphere `s`. */
@@ -4614,6 +4678,17 @@ export class Collision3D {
     return (
       segmentToBoxDistanceSq3D({ start: seg.start, end: seg.end }, c) <= cap.radius * cap.radius
     );
+  }
+
+  /** Returns `true` if `cap` intersects triangle `tri` (`false` if capsule is empty). */
+  static orientedCapsuleIntersectsTriangle(
+    cap: ReadonlyOrientedCapsule3D,
+    tri: ReadonlyTriangle3D,
+  ): boolean {
+    if (OrientedCapsule3D.isEmpty(cap)) {
+      return false;
+    }
+    return Collision3D.capsuleIntersectsTriangle(orientedCapsule3DToCapsule(cap), tri);
   }
 
   /** Returns `true` if `cap` intersects Bézier curve `b`. */
