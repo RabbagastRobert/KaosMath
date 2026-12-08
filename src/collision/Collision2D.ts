@@ -3,11 +3,11 @@ import { Capsule2D } from "../geometry/2d/Capsule2D.js";
 import type { ReadonlyCircle } from "../geometry/2d/Circle.js";
 import type { ReadonlyEllipse } from "../geometry/2d/Ellipse.js";
 import { Ellipse } from "../geometry/2d/Ellipse.js";
-import type { ReadonlyLine2D } from "../geometry/2d/Line2D.js";
-import { Line2D } from "../geometry/2d/Line2D.js";
 import type { ReadonlyPolygon } from "../geometry/2d/Polygon.js";
 import { Polygon } from "../geometry/2d/Polygon.js";
 import type { ReadonlyRay2D } from "../geometry/2d/Ray2D.js";
+import type { ReadonlySegment2D } from "../geometry/2d/Segment2D.js";
+import { Segment2D } from "../geometry/2d/Segment2D.js";
 import type { ReadonlyBox2D } from "../geometry/2d/Box2D.js";
 import { Box2D } from "../geometry/2d/Box2D.js";
 import type { ReadonlyTriangle2D } from "../geometry/2d/Triangle2D.js";
@@ -30,19 +30,19 @@ function segmentToSegmentDistanceSq2D(
   if (segmentIntersect2D(ax, ay, bx, by, cx, cy, dx, dy) !== null) {
     return 0;
   }
-  const d1 = Line2D.distanceToPoint(
+  const d1 = Segment2D.distanceToPoint(
     { start: { x: ax, y: ay }, end: { x: bx, y: by } },
     { x: cx, y: cy },
   );
-  const d2 = Line2D.distanceToPoint(
+  const d2 = Segment2D.distanceToPoint(
     { start: { x: ax, y: ay }, end: { x: bx, y: by } },
     { x: dx, y: dy },
   );
-  const d3 = Line2D.distanceToPoint(
+  const d3 = Segment2D.distanceToPoint(
     { start: { x: cx, y: cy }, end: { x: dx, y: dy } },
     { x: ax, y: ay },
   );
-  const d4 = Line2D.distanceToPoint(
+  const d4 = Segment2D.distanceToPoint(
     { start: { x: cx, y: cy }, end: { x: dx, y: dy } },
     { x: bx, y: by },
   );
@@ -206,9 +206,9 @@ export class Collision2D {
     return dx * dx + dy * dy <= c.radius * c.radius;
   }
 
-  /** Returns `true` if line segment `l` is completely contained within circle `c` (`false` if empty). */
-  static circleContainsLine(c: ReadonlyCircle, l: ReadonlyLine2D): boolean {
-    return Collision2D.circleContainsPoint(c, l.start) && Collision2D.circleContainsPoint(c, l.end);
+  /** Returns `true` if line segment `s` is completely contained within circle `c` (`false` if empty). */
+  static circleContainsSegment(c: ReadonlyCircle, s: ReadonlySegment2D): boolean {
+    return Collision2D.circleContainsPoint(c, s.start) && Collision2D.circleContainsPoint(c, s.end);
   }
 
   /** Returns `true` if triangle `t` is completely contained within circle `c` (`false` if empty). */
@@ -249,9 +249,9 @@ export class Collision2D {
     );
   }
 
-  /** Returns `true` if line segment `l` is completely contained within box `r` (`false` if empty). */
-  static boxContainsLine(r: ReadonlyBox2D, l: ReadonlyLine2D): boolean {
-    return Collision2D.boxContainsPoint(r, l.start) && Collision2D.boxContainsPoint(r, l.end);
+  /** Returns `true` if line segment `s` is completely contained within box `r` (`false` if empty). */
+  static boxContainsSegment(r: ReadonlyBox2D, s: ReadonlySegment2D): boolean {
+    return Collision2D.boxContainsPoint(r, s.start) && Collision2D.boxContainsPoint(r, s.end);
   }
 
   /** Returns `true` if triangle `t` is completely contained within box `r` (`false` if empty). */
@@ -292,10 +292,10 @@ export class Collision2D {
     return true;
   }
 
-  /** Returns `true` if line segment `l` is completely contained within triangle `t`. */
-  static triangleContainsLine(t: ReadonlyTriangle2D, l: ReadonlyLine2D): boolean {
+  /** Returns `true` if line segment `s` is completely contained within triangle `t`. */
+  static triangleContainsSegment(t: ReadonlyTriangle2D, s: ReadonlySegment2D): boolean {
     return (
-      Collision2D.triangleContainsPoint(t, l.start) && Collision2D.triangleContainsPoint(t, l.end)
+      Collision2D.triangleContainsPoint(t, s.start) && Collision2D.triangleContainsPoint(t, s.end)
     );
   }
 
@@ -317,11 +317,11 @@ export class Collision2D {
       return false;
     }
     const rSq = c.radius * c.radius;
-    const d0 = Line2D.distanceToPointSq({ start: t.a, end: t.b }, c.center);
+    const d0 = Segment2D.distanceToPointSq({ start: t.a, end: t.b }, c.center);
     if (d0 < rSq) return false;
-    const d1 = Line2D.distanceToPointSq({ start: t.b, end: t.c }, c.center);
+    const d1 = Segment2D.distanceToPointSq({ start: t.b, end: t.c }, c.center);
     if (d1 < rSq) return false;
-    const d2 = Line2D.distanceToPointSq({ start: t.c, end: t.a }, c.center);
+    const d2 = Segment2D.distanceToPointSq({ start: t.c, end: t.a }, c.center);
     return d2 >= rSq;
   }
 
@@ -372,7 +372,7 @@ export class Collision2D {
   }
 
   /** Returns `true` if line segments `a` and `b` intersect or overlap. */
-  static lineIntersectsLine(a: ReadonlyLine2D, b: ReadonlyLine2D): boolean {
+  static segmentIntersectsSegment(a: ReadonlySegment2D, b: ReadonlySegment2D): boolean {
     return (
       segmentIntersect2D(
         a.start.x,
@@ -387,30 +387,30 @@ export class Collision2D {
     );
   }
 
-  /** Returns `true` if line segment `l` intersects or is inside circle `c` (`false` if empty). */
-  static lineIntersectsCircle(l: ReadonlyLine2D, c: ReadonlyCircle): boolean {
+  /** Returns `true` if line segment `s` intersects or is inside circle `c` (`false` if empty). */
+  static segmentIntersectsCircle(s: ReadonlySegment2D, c: ReadonlyCircle): boolean {
     if (c.radius < 0) {
       return false;
     }
-    return Line2D.distanceToPointSq(l, c.center) <= c.radius * c.radius;
+    return Segment2D.distanceToPointSq(s, c.center) <= c.radius * c.radius;
   }
 
-  /** Returns `true` if line segment `l` intersects or is inside box `r` (`false` if empty). */
-  static lineIntersectsBox(l: ReadonlyLine2D, r: ReadonlyBox2D): boolean {
+  /** Returns `true` if line segment `s` intersects or is inside box `r` (`false` if empty). */
+  static segmentIntersectsBox(s: ReadonlySegment2D, r: ReadonlyBox2D): boolean {
     if (r.max.x < r.min.x || r.max.y < r.min.y) {
       return false;
     }
-    const dx = l.end.x - l.start.x;
-    const dy = l.end.y - l.start.y;
+    const dx = s.end.x - s.start.x;
+    const dy = s.end.y - s.start.y;
     let tMin = 0;
     let tMax = 1;
 
     if (dx === 0) {
-      if (l.start.x < r.min.x || l.start.x > r.max.x) return false;
+      if (s.start.x < r.min.x || s.start.x > r.max.x) return false;
     } else {
       const invD = 1 / dx;
-      let t1 = (r.min.x - l.start.x) * invD;
-      let t2 = (r.max.x - l.start.x) * invD;
+      let t1 = (r.min.x - s.start.x) * invD;
+      let t2 = (r.max.x - s.start.x) * invD;
       if (t1 > t2) {
         const tmp = t1;
         t1 = t2;
@@ -422,11 +422,11 @@ export class Collision2D {
     }
 
     if (dy === 0) {
-      if (l.start.y < r.min.y || l.start.y > r.max.y) return false;
+      if (s.start.y < r.min.y || s.start.y > r.max.y) return false;
     } else {
       const invD = 1 / dy;
-      let t1 = (r.min.y - l.start.y) * invD;
-      let t2 = (r.max.y - l.start.y) * invD;
+      let t1 = (r.min.y - s.start.y) * invD;
+      let t2 = (r.max.y - s.start.y) * invD;
       if (t1 > t2) {
         const tmp = t1;
         t1 = t2;
@@ -440,20 +440,20 @@ export class Collision2D {
     return true;
   }
 
-  /** Returns `true` if line segment `l` intersects or is inside triangle `t`. */
-  static lineIntersectsTriangle(l: ReadonlyLine2D, t: ReadonlyTriangle2D): boolean {
+  /** Returns `true` if line segment `s` intersects or is inside triangle `t`. */
+  static segmentIntersectsTriangle(s: ReadonlySegment2D, t: ReadonlyTriangle2D): boolean {
     if (
-      Collision2D.triangleContainsPoint(t, l.start) ||
-      Collision2D.triangleContainsPoint(t, l.end)
+      Collision2D.triangleContainsPoint(t, s.start) ||
+      Collision2D.triangleContainsPoint(t, s.end)
     ) {
       return true;
     }
     return (
-      segmentIntersect2D(l.start.x, l.start.y, l.end.x, l.end.y, t.a.x, t.a.y, t.b.x, t.b.y) !==
+      segmentIntersect2D(s.start.x, s.start.y, s.end.x, s.end.y, t.a.x, t.a.y, t.b.x, t.b.y) !==
         null ||
-      segmentIntersect2D(l.start.x, l.start.y, l.end.x, l.end.y, t.b.x, t.b.y, t.c.x, t.c.y) !==
+      segmentIntersect2D(s.start.x, s.start.y, s.end.x, s.end.y, t.b.x, t.b.y, t.c.x, t.c.y) !==
         null ||
-      segmentIntersect2D(l.start.x, l.start.y, l.end.x, l.end.y, t.c.x, t.c.y, t.a.x, t.a.y) !==
+      segmentIntersect2D(s.start.x, s.start.y, s.end.x, s.end.y, t.c.x, t.c.y, t.a.x, t.a.y) !==
         null
     );
   }
@@ -490,9 +490,9 @@ export class Collision2D {
       return true;
     }
     return (
-      Collision2D.lineIntersectsBox({ start: t.a, end: t.b }, r) ||
-      Collision2D.lineIntersectsBox({ start: t.b, end: t.c }, r) ||
-      Collision2D.lineIntersectsBox({ start: t.c, end: t.a }, r)
+      Collision2D.segmentIntersectsBox({ start: t.a, end: t.b }, r) ||
+      Collision2D.segmentIntersectsBox({ start: t.b, end: t.c }, r) ||
+      Collision2D.segmentIntersectsBox({ start: t.c, end: t.a }, r)
     );
   }
 
@@ -540,18 +540,18 @@ export class Collision2D {
     return Collision2D.rayIntersectBox(ray, r) !== null;
   }
 
-  /** Returns `true` if ray `ray` intersects line segment `l`. */
-  static rayIntersectsLine(ray: ReadonlyRay2D, l: ReadonlyLine2D): boolean {
+  /** Returns `true` if ray `ray` intersects line segment `s`. */
+  static rayIntersectsSegment(ray: ReadonlyRay2D, s: ReadonlySegment2D): boolean {
     return (
       rayIntersectSegmentParam(
         ray.origin.x,
         ray.origin.y,
         ray.direction.x,
         ray.direction.y,
-        l.start.x,
-        l.start.y,
-        l.end.x,
-        l.end.y,
+        s.start.x,
+        s.start.y,
+        s.end.x,
+        s.end.y,
       ) >= 0
     );
   }
@@ -572,7 +572,11 @@ export class Collision2D {
    * Computes the intersection point of line segments `a` and `b` into `out`, or `null` if disjoint.
    * For collinear overlapping segments, writes the overlap endpoint closest to `a.start`.
    */
-  static lineIntersectLine(a: ReadonlyLine2D, b: ReadonlyLine2D, out = new Vec2()): Vec2 | null {
+  static segmentIntersectSegment(
+    a: ReadonlySegment2D,
+    b: ReadonlySegment2D,
+    out = new Vec2(),
+  ): Vec2 | null {
     return segmentIntersect2D(
       a.start.x,
       a.start.y,
@@ -679,17 +683,21 @@ export class Collision2D {
     return out.set(ox + dx * t, oy + dy * t);
   }
 
-  /** Computes the hit point of `ray` against line segment `l` into `out`, or `null` if no hit. */
-  static rayIntersectLine(ray: ReadonlyRay2D, l: ReadonlyLine2D, out = new Vec2()): Vec2 | null {
+  /** Computes the hit point of `ray` against line segment `s` into `out`, or `null` if no hit. */
+  static rayIntersectSegment(
+    ray: ReadonlyRay2D,
+    s: ReadonlySegment2D,
+    out = new Vec2(),
+  ): Vec2 | null {
     const t = rayIntersectSegmentParam(
       ray.origin.x,
       ray.origin.y,
       ray.direction.x,
       ray.direction.y,
-      l.start.x,
-      l.start.y,
-      l.end.x,
-      l.end.y,
+      s.start.x,
+      s.start.y,
+      s.end.x,
+      s.end.y,
     );
     if (t < 0) {
       return null;
@@ -892,7 +900,7 @@ export class Collision2D {
     if (cap.radius < 0 || c.radius < 0) {
       return false;
     }
-    const d = Line2D.distanceToPoint({ start: cap.start, end: cap.end }, c.center);
+    const d = Segment2D.distanceToPoint({ start: cap.start, end: cap.end }, c.center);
     return d <= cap.radius + c.radius;
   }
 
@@ -915,8 +923,8 @@ export class Collision2D {
     return distSq <= rSum * rSum;
   }
 
-  /** Returns `true` if `cap` intersects line segment `l`. */
-  static capsuleIntersectsLine(cap: ReadonlyCapsule2D, l: ReadonlyLine2D): boolean {
+  /** Returns `true` if `cap` intersects line segment `s`. */
+  static capsuleIntersectsSegment(cap: ReadonlyCapsule2D, s: ReadonlySegment2D): boolean {
     if (cap.radius < 0) {
       return false;
     }
@@ -925,10 +933,10 @@ export class Collision2D {
       cap.start.y,
       cap.end.x,
       cap.end.y,
-      l.start.x,
-      l.start.y,
-      l.end.x,
-      l.end.y,
+      s.start.x,
+      s.start.y,
+      s.end.x,
+      s.end.y,
     );
     return distSq <= cap.radius * cap.radius;
   }
@@ -939,7 +947,7 @@ export class Collision2D {
       return false;
     }
     const seg = { start: cap.start, end: cap.end };
-    if (Collision2D.lineIntersectsBox(seg, r)) {
+    if (Collision2D.segmentIntersectsBox(seg, r)) {
       return true;
     }
     const rSq = cap.radius * cap.radius;
@@ -977,22 +985,22 @@ export class Collision2D {
     return Ellipse.distanceToPoint(e, c.center) <= c.radius;
   }
 
-  /** Returns `true` if `e` intersects line segment `l`. */
-  static ellipseIntersectsLine(e: ReadonlyEllipse, l: ReadonlyLine2D): boolean {
+  /** Returns `true` if `e` intersects line segment `s`. */
+  static ellipseIntersectsSegment(e: ReadonlyEllipse, s: ReadonlySegment2D): boolean {
     if (e.radiusX < 0 || e.radiusY < 0) {
       return false;
     }
     const c = Math.cos(e.rotation);
-    const s = Math.sin(e.rotation);
-    const dsx = l.start.x - e.center.x;
-    const dsy = l.start.y - e.center.y;
-    const dex = l.end.x - e.center.x;
-    const dey = l.end.y - e.center.y;
+    const sinR = Math.sin(e.rotation);
+    const dsx = s.start.x - e.center.x;
+    const dsy = s.start.y - e.center.y;
+    const dex = s.end.x - e.center.x;
+    const dey = s.end.y - e.center.y;
 
-    const lsx = dsx * c + dsy * s;
-    const lsy = -dsx * s + dsy * c;
-    const lex = dex * c + dey * s;
-    const ley = -dex * s + dey * c;
+    const lsx = dsx * c + dsy * sinR;
+    const lsy = -dsx * sinR + dsy * c;
+    const lex = dex * c + dey * sinR;
+    const ley = -dex * sinR + dey * c;
 
     if (e.radiusX === 0 || e.radiusY === 0) {
       return (
@@ -1013,7 +1021,7 @@ export class Collision2D {
     const usy = lsy / e.radiusY;
     const uex = lex / e.radiusX;
     const uey = ley / e.radiusY;
-    const d = Line2D.distanceToPoint(
+    const d = Segment2D.distanceToPoint(
       { start: { x: usx, y: usy }, end: { x: uex, y: uey } },
       { x: 0, y: 0 },
     );
@@ -1031,22 +1039,22 @@ export class Collision2D {
     if (Collision2D.ellipseContainsPoint(e, r.min)) {
       return true;
     }
-    const edges: ReadonlyLine2D[] = [
+    const edges: ReadonlySegment2D[] = [
       { start: { x: r.min.x, y: r.min.y }, end: { x: r.max.x, y: r.min.y } },
       { start: { x: r.max.x, y: r.min.y }, end: { x: r.max.x, y: r.max.y } },
       { start: { x: r.max.x, y: r.max.y }, end: { x: r.min.x, y: r.max.y } },
       { start: { x: r.min.x, y: r.max.y }, end: { x: r.min.x, y: r.min.y } },
     ];
     for (let i = 0; i < 4; i++) {
-      if (Collision2D.ellipseIntersectsLine(e, edges[i])) {
+      if (Collision2D.ellipseIntersectsSegment(e, edges[i])) {
         return true;
       }
     }
     return false;
   }
 
-  /** Returns `true` if `poly` intersects line segment `l`. */
-  static polygonIntersectsLine(poly: ReadonlyPolygon, l: ReadonlyLine2D): boolean {
+  /** Returns `true` if `poly` intersects line segment `s`. */
+  static polygonIntersectsSegment(poly: ReadonlyPolygon, s: ReadonlySegment2D): boolean {
     const verts = poly.vertices;
     const n = verts.length;
     if (n === 0) {
@@ -1054,8 +1062,8 @@ export class Collision2D {
     }
     if (
       n >= 3 &&
-      (Collision2D.polygonContainsPoint(poly, l.start) ||
-        Collision2D.polygonContainsPoint(poly, l.end))
+      (Collision2D.polygonContainsPoint(poly, s.start) ||
+        Collision2D.polygonContainsPoint(poly, s.end))
     ) {
       return true;
     }
@@ -1063,7 +1071,7 @@ export class Collision2D {
     for (let i = 0; i < edgeCount; i++) {
       const a = verts[i];
       const b = verts[(i + 1) % n];
-      if (segmentIntersect2D(l.start.x, l.start.y, l.end.x, l.end.y, a.x, a.y, b.x, b.y) !== null) {
+      if (segmentIntersect2D(s.start.x, s.start.y, s.end.x, s.end.y, a.x, a.y, b.x, b.y) !== null) {
         return true;
       }
     }
@@ -1095,7 +1103,7 @@ export class Collision2D {
     }
     const edgeCount = n === 2 ? 1 : n;
     for (let i = 0; i < edgeCount; i++) {
-      if (Collision2D.lineIntersectsBox({ start: verts[i], end: verts[(i + 1) % n] }, r)) {
+      if (Collision2D.segmentIntersectsBox({ start: verts[i], end: verts[(i + 1) % n] }, r)) {
         return true;
       }
     }
@@ -1347,4 +1355,5 @@ export class Collision2D {
     }
     return out.set(ray.origin.x + ray.direction.x * bestT, ray.origin.y + ray.direction.y * bestT);
   }
+
 }

@@ -5,13 +5,13 @@ import type { ReadonlyVec2, Vec2Like } from "../../vector/Vec2.js";
 import { Vec2 } from "../../vector/Vec2.js";
 
 /** A mutable 2D line segment-like object with `start` and `end` endpoints. */
-export interface Line2DLike {
+export interface Segment2DLike {
   start: Vec2Like;
   end: Vec2Like;
 }
 
 /** A read-only 2D line segment-like object with `start` and `end` endpoints. */
-export interface ReadonlyLine2D {
+export interface ReadonlySegment2D {
   readonly start: ReadonlyVec2;
   readonly end: ReadonlyVec2;
 }
@@ -19,26 +19,26 @@ export interface ReadonlyLine2D {
 /**
  * 2D finite line segment defined by `start` and `end` endpoints.
  */
-export class Line2D implements Line2DLike {
+export class Segment2D implements Segment2DLike {
   //////// Constants
 
   /** Default epsilon for approximate floating-point comparisons. */
   static readonly EPSILON = 1e-6;
 
   /** Frozen zero-length line segment at the origin (`start = (0, 0)`, `end = (0, 0)`). */
-  static readonly ZERO: ReadonlyLine2D = (() => {
-    const l = new Line2D();
-    Object.freeze(l.start);
-    Object.freeze(l.end);
-    return Object.freeze(l);
+  static readonly ZERO: ReadonlySegment2D = (() => {
+    const s = new Segment2D();
+    Object.freeze(s.start);
+    Object.freeze(s.end);
+    return Object.freeze(s);
   })();
 
   /** Frozen unit line segment along `+X` (`start = (0, 0)`, `end = (1, 0)`). */
-  static readonly UNIT: ReadonlyLine2D = (() => {
-    const l = new Line2D({ x: 0, y: 0 }, { x: 1, y: 0 });
-    Object.freeze(l.start);
-    Object.freeze(l.end);
-    return Object.freeze(l);
+  static readonly UNIT: ReadonlySegment2D = (() => {
+    const s = new Segment2D({ x: 0, y: 0 }, { x: 1, y: 0 });
+    Object.freeze(s.start);
+    Object.freeze(s.end);
+    return Object.freeze(s);
   })();
 
   //////// Properties
@@ -97,16 +97,16 @@ export class Line2D implements Line2DLike {
     return this;
   }
 
-  /** Copies `start` and `end` from `l`. */
-  copy(l: ReadonlyLine2D): this {
-    this.start.set(l.start.x, l.start.y);
-    this.end.set(l.end.x, l.end.y);
+  /** Copies `start` and `end` from `s`. */
+  copy(s: ReadonlySegment2D): this {
+    this.start.set(s.start.x, s.start.y);
+    this.end.set(s.end.x, s.end.y);
     return this;
   }
 
-  /** Returns a new `Line2D` with the same `start` and `end`. */
-  clone(): Line2D {
-    return new Line2D(this.start, this.end);
+  /** Returns a new `Segment2D` with the same `start` and `end`. */
+  clone(): Segment2D {
+    return new Segment2D(this.start, this.end);
   }
 
   /** Reads `[startX, startY, endX, endY]` from an interleaved array/TypedArray starting at `offset`. */
@@ -276,23 +276,23 @@ export class Line2D implements Line2DLike {
     return this;
   }
 
-  /** Linearly interpolates `start` and `end` toward `l` by factor `t`. */
-  lerp(l: ReadonlyLine2D, t: number): this {
-    this.start.x += (l.start.x - this.start.x) * t;
-    this.start.y += (l.start.y - this.start.y) * t;
-    this.end.x += (l.end.x - this.end.x) * t;
-    this.end.y += (l.end.y - this.end.y) * t;
+  /** Linearly interpolates `start` and `end` toward `s` by factor `t`. */
+  lerp(s: ReadonlySegment2D, t: number): this {
+    this.start.x += (s.start.x - this.start.x) * t;
+    this.start.y += (s.start.y - this.start.y) * t;
+    this.end.x += (s.end.x - this.end.x) * t;
+    this.end.y += (s.end.y - this.end.y) * t;
     return this;
   }
 
   //////// Spatial queries
 
   /**
-   * Returns the parameter `t` of the closest point on this line to `p`.
-   * When `clampToLine` is `true` (default), `t` is clamped to `[0, 1]`.
+   * Returns the parameter `t` of the closest point on this segment to `p`.
+   * When `clampToSegment` is `true` (default), `t` is clamped to `[0, 1]`.
    * Returns `0` if the line segment has zero length.
    */
-  closestPointToPointParameter(p: ReadonlyVec2, clampToLine = true): number {
+  closestPointToPointParameter(p: ReadonlyVec2, clampToSegment = true): number {
     const dx = this.end.x - this.start.x;
     const dy = this.end.y - this.start.y;
     const lenSq = dx * dx + dy * dy;
@@ -300,18 +300,18 @@ export class Line2D implements Line2DLike {
       return 0;
     }
     const t = ((p.x - this.start.x) * dx + (p.y - this.start.y) * dy) / lenSq;
-    if (clampToLine) {
+    if (clampToSegment) {
       return Math.max(0, Math.min(1, t));
     }
     return t;
   }
 
   /**
-   * Writes the closest point on this line to `p` into `out`.
-   * When `clampToLine` is `true` (default), clamps to the finite segment `[start, end]`.
+   * Writes the closest point on this segment to `p` into `out`.
+   * When `clampToSegment` is `true` (default), clamps to the finite segment `[start, end]`.
    */
-  closestPointToPoint(p: ReadonlyVec2, clampToLine = true, out = new Vec2()): Vec2 {
-    const t = this.closestPointToPointParameter(p, clampToLine);
+  closestPointToPoint(p: ReadonlyVec2, clampToSegment = true, out = new Vec2()): Vec2 {
+    const t = this.closestPointToPointParameter(p, clampToSegment);
     return this.at(t, out);
   }
 
@@ -332,23 +332,23 @@ export class Line2D implements Line2DLike {
 
   //////// Comparisons & diagnostics
 
-  /** Returns `true` if this line segment strictly equals `l`. */
-  equals(l: ReadonlyLine2D): boolean {
+  /** Returns `true` if this line segment strictly equals `s`. */
+  equals(s: ReadonlySegment2D): boolean {
     return (
-      this.start.x === l.start.x &&
-      this.start.y === l.start.y &&
-      this.end.x === l.end.x &&
-      this.end.y === l.end.y
+      this.start.x === s.start.x &&
+      this.start.y === s.start.y &&
+      this.end.x === s.end.x &&
+      this.end.y === s.end.y
     );
   }
 
-  /** Returns `true` if `start` and `end` are within `epsilon` of `l`. */
-  approxEquals(l: ReadonlyLine2D, epsilon = Line2D.EPSILON): boolean {
+  /** Returns `true` if `start` and `end` are within `epsilon` of `s`. */
+  approxEquals(s: ReadonlySegment2D, epsilon = Segment2D.EPSILON): boolean {
     return (
-      Math.abs(this.start.x - l.start.x) <= epsilon &&
-      Math.abs(this.start.y - l.start.y) <= epsilon &&
-      Math.abs(this.end.x - l.end.x) <= epsilon &&
-      Math.abs(this.end.y - l.end.y) <= epsilon
+      Math.abs(this.start.x - s.start.x) <= epsilon &&
+      Math.abs(this.start.y - s.start.y) <= epsilon &&
+      Math.abs(this.end.x - s.end.x) <= epsilon &&
+      Math.abs(this.end.y - s.end.y) <= epsilon
     );
   }
 
@@ -358,18 +358,18 @@ export class Line2D implements Line2DLike {
   }
 
   toString(): string {
-    return `Line2D(start=(${this.start.x}, ${this.start.y}), end=(${this.end.x}, ${this.end.y}))`;
+    return `Segment2D(start=(${this.start.x}, ${this.start.y}), end=(${this.end.x}, ${this.end.y}))`;
   }
 
   //////// Static constructors & buffer helpers
 
-  /** Copies `l` into `out`. */
-  static from(l: ReadonlyLine2D, out = new Line2D()): Line2D {
-    return out.copy(l);
+  /** Copies `s` into `out`. */
+  static from(s: ReadonlySegment2D, out = new Segment2D()): Segment2D {
+    return out.copy(s);
   }
 
   /** Reads `[startX, startY, endX, endY]` from an interleaved array/TypedArray starting at `offset` into `out`. */
-  static fromArray(array: ArrayLike<number>, offset = 0, out = new Line2D()): Line2D {
+  static fromArray(array: ArrayLike<number>, offset = 0, out = new Segment2D()): Segment2D {
     return out.fromArray(array, offset);
   }
 
@@ -380,44 +380,49 @@ export class Line2D implements Line2DLike {
     endXs: ArrayLike<number>,
     endYs: ArrayLike<number>,
     index: number,
-    out = new Line2D(),
-  ): Line2D {
+    out = new Segment2D(),
+  ): Segment2D {
     return out.fromSoA(startXs, startYs, endXs, endYs, index);
   }
 
   //////// Static operations (non-mutating, optional `out` target)
 
-  /** Swaps `start` and `end` of `l` into `out`. */
-  static flip(l: ReadonlyLine2D, out = new Line2D()): Line2D {
-    return out.copy(l).flip();
+  /** Swaps `start` and `end` of `s` into `out`. */
+  static flip(s: ReadonlySegment2D, out = new Segment2D()): Segment2D {
+    return out.copy(s).flip();
   }
 
-  /** Translates `l` by `offset` into `out`. */
-  static translate(l: ReadonlyLine2D, offset: ReadonlyVec2, out = new Line2D()): Line2D {
-    return out.copy(l).translate(offset);
+  /** Translates `s` by `offset` into `out`. */
+  static translate(s: ReadonlySegment2D, offset: ReadonlyVec2, out = new Segment2D()): Segment2D {
+    return out.copy(s).translate(offset);
   }
 
-  /** Scales `l` around its midpoint by `factor` into `out`. */
-  static scale(l: ReadonlyLine2D, factor: number, out = new Line2D()): Line2D {
-    return out.copy(l).scale(factor);
+  /** Scales `s` around its midpoint by `factor` into `out`. */
+  static scale(s: ReadonlySegment2D, factor: number, out = new Segment2D()): Segment2D {
+    return out.copy(s).scale(factor);
   }
 
-  /** Transforms `l` by a 2D TRS transform `t` into `out`. */
+  /** Transforms `s` by a 2D TRS transform `t` into `out`. */
   static transformByTransform2D(
-    l: ReadonlyLine2D,
+    s: ReadonlySegment2D,
     t: ReadonlyTransform2D,
-    out = new Line2D(),
-  ): Line2D {
-    return out.copy(l).transformByTransform2D(t);
+    out = new Segment2D(),
+  ): Segment2D {
+    return out.copy(s).transformByTransform2D(t);
   }
 
-  /** Transforms `l` by a 2D affine `Mat3` `m` into `out`. */
-  static transformByMat3(l: ReadonlyLine2D, m: ReadonlyMat3, out = new Line2D()): Line2D {
-    return out.copy(l).transformByMat3(m);
+  /** Transforms `s` by a 2D affine `Mat3` `m` into `out`. */
+  static transformByMat3(s: ReadonlySegment2D, m: ReadonlyMat3, out = new Segment2D()): Segment2D {
+    return out.copy(s).transformByMat3(m);
   }
 
   /** Linearly interpolates between `a` and `b` by factor `t` into `out`. */
-  static lerp(a: ReadonlyLine2D, b: ReadonlyLine2D, t: number, out = new Line2D()): Line2D {
+  static lerp(
+    a: ReadonlySegment2D,
+    b: ReadonlySegment2D,
+    t: number,
+    out = new Segment2D(),
+  ): Segment2D {
     const aStartX = a.start.x;
     const aStartY = a.start.y;
     const aEndX = a.end.x;
@@ -429,20 +434,20 @@ export class Line2D implements Line2DLike {
     return out;
   }
 
-  /** Writes `l.end - l.start` into `out`. */
-  static delta(l: ReadonlyLine2D, out = new Vec2()): Vec2 {
-    return out.set(l.end.x - l.start.x, l.end.y - l.start.y);
+  /** Writes `s.end - s.start` into `out`. */
+  static delta(s: ReadonlySegment2D, out = new Vec2()): Vec2 {
+    return out.set(s.end.x - s.start.x, s.end.y - s.start.y);
   }
 
-  /** Writes the midpoint of `l` into `out`. */
-  static getCenter(l: ReadonlyLine2D, out = new Vec2()): Vec2 {
-    return out.set((l.start.x + l.end.x) * 0.5, (l.start.y + l.end.y) * 0.5);
+  /** Writes the midpoint of `s` into `out`. */
+  static getCenter(s: ReadonlySegment2D, out = new Vec2()): Vec2 {
+    return out.set((s.start.x + s.end.x) * 0.5, (s.start.y + s.end.y) * 0.5);
   }
 
-  /** Writes the unit direction vector of `l` into `out` (`(0, 0)` if zero-length). */
-  static getDirection(l: ReadonlyLine2D, out = new Vec2()): Vec2 {
-    const dx = l.end.x - l.start.x;
-    const dy = l.end.y - l.start.y;
+  /** Writes the unit direction vector of `s` into `out` (`(0, 0)` if zero-length). */
+  static getDirection(s: ReadonlySegment2D, out = new Vec2()): Vec2 {
+    const dx = s.end.x - s.start.x;
+    const dy = s.end.y - s.start.y;
     const len = Math.hypot(dx, dy);
     if (len === 0) {
       return out.set(0, 0);
@@ -450,10 +455,10 @@ export class Line2D implements Line2DLike {
     return out.set(dx / len, dy / len);
   }
 
-  /** Writes the unit left-hand normal of `l` into `out` (`(0, 0)` if zero-length). */
-  static getNormal(l: ReadonlyLine2D, out = new Vec2()): Vec2 {
-    const dx = l.end.x - l.start.x;
-    const dy = l.end.y - l.start.y;
+  /** Writes the unit left-hand normal of `s` into `out` (`(0, 0)` if zero-length). */
+  static getNormal(s: ReadonlySegment2D, out = new Vec2()): Vec2 {
+    const dx = s.end.x - s.start.x;
+    const dy = s.end.y - s.start.y;
     const len = Math.hypot(dx, dy);
     if (len === 0) {
       return out.set(0, 0);
@@ -461,72 +466,72 @@ export class Line2D implements Line2DLike {
     return out.set(-dy / len, dx / len);
   }
 
-  /** Evaluates `l.start + (l.end - l.start) * t` into `out`. */
-  static at(l: ReadonlyLine2D, t: number, out = new Vec2()): Vec2 {
-    return out.set(l.start.x + (l.end.x - l.start.x) * t, l.start.y + (l.end.y - l.start.y) * t);
+  /** Evaluates `s.start + (s.end - s.start) * t` into `out`. */
+  static at(s: ReadonlySegment2D, t: number, out = new Vec2()): Vec2 {
+    return out.set(s.start.x + (s.end.x - s.start.x) * t, s.start.y + (s.end.y - s.start.y) * t);
   }
 
-  /** Writes the closest point on `l` to `p` into `out`. */
+  /** Writes the closest point on `s` to `p` into `out`. */
   static closestPointToPoint(
-    l: ReadonlyLine2D,
+    s: ReadonlySegment2D,
     p: ReadonlyVec2,
-    clampToLine = true,
+    clampToSegment = true,
     out = new Vec2(),
   ): Vec2 {
-    const t = Line2D.closestPointToPointParameter(l, p, clampToLine);
-    return Line2D.at(l, t, out);
+    const t = Segment2D.closestPointToPointParameter(s, p, clampToSegment);
+    return Segment2D.at(s, t, out);
   }
 
   //////// Static scalar & query operations
 
-  /** Returns the Euclidean length of `l`. */
-  static length(l: ReadonlyLine2D): number {
-    return Math.hypot(l.end.x - l.start.x, l.end.y - l.start.y);
+  /** Returns the Euclidean length of `s`. */
+  static length(s: ReadonlySegment2D): number {
+    return Math.hypot(s.end.x - s.start.x, s.end.y - s.start.y);
   }
 
-  /** Returns the squared Euclidean length of `l`. */
-  static lengthSq(l: ReadonlyLine2D): number {
-    const dx = l.end.x - l.start.x;
-    const dy = l.end.y - l.start.y;
+  /** Returns the squared Euclidean length of `s`. */
+  static lengthSq(s: ReadonlySegment2D): number {
+    const dx = s.end.x - s.start.x;
+    const dy = s.end.y - s.start.y;
     return dx * dx + dy * dy;
   }
 
-  /** Returns the parameter `t` of the closest point on `l` to `p`. */
+  /** Returns the parameter `t` of the closest point on `s` to `p`. */
   static closestPointToPointParameter(
-    l: ReadonlyLine2D,
+    s: ReadonlySegment2D,
     p: ReadonlyVec2,
-    clampToLine = true,
+    clampToSegment = true,
   ): number {
-    const dx = l.end.x - l.start.x;
-    const dy = l.end.y - l.start.y;
+    const dx = s.end.x - s.start.x;
+    const dy = s.end.y - s.start.y;
     const lenSq = dx * dx + dy * dy;
     if (lenSq === 0) {
       return 0;
     }
-    const t = ((p.x - l.start.x) * dx + (p.y - l.start.y) * dy) / lenSq;
-    if (clampToLine) {
+    const t = ((p.x - s.start.x) * dx + (p.y - s.start.y) * dy) / lenSq;
+    if (clampToSegment) {
       return Math.max(0, Math.min(1, t));
     }
     return t;
   }
 
-  /** Returns the squared Euclidean distance from finite segment `l` to `p`. */
-  static distanceToPointSq(l: ReadonlyLine2D, p: ReadonlyVec2): number {
-    const t = Line2D.closestPointToPointParameter(l, p, true);
-    const cx = l.start.x + (l.end.x - l.start.x) * t;
-    const cy = l.start.y + (l.end.y - l.start.y) * t;
+  /** Returns the squared Euclidean distance from finite segment `s` to `p`. */
+  static distanceToPointSq(s: ReadonlySegment2D, p: ReadonlyVec2): number {
+    const t = Segment2D.closestPointToPointParameter(s, p, true);
+    const cx = s.start.x + (s.end.x - s.start.x) * t;
+    const cy = s.start.y + (s.end.y - s.start.y) * t;
     const dx = p.x - cx;
     const dy = p.y - cy;
     return dx * dx + dy * dy;
   }
 
-  /** Returns the Euclidean distance from finite segment `l` to `p`. */
-  static distanceToPoint(l: ReadonlyLine2D, p: ReadonlyVec2): number {
-    return Math.sqrt(Line2D.distanceToPointSq(l, p));
+  /** Returns the Euclidean distance from finite segment `s` to `p`. */
+  static distanceToPoint(s: ReadonlySegment2D, p: ReadonlyVec2): number {
+    return Math.sqrt(Segment2D.distanceToPointSq(s, p));
   }
 
   /** Returns `true` if `a` strictly equals `b`. */
-  static equals(a: ReadonlyLine2D, b: ReadonlyLine2D): boolean {
+  static equals(a: ReadonlySegment2D, b: ReadonlySegment2D): boolean {
     return (
       a.start.x === b.start.x &&
       a.start.y === b.start.y &&
@@ -536,7 +541,11 @@ export class Line2D implements Line2DLike {
   }
 
   /** Returns `true` if `start` and `end` of `a` and `b` are within `epsilon`. */
-  static approxEquals(a: ReadonlyLine2D, b: ReadonlyLine2D, epsilon = Line2D.EPSILON): boolean {
+  static approxEquals(
+    a: ReadonlySegment2D,
+    b: ReadonlySegment2D,
+    epsilon = Segment2D.EPSILON,
+  ): boolean {
     return (
       Math.abs(a.start.x - b.start.x) <= epsilon &&
       Math.abs(a.start.y - b.start.y) <= epsilon &&

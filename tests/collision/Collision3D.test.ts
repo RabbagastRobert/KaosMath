@@ -6,9 +6,9 @@ import { Cone } from "../../src/geometry/3d/Cone.js";
 import { Box3D } from "../../src/geometry/3d/Box3D.js";
 import { Cylinder } from "../../src/geometry/3d/Cylinder.js";
 import { Frustum } from "../../src/geometry/3d/Frustum.js";
-import { Line3D } from "../../src/geometry/3d/Line3D.js";
 import { Plane } from "../../src/geometry/3d/Plane.js";
 import { Ray3D } from "../../src/geometry/3d/Ray3D.js";
+import { Segment3D } from "../../src/geometry/3d/Segment3D.js";
 import { Sphere } from "../../src/geometry/3d/Sphere.js";
 import { Triangle3D } from "../../src/geometry/3d/Triangle3D.js";
 import { Mat4 } from "../../src/matrix/Mat4.js";
@@ -289,9 +289,9 @@ describe("Collision3D", () => {
         ),
       ).toBe(true);
       expect(
-        Collision3D.cylinderContainsLine(
+        Collision3D.cylinderContainsSegment(
           cyl,
-          new Line3D({ x: -2, y: -2, z: 0 }, { x: 2, y: 2, z: 0 }),
+          new Segment3D({ x: -2, y: -2, z: 0 }, { x: 2, y: 2, z: 0 }),
         ),
       ).toBe(true);
       expect(
@@ -302,7 +302,10 @@ describe("Collision3D", () => {
       ).toBe(true);
 
       expect(
-        Collision3D.sphereContainsLine(s, new Line3D({ x: -3, y: 0, z: 0 }, { x: 0, y: 4, z: 0 })),
+        Collision3D.sphereContainsSegment(
+          s,
+          new Segment3D({ x: -3, y: 0, z: 0 }, { x: 0, y: 4, z: 0 }),
+        ),
       ).toBe(true);
       expect(
         Collision3D.boxContainsTriangle(
@@ -341,9 +344,9 @@ describe("Collision3D", () => {
       expect(Collision3D.planeIntersectsBox(plane, c)).toBe(true);
       expect(Collision3D.planeIntersectsCylinder(plane, cyl)).toBe(true);
       expect(
-        Collision3D.planeIntersectsLine(
+        Collision3D.planeIntersectsSegment(
           plane,
-          new Line3D({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: -10 }),
+          new Segment3D({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: -10 }),
         ),
       ).toBe(true);
       expect(Collision3D.planeIntersectsTriangle(plane, tri)).toBe(true);
@@ -412,24 +415,26 @@ describe("Collision3D", () => {
       expect(Collision3D.rayIntersectsTriangle(ray, backTri, true)).toBe(false);
 
       // Line segment intersections and hit points
-      const seg = new Line3D({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: -10 });
-      expect(Collision3D.lineIntersectsSphere(seg, s)).toBe(true);
-      expect(Collision3D.lineIntersectSphere(seg, s)?.approxEquals({ x: 0, y: 0, z: -3 })).toBe(
+      const seg = new Segment3D({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: -10 });
+      expect(Collision3D.segmentIntersectsSphere(seg, s)).toBe(true);
+      expect(Collision3D.segmentIntersectSphere(seg, s)?.approxEquals({ x: 0, y: 0, z: -3 })).toBe(
         true,
       );
-      expect(Collision3D.lineIntersectsBox(seg, c)).toBe(true);
-      expect(Collision3D.lineIntersectBox(seg, c)?.approxEquals({ x: 0, y: 0, z: -3 })).toBe(true);
-      expect(Collision3D.lineIntersectsCylinder(seg, cyl)).toBe(true);
-      expect(Collision3D.lineIntersectCylinder(seg, cyl)?.approxEquals({ x: 0, y: 0, z: -3 })).toBe(
+      expect(Collision3D.segmentIntersectsBox(seg, c)).toBe(true);
+      expect(Collision3D.segmentIntersectBox(seg, c)?.approxEquals({ x: 0, y: 0, z: -3 })).toBe(
         true,
       );
-      expect(Collision3D.lineIntersectPlane(seg, plane)?.approxEquals({ x: 0, y: 0, z: -5 })).toBe(
-        true,
-      );
-      expect(Collision3D.lineIntersectsTriangle(seg, tri)).toBe(true);
-      expect(Collision3D.lineIntersectTriangle(seg, tri)?.approxEquals({ x: 0, y: 0, z: -5 })).toBe(
-        true,
-      );
+      expect(Collision3D.segmentIntersectsCylinder(seg, cyl)).toBe(true);
+      expect(
+        Collision3D.segmentIntersectCylinder(seg, cyl)?.approxEquals({ x: 0, y: 0, z: -3 }),
+      ).toBe(true);
+      expect(
+        Collision3D.segmentIntersectPlane(seg, plane)?.approxEquals({ x: 0, y: 0, z: -5 }),
+      ).toBe(true);
+      expect(Collision3D.segmentIntersectsTriangle(seg, tri)).toBe(true);
+      expect(
+        Collision3D.segmentIntersectTriangle(seg, tri)?.approxEquals({ x: 0, y: 0, z: -5 }),
+      ).toBe(true);
     });
 
     it("tests Capsule3D, Cone, and Frustum containment, intersections, and raycasts", () => {
@@ -469,9 +474,9 @@ describe("Collision3D", () => {
       ).toBe(false);
       expect(Collision3D.capsuleIntersectsPlane(cap, Plane.XZ)).toBe(true);
       expect(
-        Collision3D.capsuleIntersectsLine(
+        Collision3D.capsuleIntersectsSegment(
           cap,
-          new Line3D({ x: 0.5, y: -5, z: 0 }, { x: 0.5, y: 5, z: 0 }),
+          new Segment3D({ x: 0.5, y: -5, z: 0 }, { x: 0.5, y: 5, z: 0 }),
         ),
       ).toBe(true);
       expect(
@@ -556,5 +561,6 @@ describe("Collision3D", () => {
         ),
       ).toBe(true);
     });
+
   });
 });

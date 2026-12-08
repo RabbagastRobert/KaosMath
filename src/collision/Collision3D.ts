@@ -6,11 +6,11 @@ import type { ReadonlyBox3D } from "../geometry/3d/Box3D.js";
 import type { ReadonlyCylinder } from "../geometry/3d/Cylinder.js";
 import { Cylinder } from "../geometry/3d/Cylinder.js";
 import type { ReadonlyFrustum } from "../geometry/3d/Frustum.js";
-import type { ReadonlyLine3D } from "../geometry/3d/Line3D.js";
-import { Line3D } from "../geometry/3d/Line3D.js";
 import type { ReadonlyPlane } from "../geometry/3d/Plane.js";
 import { Plane } from "../geometry/3d/Plane.js";
 import type { ReadonlyRay3D } from "../geometry/3d/Ray3D.js";
+import type { ReadonlySegment3D } from "../geometry/3d/Segment3D.js";
+import { Segment3D } from "../geometry/3d/Segment3D.js";
 import type { ReadonlySphere } from "../geometry/3d/Sphere.js";
 import type { ReadonlyTriangle3D } from "../geometry/3d/Triangle3D.js";
 import { Triangle3D } from "../geometry/3d/Triangle3D.js";
@@ -336,9 +336,11 @@ export class Collision3D {
     return rXZ * rXZ + dy * dy <= s.radius * s.radius;
   }
 
-  /** Returns `true` if line segment `l` is completely contained within sphere `s` (`false` if empty). */
-  static sphereContainsLine(s: ReadonlySphere, l: ReadonlyLine3D): boolean {
-    return Collision3D.sphereContainsPoint(s, l.start) && Collision3D.sphereContainsPoint(s, l.end);
+  /** Returns `true` if line segment `seg` is completely contained within sphere `s` (`false` if empty). */
+  static sphereContainsSegment(s: ReadonlySphere, seg: ReadonlySegment3D): boolean {
+    return (
+      Collision3D.sphereContainsPoint(s, seg.start) && Collision3D.sphereContainsPoint(s, seg.end)
+    );
   }
 
   /** Returns `true` if triangle `t` is completely contained within sphere `s` (`false` if empty). */
@@ -424,9 +426,9 @@ export class Collision3D {
     );
   }
 
-  /** Returns `true` if line segment `l` is completely contained within box `c` (`false` if empty). */
-  static boxContainsLine(c: ReadonlyBox3D, l: ReadonlyLine3D): boolean {
-    return Collision3D.boxContainsPoint(c, l.start) && Collision3D.boxContainsPoint(c, l.end);
+  /** Returns `true` if line segment `seg` is completely contained within box `c` (`false` if empty). */
+  static boxContainsSegment(c: ReadonlyBox3D, seg: ReadonlySegment3D): boolean {
+    return Collision3D.boxContainsPoint(c, seg.start) && Collision3D.boxContainsPoint(c, seg.end);
   }
 
   /** Returns `true` if triangle `t` is completely contained within box `c` (`false` if empty). */
@@ -503,11 +505,11 @@ export class Collision3D {
     return dx * dx + dz * dz <= cyl.radius * cyl.radius;
   }
 
-  /** Returns `true` if line segment `l` is completely contained within cylinder `cyl` (`false` if empty). */
-  static cylinderContainsLine(cyl: ReadonlyCylinder, l: ReadonlyLine3D): boolean {
+  /** Returns `true` if line segment `seg` is completely contained within cylinder `cyl` (`false` if empty). */
+  static cylinderContainsSegment(cyl: ReadonlyCylinder, seg: ReadonlySegment3D): boolean {
     return (
-      Collision3D.cylinderContainsPoint(cyl, l.start) &&
-      Collision3D.cylinderContainsPoint(cyl, l.end)
+      Collision3D.cylinderContainsPoint(cyl, seg.start) &&
+      Collision3D.cylinderContainsPoint(cyl, seg.end)
     );
   }
 
@@ -671,14 +673,15 @@ export class Collision3D {
     return dist <= r;
   }
 
-  /** Returns `true` if plane `p` intersects or touches line segment `l`. */
-  static planeIntersectsLine(p: ReadonlyPlane, l: ReadonlyLine3D): boolean {
+  /** Returns `true` if plane `p` intersects or touches line segment `seg`. */
+  static planeIntersectsSegment(p: ReadonlyPlane, seg: ReadonlySegment3D): boolean {
     if (p.normal.x === 0 && p.normal.y === 0 && p.normal.z === 0) {
       return false;
     }
     const d0 =
-      p.normal.x * l.start.x + p.normal.y * l.start.y + p.normal.z * l.start.z + p.constant;
-    const d1 = p.normal.x * l.end.x + p.normal.y * l.end.y + p.normal.z * l.end.z + p.constant;
+      p.normal.x * seg.start.x + p.normal.y * seg.start.y + p.normal.z * seg.start.z + p.constant;
+    const d1 =
+      p.normal.x * seg.end.x + p.normal.y * seg.end.y + p.normal.z * seg.end.z + p.constant;
     return (d0 <= 0 && d1 >= 0) || (d0 >= 0 && d1 <= 0);
   }
 
@@ -712,62 +715,62 @@ export class Collision3D {
     return Math.abs(a.constant / aLen - (sign * b.constant) / bLen) <= EPSILON;
   }
 
-  /** Returns `true` if line segment `l` intersects or is inside sphere `s` (`false` if empty). */
-  static lineIntersectsSphere(l: ReadonlyLine3D, s: ReadonlySphere): boolean {
+  /** Returns `true` if line segment `seg` intersects or is inside sphere `s` (`false` if empty). */
+  static segmentIntersectsSphere(seg: ReadonlySegment3D, s: ReadonlySphere): boolean {
     if (s.radius < 0) {
       return false;
     }
-    return Line3D.distanceToPointSq(l, s.center) <= s.radius * s.radius;
+    return Segment3D.distanceToPointSq(seg, s.center) <= s.radius * s.radius;
   }
 
-  /** Returns `true` if line segment `l` intersects or is inside box `c` (`false` if empty). */
-  static lineIntersectsBox(l: ReadonlyLine3D, c: ReadonlyBox3D): boolean {
+  /** Returns `true` if line segment `seg` intersects or is inside box `c` (`false` if empty). */
+  static segmentIntersectsBox(seg: ReadonlySegment3D, c: ReadonlyBox3D): boolean {
     if (c.max.x < c.min.x || c.max.y < c.min.y || c.max.z < c.min.z) {
       return false;
     }
     const interval = rayCuboidInterval(
-      l.start.x,
-      l.start.y,
-      l.start.z,
-      l.end.x - l.start.x,
-      l.end.y - l.start.y,
-      l.end.z - l.start.z,
+      seg.start.x,
+      seg.start.y,
+      seg.start.z,
+      seg.end.x - seg.start.x,
+      seg.end.y - seg.start.y,
+      seg.end.z - seg.start.z,
       c,
     );
     return interval !== null && interval[1] >= 0 && interval[0] <= 1;
   }
 
-  /** Returns `true` if line segment `l` intersects or is inside cylinder `cyl` (`false` if empty). */
-  static lineIntersectsCylinder(l: ReadonlyLine3D, cyl: ReadonlyCylinder): boolean {
+  /** Returns `true` if line segment `seg` intersects or is inside cylinder `cyl` (`false` if empty). */
+  static segmentIntersectsCylinder(seg: ReadonlySegment3D, cyl: ReadonlyCylinder): boolean {
     if (cyl.radius < 0 || cyl.height < 0) {
       return false;
     }
     const interval = rayCylinderInterval(
-      l.start.x - cyl.center.x,
-      l.start.y - cyl.center.y,
-      l.start.z - cyl.center.z,
-      l.end.x - l.start.x,
-      l.end.y - l.start.y,
-      l.end.z - l.start.z,
+      seg.start.x - cyl.center.x,
+      seg.start.y - cyl.center.y,
+      seg.start.z - cyl.center.z,
+      seg.end.x - seg.start.x,
+      seg.end.y - seg.start.y,
+      seg.end.z - seg.start.z,
       cyl.radius,
       cyl.height * 0.5,
     );
     return interval !== null && interval[1] >= 0 && interval[0] <= 1;
   }
 
-  /** Returns `true` if line segment `l` intersects triangle `t`. */
-  static lineIntersectsTriangle(
-    l: ReadonlyLine3D,
+  /** Returns `true` if line segment `seg` intersects triangle `t`. */
+  static segmentIntersectsTriangle(
+    seg: ReadonlySegment3D,
     t: ReadonlyTriangle3D,
     backfaceCulling = false,
   ): boolean {
     const param = rayTriangleParam(
-      l.start.x,
-      l.start.y,
-      l.start.z,
-      l.end.x - l.start.x,
-      l.end.y - l.start.y,
-      l.end.z - l.start.z,
+      seg.start.x,
+      seg.start.y,
+      seg.start.z,
+      seg.end.x - seg.start.x,
+      seg.end.y - seg.start.y,
+      seg.end.z - seg.start.z,
       t,
       backfaceCulling,
     );
@@ -1059,48 +1062,56 @@ export class Collision3D {
     );
   }
 
-  /** Computes the intersection point of line segment `l` and plane `p` into `out`, or `null` if disjoint. */
-  static lineIntersectPlane(l: ReadonlyLine3D, p: ReadonlyPlane, out = new Vec3()): Vec3 | null {
+  /** Computes the intersection point of line segment `seg` and plane `p` into `out`, or `null` if disjoint. */
+  static segmentIntersectPlane(
+    seg: ReadonlySegment3D,
+    p: ReadonlyPlane,
+    out = new Vec3(),
+  ): Vec3 | null {
     if (p.normal.x === 0 && p.normal.y === 0 && p.normal.z === 0) {
       return null;
     }
-    const dx = l.end.x - l.start.x;
-    const dy = l.end.y - l.start.y;
-    const dz = l.end.z - l.start.z;
+    const dx = seg.end.x - seg.start.x;
+    const dy = seg.end.y - seg.start.y;
+    const dz = seg.end.z - seg.start.z;
     const denom = p.normal.x * dx + p.normal.y * dy + p.normal.z * dz;
     const dist =
-      p.normal.x * l.start.x + p.normal.y * l.start.y + p.normal.z * l.start.z + p.constant;
+      p.normal.x * seg.start.x + p.normal.y * seg.start.y + p.normal.z * seg.start.z + p.constant;
 
     if (Math.abs(denom) <= EPSILON) {
-      return Math.abs(dist) <= EPSILON ? out.set(l.start.x, l.start.y, l.start.z) : null;
+      return Math.abs(dist) <= EPSILON ? out.set(seg.start.x, seg.start.y, seg.start.z) : null;
     }
     const t = -dist / denom;
     if (t < 0 || t > 1) {
       return null;
     }
-    return out.set(l.start.x + dx * t, l.start.y + dy * t, l.start.z + dz * t);
+    return out.set(seg.start.x + dx * t, seg.start.y + dy * t, seg.start.z + dz * t);
   }
 
   /**
-   * Computes the first intersection point of line segment `l` with sphere `s` into `out`, or `null` if disjoint.
-   * If `l` starts inside `s`, returns the exit point if it exits `s`, or `l.start` if fully enclosed.
+   * Computes the first intersection point of line segment `seg` with sphere `s` into `out`, or `null` if disjoint.
+   * If `seg` starts inside `s`, returns the exit point if it exits `s`, or `seg.start` if fully enclosed.
    */
-  static lineIntersectSphere(l: ReadonlyLine3D, s: ReadonlySphere, out = new Vec3()): Vec3 | null {
+  static segmentIntersectSphere(
+    seg: ReadonlySegment3D,
+    s: ReadonlySphere,
+    out = new Vec3(),
+  ): Vec3 | null {
     if (s.radius < 0) {
       return null;
     }
-    const ocx = l.start.x - s.center.x;
-    const ocy = l.start.y - s.center.y;
-    const ocz = l.start.z - s.center.z;
-    const dx = l.end.x - l.start.x;
-    const dy = l.end.y - l.start.y;
-    const dz = l.end.z - l.start.z;
+    const ocx = seg.start.x - s.center.x;
+    const ocy = seg.start.y - s.center.y;
+    const ocz = seg.start.z - s.center.z;
+    const dx = seg.end.x - seg.start.x;
+    const dy = seg.end.y - seg.start.y;
+    const dz = seg.end.z - seg.start.z;
     const a = dx * dx + dy * dy + dz * dz;
     const b = ocx * dx + ocy * dy + ocz * dz;
     const k = ocx * ocx + ocy * ocy + ocz * ocz - s.radius * s.radius;
 
     if (a === 0) {
-      return k <= 0 ? out.set(l.start.x, l.start.y, l.start.z) : null;
+      return k <= 0 ? out.set(seg.start.x, seg.start.y, seg.start.z) : null;
     }
 
     const disc = b * b - a * k;
@@ -1114,57 +1125,61 @@ export class Collision3D {
       return null;
     }
     const t = t0 >= 0 ? t0 : t1 <= 1 ? t1 : 0;
-    return out.set(l.start.x + dx * t, l.start.y + dy * t, l.start.z + dz * t);
+    return out.set(seg.start.x + dx * t, seg.start.y + dy * t, seg.start.z + dz * t);
   }
 
   /**
-   * Computes the first intersection point of line segment `l` with box `c` into `out`, or `null` if disjoint.
-   * If `l` starts inside `c`, returns the exit point if it exits `c`, or `l.start` if fully enclosed.
+   * Computes the first intersection point of line segment `seg` with box `c` into `out`, or `null` if disjoint.
+   * If `seg` starts inside `c`, returns the exit point if it exits `c`, or `seg.start` if fully enclosed.
    */
-  static lineIntersectBox(l: ReadonlyLine3D, c: ReadonlyBox3D, out = new Vec3()): Vec3 | null {
+  static segmentIntersectBox(
+    seg: ReadonlySegment3D,
+    c: ReadonlyBox3D,
+    out = new Vec3(),
+  ): Vec3 | null {
     if (c.max.x < c.min.x || c.max.y < c.min.y || c.max.z < c.min.z) {
       return null;
     }
-    const dx = l.end.x - l.start.x;
-    const dy = l.end.y - l.start.y;
-    const dz = l.end.z - l.start.z;
+    const dx = seg.end.x - seg.start.x;
+    const dy = seg.end.y - seg.start.y;
+    const dz = seg.end.z - seg.start.z;
     if (dx === 0 && dy === 0 && dz === 0) {
-      return Collision3D.boxContainsPoint(c, l.start)
-        ? out.set(l.start.x, l.start.y, l.start.z)
+      return Collision3D.boxContainsPoint(c, seg.start)
+        ? out.set(seg.start.x, seg.start.y, seg.start.z)
         : null;
     }
-    const interval = rayCuboidInterval(l.start.x, l.start.y, l.start.z, dx, dy, dz, c);
+    const interval = rayCuboidInterval(seg.start.x, seg.start.y, seg.start.z, dx, dy, dz, c);
     if (interval === null || interval[1] < 0 || interval[0] > 1) {
       return null;
     }
     const t = interval[0] >= 0 ? interval[0] : interval[1] <= 1 ? interval[1] : 0;
-    return out.set(l.start.x + dx * t, l.start.y + dy * t, l.start.z + dz * t);
+    return out.set(seg.start.x + dx * t, seg.start.y + dy * t, seg.start.z + dz * t);
   }
 
   /**
-   * Computes the first intersection point of line segment `l` with cylinder `cyl` into `out`, or `null` if disjoint.
-   * If `l` starts inside `cyl`, returns the exit point if it exits `cyl`, or `l.start` if fully enclosed.
+   * Computes the first intersection point of line segment `seg` with cylinder `cyl` into `out`, or `null` if disjoint.
+   * If `seg` starts inside `cyl`, returns the exit point if it exits `cyl`, or `seg.start` if fully enclosed.
    */
-  static lineIntersectCylinder(
-    l: ReadonlyLine3D,
+  static segmentIntersectCylinder(
+    seg: ReadonlySegment3D,
     cyl: ReadonlyCylinder,
     out = new Vec3(),
   ): Vec3 | null {
     if (cyl.radius < 0 || cyl.height < 0) {
       return null;
     }
-    const dx = l.end.x - l.start.x;
-    const dy = l.end.y - l.start.y;
-    const dz = l.end.z - l.start.z;
+    const dx = seg.end.x - seg.start.x;
+    const dy = seg.end.y - seg.start.y;
+    const dz = seg.end.z - seg.start.z;
     if (dx === 0 && dy === 0 && dz === 0) {
-      return Collision3D.cylinderContainsPoint(cyl, l.start)
-        ? out.set(l.start.x, l.start.y, l.start.z)
+      return Collision3D.cylinderContainsPoint(cyl, seg.start)
+        ? out.set(seg.start.x, seg.start.y, seg.start.z)
         : null;
     }
     const interval = rayCylinderInterval(
-      l.start.x - cyl.center.x,
-      l.start.y - cyl.center.y,
-      l.start.z - cyl.center.z,
+      seg.start.x - cyl.center.x,
+      seg.start.y - cyl.center.y,
+      seg.start.z - cyl.center.z,
       dx,
       dy,
       dz,
@@ -1175,24 +1190,33 @@ export class Collision3D {
       return null;
     }
     const t = interval[0] >= 0 ? interval[0] : interval[1] <= 1 ? interval[1] : 0;
-    return out.set(l.start.x + dx * t, l.start.y + dy * t, l.start.z + dz * t);
+    return out.set(seg.start.x + dx * t, seg.start.y + dy * t, seg.start.z + dz * t);
   }
 
-  /** Computes the intersection point of line segment `l` with triangle `t` into `out`, or `null` if disjoint. */
-  static lineIntersectTriangle(
-    l: ReadonlyLine3D,
+  /** Computes the intersection point of line segment `seg` with triangle `t` into `out`, or `null` if disjoint. */
+  static segmentIntersectTriangle(
+    seg: ReadonlySegment3D,
     t: ReadonlyTriangle3D,
     backfaceCulling = false,
     out = new Vec3(),
   ): Vec3 | null {
-    const dx = l.end.x - l.start.x;
-    const dy = l.end.y - l.start.y;
-    const dz = l.end.z - l.start.z;
-    const param = rayTriangleParam(l.start.x, l.start.y, l.start.z, dx, dy, dz, t, backfaceCulling);
+    const dx = seg.end.x - seg.start.x;
+    const dy = seg.end.y - seg.start.y;
+    const dz = seg.end.z - seg.start.z;
+    const param = rayTriangleParam(
+      seg.start.x,
+      seg.start.y,
+      seg.start.z,
+      dx,
+      dy,
+      dz,
+      t,
+      backfaceCulling,
+    );
     if (param < 0 || param > 1) {
       return null;
     }
-    return out.set(l.start.x + dx * param, l.start.y + dy * param, l.start.z + dz * param);
+    return out.set(seg.start.x + dx * param, seg.start.y + dy * param, seg.start.z + dz * param);
   }
 
   //////// Capsule3D, Cone, and Frustum queries
@@ -1309,7 +1333,8 @@ export class Collision3D {
       return false;
     }
     return (
-      Line3D.distanceToPoint({ start: cap.start, end: cap.end }, s.center) <= cap.radius + s.radius
+      Segment3D.distanceToPoint({ start: cap.start, end: cap.end }, s.center) <=
+      cap.radius + s.radius
     );
   }
 
@@ -1349,8 +1374,8 @@ export class Collision3D {
     return Math.min(Math.abs(dStart), Math.abs(dEnd)) <= cap.radius;
   }
 
-  /** Returns `true` if `cap` intersects line segment `l`. */
-  static capsuleIntersectsLine(cap: ReadonlyCapsule3D, l: ReadonlyLine3D): boolean {
+  /** Returns `true` if `cap` intersects line segment `seg`. */
+  static capsuleIntersectsSegment(cap: ReadonlyCapsule3D, seg: ReadonlySegment3D): boolean {
     if (cap.radius < 0) {
       return false;
     }
@@ -1361,12 +1386,12 @@ export class Collision3D {
       cap.end.x,
       cap.end.y,
       cap.end.z,
-      l.start.x,
-      l.start.y,
-      l.start.z,
-      l.end.x,
-      l.end.y,
-      l.end.z,
+      seg.start.x,
+      seg.start.y,
+      seg.start.z,
+      seg.end.x,
+      seg.end.y,
+      seg.end.z,
     );
     return distSq <= cap.radius * cap.radius;
   }
@@ -1614,4 +1639,5 @@ export class Collision3D {
     }
     return out.set(ray.origin.x + dx * bestT, ray.origin.y + dy * bestT, ray.origin.z + dz * bestT);
   }
+
 }
