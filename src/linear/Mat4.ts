@@ -1,12 +1,12 @@
-import { setQuatFromBasis } from "../_internal.js";
+import { setQuatFromBasis } from "../core/_internal.js";
 import type { QuatLike, ReadonlyQuat } from "./Quat.js";
-import type { MutableArrayLike } from "../types.js";
+import type { MutableArrayLike } from "../core/types.js";
 import { Vec3 } from "./Vec3.js";
 import type { ReadonlyVec3 } from "./Vec3.js";
 import { Vec4 } from "./Vec4.js";
 import type { ReadonlyVec4 } from "./Vec4.js";
 import type { ReadonlyMat3 } from "./Mat3.js";
-import { EPSILON } from "../scalar.js";
+import { EPSILON } from "../core/scalar.js";
 
 /**
  * A mutable 4x4 column-major matrix-like object.

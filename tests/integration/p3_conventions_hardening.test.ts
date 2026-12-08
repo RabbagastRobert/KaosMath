@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import * as KaosMath from "../src/index.js";
+import * as KaosMath from "../../src/index.js";
 
 const {
   EPSILON,

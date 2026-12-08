@@ -23,6 +23,10 @@
       "types": "./dist/collision/3d/index.d.ts",
       "import": "./dist/collision/3d/index.js"
     },
+    "./core": {
+      "types": "./dist/core/index.d.ts",
+      "import": "./dist/core/index.js"
+    },
     "./curves": {
       "types": "./dist/curves/index.d.ts",
       "import": "./dist/curves/index.js"
@@ -38,10 +42,6 @@
     "./linear": {
       "types": "./dist/linear/index.d.ts",
       "import": "./dist/linear/index.js"
-    },
-    "./scalar": {
-      "types": "./dist/scalar.d.ts",
-      "import": "./dist/scalar.js"
     },
     "./transform": {
       "types": "./dist/transform/index.d.ts",

@@ -1,5 +1,5 @@
-import type { MutableArrayLike } from "../types.js";
-import { EPSILON } from "../scalar.js";
+import type { MutableArrayLike } from "../core/types.js";
+import { EPSILON } from "../core/scalar.js";
 
 /** A mutable 3D vector-like object with `x`, `y`, and `z` components. */
 export interface Vec3Like {

@@ -1,16 +1,16 @@
-import { setQuatFromBasis } from "../../_internal.js";
+import { setQuatFromBasis } from "../../core/_internal.js";
 import type { ReadonlyMat3 } from "../../linear/Mat3.js";
 import { Mat3 } from "../../linear/Mat3.js";
 import type { ReadonlyMat4 } from "../../linear/Mat4.js";
 import type { EulerOrder, QuatLike, ReadonlyQuat } from "../../linear/Quat.js";
 import { Quat } from "../../linear/Quat.js";
 import type { ReadonlyTransform3D } from "../../transform/Transform3D.js";
-import type { MutableArrayLike } from "../../types.js";
+import type { MutableArrayLike } from "../../core/types.js";
 import type { ReadonlyVec3, Vec3Like } from "../../linear/Vec3.js";
 import { Vec3 } from "../../linear/Vec3.js";
 import type { ReadonlyAABB3D } from "./AABB3D.js";
 import { AABB3D } from "./AABB3D.js";
-import { EPSILON } from "../../scalar.js";
+import { EPSILON } from "../../core/scalar.js";
 
 /** A mutable 3D oriented bounding box-like object with `center`, `halfExtents`, and `rotation`. */
 export interface OBB3DLike {

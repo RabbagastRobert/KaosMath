@@ -1,11 +1,11 @@
-import { maxSingularValue2x2 } from "../../_internal.js";
+import { maxSingularValue2x2 } from "../../core/_internal.js";
 import type { ReadonlyMat3 } from "../../linear/Mat3.js";
 import type { ReadonlyTransform2D } from "../../transform/Transform2D.js";
-import type { MutableArrayLike } from "../../types.js";
+import type { MutableArrayLike } from "../../core/types.js";
 import type { ReadonlyVec2, Vec2Like } from "../../linear/Vec2.js";
 import { Vec2 } from "../../linear/Vec2.js";
 import { AABB2D } from "./AABB2D.js";
-import { EPSILON } from "../../scalar.js";
+import { EPSILON } from "../../core/scalar.js";
 
 /** A mutable 2D capsule-like object defined by segment endpoints `start`, `end`, and `radius`. */
 export interface Capsule2DLike {

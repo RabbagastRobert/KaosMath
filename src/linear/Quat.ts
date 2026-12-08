@@ -6,8 +6,8 @@ import type { ReadonlyMat3 } from "./Mat3.js";
 import type { ReadonlyMat4 } from "./Mat4.js";
 import { Mat3 } from "./Mat3.js";
 import { Mat4 } from "./Mat4.js";
-import type { MutableArrayLike } from "../types.js";
-import { EPSILON, clamp } from "../scalar.js";
+import type { MutableArrayLike } from "../core/types.js";
+import { EPSILON, clamp } from "../core/scalar.js";
 
 /** A mutable quaternion-like object with `x`, `y`, `z`, and `w` components. */
 export interface QuatLike {

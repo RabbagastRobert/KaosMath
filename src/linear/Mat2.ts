@@ -1,7 +1,7 @@
-import type { MutableArrayLike } from "../types.js";
+import type { MutableArrayLike } from "../core/types.js";
 import { Vec2 } from "./Vec2.js";
 import type { ReadonlyVec2 } from "./Vec2.js";
-import { EPSILON } from "../scalar.js";
+import { EPSILON } from "../core/scalar.js";
 
 /**
  * A mutable 2x2 column-major matrix-like object.

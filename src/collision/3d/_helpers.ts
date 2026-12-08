@@ -13,7 +13,7 @@ import type { ReadonlySphere } from "../../geometry/3d/Sphere.js";
 import type { ReadonlyTriangle3D } from "../../geometry/3d/Triangle3D.js";
 import type { ReadonlyTriangleMesh } from "../../geometry/3d/TriangleMesh.js";
 import type { ReadonlyVec3 } from "../../linear/Vec3.js";
-import { closestPointOnTriangle3DCoords } from "../../_internal.js";
+import { closestPointOnTriangle3DCoords } from "../../core/_internal.js";
 import { Bezier3D } from "../../curves/Bezier3D.js";
 import { ConvexMesh } from "../../geometry/3d/ConvexMesh.js";
 import { Frustum } from "../../geometry/3d/Frustum.js";

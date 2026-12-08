@@ -1,7 +1,7 @@
 import type { ReadonlyMat4 } from "../../linear/Mat4.js";
 import type { ReadonlyQuat } from "../../linear/Quat.js";
 import type { ReadonlyTransform3D } from "../../transform/Transform3D.js";
-import type { MutableArrayLike } from "../../types.js";
+import type { MutableArrayLike } from "../../core/types.js";
 import type { ReadonlyVec3 } from "../../linear/Vec3.js";
 import { Vec3 } from "../../linear/Vec3.js";
 import {
@@ -26,7 +26,7 @@ import { Plane } from "./Plane.js";
 import type { ReadonlySphere } from "./Sphere.js";
 import type { ReadonlyTriangle3D } from "./Triangle3D.js";
 import { Triangle3D } from "./Triangle3D.js";
-import { EPSILON } from "../../scalar.js";
+import { EPSILON } from "../../core/scalar.js";
 
 /**
  * A mutable 3D convex polyhedron-like object backed by tightly packed TypedArrays:

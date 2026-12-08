@@ -1,10 +1,10 @@
 import type { ReadonlyMat3 } from "../../linear/Mat3.js";
 import type { ReadonlyTransform2D } from "../../transform/Transform2D.js";
-import type { MutableArrayLike } from "../../types.js";
+import type { MutableArrayLike } from "../../core/types.js";
 import type { ReadonlyVec2, Vec2Like } from "../../linear/Vec2.js";
 import { Vec2 } from "../../linear/Vec2.js";
 import type { ReadonlyCircle } from "./Circle.js";
-import { EPSILON } from "../../scalar.js";
+import { EPSILON } from "../../core/scalar.js";
 
 /** A mutable 2D axis-aligned box-like object with `min` and `max` bounds. */
 export interface AABB2DLike {

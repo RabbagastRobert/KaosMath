@@ -1,12 +1,12 @@
 import type { ReadonlyMat4 } from "../../linear/Mat4.js";
 import type { ReadonlyTransform3D } from "../../transform/Transform3D.js";
-import type { MutableArrayLike } from "../../types.js";
+import type { MutableArrayLike } from "../../core/types.js";
 import type { ReadonlyVec3 } from "../../linear/Vec3.js";
 import { Vec3 } from "../../linear/Vec3.js";
 import { AABB3D } from "./AABB3D.js";
 import type { PlaneLike, ReadonlyPlane } from "./Plane.js";
 import { Plane } from "./Plane.js";
-import { EPSILON } from "../../scalar.js";
+import { EPSILON } from "../../core/scalar.js";
 
 /** A mutable 3D view frustum-like object defined by 6 outward-facing bounding planes. */
 export interface FrustumLike {

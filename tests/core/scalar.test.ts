@@ -11,7 +11,7 @@ import {
   radToDeg,
   smoothstep,
   step,
-} from "../src/scalar.js";
+} from "../../src/core/scalar.js";
 
 describe("scalar", () => {
   it("exports shared EPSILON constant", () => {

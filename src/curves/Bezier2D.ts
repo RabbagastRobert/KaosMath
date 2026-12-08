@@ -1,10 +1,10 @@
 import type { ReadonlyMat3 } from "../linear/Mat3.js";
 import type { ReadonlyTransform2D } from "../transform/Transform2D.js";
-import type { MutableArrayLike } from "../types.js";
+import type { MutableArrayLike } from "../core/types.js";
 import type { ReadonlyVec2, Vec2Like } from "../linear/Vec2.js";
 import { Vec2 } from "../linear/Vec2.js";
 import { AABB2D } from "../geometry/2d/AABB2D.js";
-import { EPSILON } from "../scalar.js";
+import { EPSILON } from "../core/scalar.js";
 
 /** A mutable 2D cubic Bézier curve-like object with control points `p0`, `p1`, `p2`, and `p3`. */
 export interface Bezier2DLike {

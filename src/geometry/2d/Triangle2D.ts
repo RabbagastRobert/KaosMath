@@ -1,11 +1,11 @@
 import type { ReadonlyMat3 } from "../../linear/Mat3.js";
 import type { ReadonlyTransform2D } from "../../transform/Transform2D.js";
-import type { MutableArrayLike } from "../../types.js";
+import type { MutableArrayLike } from "../../core/types.js";
 import type { ReadonlyVec2, Vec2Like } from "../../linear/Vec2.js";
 import { Vec2 } from "../../linear/Vec2.js";
 import { Vec3 } from "../../linear/Vec3.js";
 import { AABB2D } from "./AABB2D.js";
-import { EPSILON } from "../../scalar.js";
+import { EPSILON } from "../../core/scalar.js";
 
 /** A mutable 2D triangle-like object with vertices `a`, `b`, and `c`. */
 export interface Triangle2DLike {

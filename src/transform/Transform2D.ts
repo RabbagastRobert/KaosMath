@@ -3,8 +3,8 @@ import type { ReadonlyVec2, Vec2Like } from "../linear/Vec2.js";
 import type { ReadonlyMat3 } from "../linear/Mat3.js";
 import { Mat3 } from "../linear/Mat3.js";
 import { Mat4 } from "../linear/Mat4.js";
-import type { MutableArrayLike } from "../types.js";
-import { EPSILON, mod } from "../scalar.js";
+import type { MutableArrayLike } from "../core/types.js";
+import { EPSILON, mod } from "../core/scalar.js";
 
 /** A mutable 2D TRS transform-like object with `position`, `rotation` (radians), and `scale`. */
 export interface Transform2DLike {

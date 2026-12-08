@@ -1,5 +1,3 @@
-export type { MutableArrayLike } from "./types.js";
-
 /** Shared default epsilon for approximate floating-point comparisons across KaosMath. */
 export const EPSILON = 1e-6;
 
