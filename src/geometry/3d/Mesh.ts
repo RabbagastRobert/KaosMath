@@ -352,53 +352,57 @@ export class Mesh implements MeshLike {
   }
 
   /**
-   * Populates this mesh from a flat numeric array of vertex positions `[x0, y0, z0, x1, y1, z1, ...]`
-   * and an optional `indices` array. If `indices` is omitted, sequential triangle indices `[0, 1, 2, ...]` are generated.
+   * Populates this mesh from a flat serialized buffer `[vertexCount, indexCount, ...positions, ...indices]`
+   * produced by `toArray()` starting at `offset`.
    */
-  fromArray(
-    positions: ArrayLike<number>,
-    indices?: ArrayLike<number>,
-    vertexCount?: number,
-    offset = 0,
-  ): this {
-    const avail = Math.max(0, Math.floor((positions.length - offset) / 3));
-    const n = vertexCount === undefined ? avail : Math.max(0, Math.min(vertexCount, avail));
-    const pLen = n * 3;
+  fromArray(array: ArrayLike<number>, offset = 0): this {
+    if (offset + 2 > array.length) {
+      return this.clear();
+    }
+    const rawVCount = Math.max(0, Math.floor(array[offset]));
+    const rawICount = Math.max(0, Math.floor(array[offset + 1]));
+    const availPos = Math.max(0, Math.floor((array.length - offset - 2) / 3));
+    const vCount = Math.min(rawVCount, availPos);
+    const pLen = vCount * 3;
+    const idxStart = offset + 2 + pLen;
+    const availIdx = Math.max(0, array.length - idxStart);
+    const iLen = Math.min(rawICount, availIdx);
+
     if (this.positions.length !== pLen) {
       this.positions = new Float32Array(pLen);
     }
     for (let i = 0; i < pLen; i++) {
-      this.positions[i] = positions[offset + i];
+      this.positions[i] = array[offset + 2 + i];
     }
 
-    if (indices) {
-      const iLen = indices.length;
-      if (this.indices.length !== iLen) {
-        this.indices = new Uint32Array(iLen);
-      }
-      for (let i = 0; i < iLen; i++) {
-        this.indices[i] = indices[i];
-      }
-    } else {
-      const iLen = Math.floor(n / 3) * 3;
-      if (this.indices.length !== iLen) {
-        this.indices = new Uint32Array(iLen);
-      }
-      for (let i = 0; i < iLen; i++) {
-        this.indices[i] = i;
-      }
+    if (this.indices.length !== iLen) {
+      this.indices = new Uint32Array(iLen);
+    }
+    for (let i = 0; i < iLen; i++) {
+      this.indices[i] = array[idxStart + i];
     }
     return this;
   }
 
-  /** Writes vertex positions `[x0, y0, z0, ...]` into `out` starting at `offset`. */
+  /**
+   * Writes `[vertexCount, indexCount, ...positions, ...indices]` into `out` starting at `offset`
+   * so `fromArray(toArray())` losslessly round-trips both vertex positions and triangle indices.
+   */
   toArray(): number[];
   toArray<T extends MutableArrayLike<number>>(out: T, offset?: number): T;
   toArray(out?: MutableArrayLike<number>, offset = 0): MutableArrayLike<number> {
     const target: MutableArrayLike<number> = out ?? [];
-    const len = this.positions.length;
-    for (let i = 0; i < len; i++) {
-      target[offset + i] = this.positions[i];
+    const pLen = this.positions.length;
+    const iLen = this.indices.length;
+    target[offset] = Math.floor(pLen / 3);
+    target[offset + 1] = iLen;
+    const posStart = offset + 2;
+    for (let i = 0; i < pLen; i++) {
+      target[posStart + i] = this.positions[i];
+    }
+    const idxStart = posStart + pLen;
+    for (let i = 0; i < iLen; i++) {
+      target[idxStart + i] = this.indices[i];
     }
     return target;
   }
@@ -946,14 +950,9 @@ export class Mesh implements MeshLike {
   }
 
   /** Populates `out` from flat positions `[x0, y0, z0, ...]` and optional `indices`. */
-  static fromArray(
-    positions: ArrayLike<number>,
-    indices?: ArrayLike<number>,
-    vertexCount?: number,
-    offset = 0,
-    out = new Mesh(),
-  ): Mesh {
-    return out.fromArray(positions, indices, vertexCount, offset);
+  /** Populates `out` from a serialized buffer `[vertexCount, indexCount, ...positions, ...indices]` starting at `offset`. */
+  static fromArray(array: ArrayLike<number>, offset = 0, out = new Mesh()): Mesh {
+    return out.fromArray(array, offset);
   }
 
   /** Populates `out` from a list of `Triangle3D` objects. */

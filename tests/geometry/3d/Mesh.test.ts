@@ -87,8 +87,8 @@ describe("Mesh", () => {
     expect(Array.from(combined.indices)).toEqual([0, 1, 2, 3, 4, 5]);
 
     const flat = m.toArray();
-    expect(flat).toEqual([0, 0, 0, 1, 0, 0, 0, 1, 0]);
-    const fromArr = Mesh.fromArray(flat, [0, 1, 2]);
+    expect(flat).toEqual([3, 3, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1, 2]);
+    const fromArr = Mesh.fromArray(flat);
     expect(fromArr.equals(m)).toBe(true);
 
     const fromTris = Mesh.fromTriangles([
