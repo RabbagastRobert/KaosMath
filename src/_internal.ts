@@ -208,7 +208,7 @@ export function closestPointOnTriangle3DCoords(
   cx: number,
   cy: number,
   cz: number,
-  out: { x: number; y: number; z: number },
+  out: { x: number; y: number; z: number } | null,
 ): number {
   const abx = bx - ax;
   const aby = by - ay;
@@ -224,9 +224,11 @@ export function closestPointOnTriangle3DCoords(
   const d1 = abx * apx + aby * apy + abz * apz;
   const d2 = acx * apx + acy * apy + acz * apz;
   if (d1 <= 0 && d2 <= 0) {
-    out.x = ax;
-    out.y = ay;
-    out.z = az;
+    if (out !== null) {
+      out.x = ax;
+      out.y = ay;
+      out.z = az;
+    }
     const dx = px - ax;
     const dy = py - ay;
     const dz = pz - az;
@@ -240,9 +242,11 @@ export function closestPointOnTriangle3DCoords(
   const d3 = abx * bpx + aby * bpy + abz * bpz;
   const d4 = acx * bpx + acy * bpy + acz * bpz;
   if (d3 >= 0 && d4 <= d3) {
-    out.x = bx;
-    out.y = by;
-    out.z = bz;
+    if (out !== null) {
+      out.x = bx;
+      out.y = by;
+      out.z = bz;
+    }
     const dx = px - bx;
     const dy = py - by;
     const dz = pz - bz;
@@ -257,9 +261,11 @@ export function closestPointOnTriangle3DCoords(
     const rx = ax + abx * v;
     const ry = ay + aby * v;
     const rz = az + abz * v;
-    out.x = rx;
-    out.y = ry;
-    out.z = rz;
+    if (out !== null) {
+      out.x = rx;
+      out.y = ry;
+      out.z = rz;
+    }
     const dx = px - rx;
     const dy = py - ry;
     const dz = pz - rz;
@@ -273,9 +279,11 @@ export function closestPointOnTriangle3DCoords(
   const d5 = abx * cpx + aby * cpy + abz * cpz;
   const d6 = acx * cpx + acy * cpy + acz * cpz;
   if (d6 >= 0 && d5 <= d6) {
-    out.x = cx;
-    out.y = cy;
-    out.z = cz;
+    if (out !== null) {
+      out.x = cx;
+      out.y = cy;
+      out.z = cz;
+    }
     const dx = px - cx;
     const dy = py - cy;
     const dz = pz - cz;
@@ -290,9 +298,11 @@ export function closestPointOnTriangle3DCoords(
     const rx = ax + acx * w;
     const ry = ay + acy * w;
     const rz = az + acz * w;
-    out.x = rx;
-    out.y = ry;
-    out.z = rz;
+    if (out !== null) {
+      out.x = rx;
+      out.y = ry;
+      out.z = rz;
+    }
     const dx = px - rx;
     const dy = py - ry;
     const dz = pz - rz;
@@ -309,9 +319,11 @@ export function closestPointOnTriangle3DCoords(
     const rx = bx + (cx - bx) * w;
     const ry = by + (cy - by) * w;
     const rz = bz + (cz - bz) * w;
-    out.x = rx;
-    out.y = ry;
-    out.z = rz;
+    if (out !== null) {
+      out.x = rx;
+      out.y = ry;
+      out.z = rz;
+    }
     const dx = px - rx;
     const dy = py - ry;
     const dz = pz - rz;
@@ -327,42 +339,32 @@ export function closestPointOnTriangle3DCoords(
     const rx = ax + abx * v + acx * w;
     const ry = ay + aby * v + acy * w;
     const rz = az + abz * v + acz * w;
-    out.x = rx;
-    out.y = ry;
-    out.z = rz;
+    if (out !== null) {
+      out.x = rx;
+      out.y = ry;
+      out.z = rz;
+    }
     const dx = px - rx;
     const dy = py - ry;
     const dz = pz - rz;
     return dx * dx + dy * dy + dz * dz;
   }
 
-  // Degenerate fallback: closest point across the 3 segments AB, AC, BC
+  // Degenerate fallback: closest point across the 3 segments AB, AC, BC (zero allocations)
   let bestX = ax;
   let bestY = ay;
   let bestZ = az;
   let bestSq = (px - ax) * (px - ax) + (py - ay) * (py - ay) + (pz - az) * (pz - az);
 
-  const checkEdge = (
-    sx: number,
-    sy: number,
-    sz: number,
-    ex: number,
-    ey: number,
-    ez: number,
-  ): void => {
-    const edx = ex - sx;
-    const edy = ey - sy;
-    const edz = ez - sz;
-    const lenSq = edx * edx + edy * edy + edz * edz;
-    let t = 0;
-    if (lenSq > 0) {
-      t = ((px - sx) * edx + (py - sy) * edy + (pz - sz) * edz) / lenSq;
-      if (t < 0) t = 0;
-      else if (t > 1) t = 1;
-    }
-    const qx = sx + edx * t;
-    const qy = sy + edy * t;
-    const qz = sz + edz * t;
+  // Edge AB
+  let lenSq = abx * abx + aby * aby + abz * abz;
+  if (lenSq > 0) {
+    let t = (apx * abx + apy * aby + apz * abz) / lenSq;
+    if (t < 0) t = 0;
+    else if (t > 1) t = 1;
+    const qx = ax + abx * t;
+    const qy = ay + aby * t;
+    const qz = az + abz * t;
     const dSq = (px - qx) * (px - qx) + (py - qy) * (py - qy) + (pz - qz) * (pz - qz);
     if (dSq < bestSq) {
       bestSq = dSq;
@@ -370,14 +372,51 @@ export function closestPointOnTriangle3DCoords(
       bestY = qy;
       bestZ = qz;
     }
-  };
+  }
 
-  checkEdge(ax, ay, az, bx, by, bz);
-  checkEdge(ax, ay, az, cx, cy, cz);
-  checkEdge(bx, by, bz, cx, cy, cz);
+  // Edge AC
+  lenSq = acx * acx + acy * acy + acz * acz;
+  if (lenSq > 0) {
+    let t = (apx * acx + apy * acy + apz * acz) / lenSq;
+    if (t < 0) t = 0;
+    else if (t > 1) t = 1;
+    const qx = ax + acx * t;
+    const qy = ay + acy * t;
+    const qz = az + acz * t;
+    const dSq = (px - qx) * (px - qx) + (py - qy) * (py - qy) + (pz - qz) * (pz - qz);
+    if (dSq < bestSq) {
+      bestSq = dSq;
+      bestX = qx;
+      bestY = qy;
+      bestZ = qz;
+    }
+  }
 
-  out.x = bestX;
-  out.y = bestY;
-  out.z = bestZ;
+  // Edge BC
+  const bcx = cx - bx;
+  const bcy = cy - by;
+  const bcz = cz - bz;
+  lenSq = bcx * bcx + bcy * bcy + bcz * bcz;
+  if (lenSq > 0) {
+    let t = (bpx * bcx + bpy * bcy + bpz * bcz) / lenSq;
+    if (t < 0) t = 0;
+    else if (t > 1) t = 1;
+    const qx = bx + bcx * t;
+    const qy = by + bcy * t;
+    const qz = bz + bcz * t;
+    const dSq = (px - qx) * (px - qx) + (py - qy) * (py - qy) + (pz - qz) * (pz - qz);
+    if (dSq < bestSq) {
+      bestSq = dSq;
+      bestX = qx;
+      bestY = qy;
+      bestZ = qz;
+    }
+  }
+
+  if (out !== null) {
+    out.x = bestX;
+    out.y = bestY;
+    out.z = bestZ;
+  }
   return bestSq;
 }

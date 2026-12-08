@@ -66,16 +66,16 @@ function arcLengthSegment(b: ReadonlyBezier3D, t0: number, t1: number): number {
   return half * sum;
 }
 
-function expandAxisExtrema(
+function expandAxisBounds(
   p0: number,
   p1: number,
   p2: number,
   p3: number,
-  minVal: number,
-  maxVal: number,
-): [number, number] {
-  let lo = minVal;
-  let hi = maxVal;
+  out: Box3D,
+  axis: 0 | 1 | 2,
+): void {
+  let lo = p0 < p3 ? p0 : p3;
+  let hi = p0 > p3 ? p0 : p3;
   // B'(t) / 3 = a t^2 + b t + c
   const a = -p0 + 3 * p1 - 3 * p2 + p3;
   const b = 2 * (p0 - 2 * p1 + p2);
@@ -109,7 +109,16 @@ function expandAxisExtrema(
       }
     }
   }
-  return [lo, hi];
+  if (axis === 0) {
+    out.min.x = lo;
+    out.max.x = hi;
+  } else if (axis === 1) {
+    out.min.y = lo;
+    out.max.y = hi;
+  } else {
+    out.min.z = lo;
+    out.max.z = hi;
+  }
 }
 
 function distSqAt(b: ReadonlyBezier3D, px: number, py: number, pz: number, t: number): number {
@@ -985,32 +994,9 @@ export class Bezier3D implements Bezier3DLike {
 
   /** Writes the exact tight axis-aligned bounding box of `b` into `out`. */
   static getBounds(b: ReadonlyBezier3D, out = new Box3D()): Box3D {
-    const [minX, maxX] = expandAxisExtrema(
-      b.p0.x,
-      b.p1.x,
-      b.p2.x,
-      b.p3.x,
-      Math.min(b.p0.x, b.p3.x),
-      Math.max(b.p0.x, b.p3.x),
-    );
-    const [minY, maxY] = expandAxisExtrema(
-      b.p0.y,
-      b.p1.y,
-      b.p2.y,
-      b.p3.y,
-      Math.min(b.p0.y, b.p3.y),
-      Math.max(b.p0.y, b.p3.y),
-    );
-    const [minZ, maxZ] = expandAxisExtrema(
-      b.p0.z,
-      b.p1.z,
-      b.p2.z,
-      b.p3.z,
-      Math.min(b.p0.z, b.p3.z),
-      Math.max(b.p0.z, b.p3.z),
-    );
-    out.min.set(minX, minY, minZ);
-    out.max.set(maxX, maxY, maxZ);
+    expandAxisBounds(b.p0.x, b.p1.x, b.p2.x, b.p3.x, out, 0);
+    expandAxisBounds(b.p0.y, b.p1.y, b.p2.y, b.p3.y, out, 1);
+    expandAxisBounds(b.p0.z, b.p1.z, b.p2.z, b.p3.z, out, 2);
     return out;
   }
 
@@ -1262,36 +1248,33 @@ export class Bezier3D implements Bezier3DLike {
     const py = p.y;
     const pz = p.z;
 
-    const dists = new Float64Array(n + 1);
     let bestT = 0;
-    let bestDistSq = Infinity;
+    let bestDistSq = distSqAt(b, px, py, pz, 0);
+
+    // 3-point sliding window detects every local minimum (including endpoints) in a single pass with zero allocations
+    let prevD2 = Infinity;
+    let currD2 = bestDistSq;
+    let nextD2 = distSqAt(b, px, py, pz, dt);
 
     for (let i = 0; i <= n; i++) {
-      const t = i * dt;
-      const d2 = distSqAt(b, px, py, pz, t);
-      dists[i] = d2;
-      if (d2 < bestDistSq) {
-        bestDistSq = d2;
-        bestT = t;
-      }
-    }
-
-    // Refine every local minimum (including endpoints) to avoid missing global minimum on loops/S-curves
-    for (let i = 0; i <= n; i++) {
-      const isLocalMin =
-        (i === 0 || dists[i] <= dists[i - 1]) && (i === n || dists[i] <= dists[i + 1]);
-      if (!isLocalMin) {
-        continue;
-      }
       const tInit = i * dt;
-      const lo = Math.max(0, tInit - dt);
-      const hi = Math.min(1, tInit + dt);
-      const candidate = refineClosestParameter(b, px, py, pz, tInit, lo, hi);
-      const d2 = distSqAt(b, px, py, pz, candidate);
-      if (d2 < bestDistSq) {
-        bestDistSq = d2;
-        bestT = candidate;
+      if (currD2 < bestDistSq) {
+        bestDistSq = currD2;
+        bestT = tInit;
       }
+      if (currD2 <= prevD2 && currD2 <= nextD2) {
+        const lo = i === 0 ? 0 : tInit - dt;
+        const hi = i === n ? 1 : tInit + dt;
+        const candidate = refineClosestParameter(b, px, py, pz, tInit, lo, hi);
+        const d2 = distSqAt(b, px, py, pz, candidate);
+        if (d2 < bestDistSq) {
+          bestDistSq = d2;
+          bestT = candidate;
+        }
+      }
+      prevD2 = currD2;
+      currD2 = nextD2;
+      nextD2 = i + 2 <= n ? distSqAt(b, px, py, pz, (i + 2) * dt) : Infinity;
     }
 
     // Explicitly check endpoints t=0 and t=1

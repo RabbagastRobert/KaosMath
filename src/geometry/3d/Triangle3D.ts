@@ -661,8 +661,23 @@ export class Triangle3D implements Triangle3DLike {
 
   /** Returns the Euclidean distance from `tri` to `p`. */
   static distanceToPoint(tri: ReadonlyTriangle3D, p: ReadonlyVec3): number {
-    const closest = Triangle3D.closestPointToPoint(tri, p);
-    return Math.hypot(p.x - closest.x, p.y - closest.y, p.z - closest.z);
+    return Math.sqrt(
+      closestPointOnTriangle3DCoords(
+        p.x,
+        p.y,
+        p.z,
+        tri.a.x,
+        tri.a.y,
+        tri.a.z,
+        tri.b.x,
+        tri.b.y,
+        tri.b.z,
+        tri.c.x,
+        tri.c.y,
+        tri.c.z,
+        null,
+      ),
+    );
   }
 
   /** Returns `true` if `t1` strictly equals `t2`. */

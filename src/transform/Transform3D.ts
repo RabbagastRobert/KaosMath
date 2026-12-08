@@ -1,3 +1,4 @@
+import { setQuatFromBasis } from "../_internal.js";
 import type { ReadonlyMat4 } from "../matrix/Mat4.js";
 import { Mat4 } from "../matrix/Mat4.js";
 import type { MutableArrayLike } from "../utils.js";
@@ -342,10 +343,32 @@ export class Transform3D implements Transform3DLike {
     const dx = target.x - this.position.x;
     const dy = target.y - this.position.y;
     const dz = target.z - this.position.z;
-    if (dx === 0 && dy === 0 && dz === 0) {
+    const fLen = Math.hypot(dx, dy, dz);
+    if (fLen === 0) {
       return this;
     }
-    this.rotation.lookRotation({ x: dx, y: dy, z: dz }, up);
+    const invF = 1 / fLen;
+    const zx = -dx * invF;
+    const zy = -dy * invF;
+    const zz = -dz * invF;
+
+    let xx = up.y * zz - up.z * zy;
+    let xy = up.z * zx - up.x * zz;
+    let xz = up.x * zy - up.y * zx;
+    const xLen = Math.hypot(xx, xy, xz);
+    if (xLen === 0) {
+      this.rotation.identity();
+      return this;
+    }
+    const invX = 1 / xLen;
+    xx *= invX;
+    xy *= invX;
+    xz *= invX;
+
+    const yx = zy * xz - zz * xy;
+    const yy = zz * xx - zx * xz;
+    const yz = zx * xy - zy * xx;
+    setQuatFromBasis(this.rotation, xx, xy, xz, yx, yy, yz, zx, zy, zz);
     return this;
   }
 

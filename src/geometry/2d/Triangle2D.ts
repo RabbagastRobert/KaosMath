@@ -611,8 +611,7 @@ export class Triangle2D implements Triangle2DLike {
 
   /** Returns the Euclidean distance from `tri` to `p` (`0` if inside or on the boundary). */
   static distanceToPoint(tri: ReadonlyTriangle2D, p: ReadonlyVec2): number {
-    const closest = Triangle2D.closestPointToPoint(tri, p);
-    return Math.hypot(p.x - closest.x, p.y - closest.y);
+    return Math.max(0, Triangle2D.signedDistanceToPoint(tri, p));
   }
 
   /**

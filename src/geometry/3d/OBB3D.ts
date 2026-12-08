@@ -977,8 +977,19 @@ export class OBB3D implements OBB3DLike {
     const e2y = (m.m10 * wxA + m.m11 * wyA + m.m12 * wzA) * hz;
     const e2z = (m.m20 * wxA + m.m21 * wyA + m.m22 * wzA) * hz;
 
-    const mRot = Quat.fromMat4(m);
-    this.rotation.premul(mRot).normalize();
+    this.rotation.fromMat4(m);
+    const mqx = this.rotation.x;
+    const mqy = this.rotation.y;
+    const mqz = this.rotation.z;
+    const mqw = this.rotation.w;
+    this.rotation
+      .set(
+        mqw * qx + mqx * qw + mqy * qz - mqz * qy,
+        mqw * qy - mqx * qz + mqy * qw + mqz * qx,
+        mqw * qz + mqx * qy - mqy * qx + mqz * qw,
+        mqw * qw - mqx * qx - mqy * qy - mqz * qz,
+      )
+      .normalize();
 
     const nqx = this.rotation.x;
     const nqy = this.rotation.y;

@@ -65,16 +65,16 @@ function arcLengthSegment(b: ReadonlyBezier2D, t0: number, t1: number): number {
   return half * sum;
 }
 
-function expandAxisExtrema(
+function expandAxisBounds(
   p0: number,
   p1: number,
   p2: number,
   p3: number,
-  minVal: number,
-  maxVal: number,
-): [number, number] {
-  let lo = minVal;
-  let hi = maxVal;
+  out: Box2D,
+  isY: boolean,
+): void {
+  let lo = p0 < p3 ? p0 : p3;
+  let hi = p0 > p3 ? p0 : p3;
   // B'(t) / 3 = a t^2 + b t + c
   const a = -p0 + 3 * p1 - 3 * p2 + p3;
   const b = 2 * (p0 - 2 * p1 + p2);
@@ -108,7 +108,13 @@ function expandAxisExtrema(
       }
     }
   }
-  return [lo, hi];
+  if (isY) {
+    out.min.y = lo;
+    out.max.y = hi;
+  } else {
+    out.min.x = lo;
+    out.max.x = hi;
+  }
 }
 
 function distSqAt(b: ReadonlyBezier2D, px: number, py: number, t: number): number {
@@ -826,24 +832,8 @@ export class Bezier2D implements Bezier2DLike {
 
   /** Writes the exact tight axis-aligned bounding box of `b` into `out`. */
   static getBounds(b: ReadonlyBezier2D, out = new Box2D()): Box2D {
-    const [minX, maxX] = expandAxisExtrema(
-      b.p0.x,
-      b.p1.x,
-      b.p2.x,
-      b.p3.x,
-      Math.min(b.p0.x, b.p3.x),
-      Math.max(b.p0.x, b.p3.x),
-    );
-    const [minY, maxY] = expandAxisExtrema(
-      b.p0.y,
-      b.p1.y,
-      b.p2.y,
-      b.p3.y,
-      Math.min(b.p0.y, b.p3.y),
-      Math.max(b.p0.y, b.p3.y),
-    );
-    out.min.set(minX, minY);
-    out.max.set(maxX, maxY);
+    expandAxisBounds(b.p0.x, b.p1.x, b.p2.x, b.p3.x, out, false);
+    expandAxisBounds(b.p0.y, b.p1.y, b.p2.y, b.p3.y, out, true);
     return out;
   }
 
@@ -1076,36 +1066,33 @@ export class Bezier2D implements Bezier2DLike {
     const px = p.x;
     const py = p.y;
 
-    const dists = new Float64Array(n + 1);
     let bestT = 0;
-    let bestDistSq = Infinity;
+    let bestDistSq = distSqAt(b, px, py, 0);
+
+    // 3-point sliding window detects every local minimum (including endpoints) in a single pass with zero allocations
+    let prevD2 = Infinity;
+    let currD2 = bestDistSq;
+    let nextD2 = distSqAt(b, px, py, dt);
 
     for (let i = 0; i <= n; i++) {
-      const t = i * dt;
-      const d2 = distSqAt(b, px, py, t);
-      dists[i] = d2;
-      if (d2 < bestDistSq) {
-        bestDistSq = d2;
-        bestT = t;
-      }
-    }
-
-    // Refine every local minimum (including endpoints) to avoid missing global minimum on loops/S-curves
-    for (let i = 0; i <= n; i++) {
-      const isLocalMin =
-        (i === 0 || dists[i] <= dists[i - 1]) && (i === n || dists[i] <= dists[i + 1]);
-      if (!isLocalMin) {
-        continue;
-      }
       const tInit = i * dt;
-      const lo = Math.max(0, tInit - dt);
-      const hi = Math.min(1, tInit + dt);
-      const candidate = refineClosestParameter(b, px, py, tInit, lo, hi);
-      const d2 = distSqAt(b, px, py, candidate);
-      if (d2 < bestDistSq) {
-        bestDistSq = d2;
-        bestT = candidate;
+      if (currD2 < bestDistSq) {
+        bestDistSq = currD2;
+        bestT = tInit;
       }
+      if (currD2 <= prevD2 && currD2 <= nextD2) {
+        const lo = i === 0 ? 0 : tInit - dt;
+        const hi = i === n ? 1 : tInit + dt;
+        const candidate = refineClosestParameter(b, px, py, tInit, lo, hi);
+        const d2 = distSqAt(b, px, py, candidate);
+        if (d2 < bestDistSq) {
+          bestDistSq = d2;
+          bestT = candidate;
+        }
+      }
+      prevD2 = currD2;
+      currD2 = nextD2;
+      nextD2 = i + 2 <= n ? distSqAt(b, px, py, (i + 2) * dt) : Infinity;
     }
 
     // Explicitly check endpoints t=0 and t=1

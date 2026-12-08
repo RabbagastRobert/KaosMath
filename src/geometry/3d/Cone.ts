@@ -24,15 +24,6 @@ export interface ReadonlyCone {
 
 const ONE_THIRD_PI = Math.PI / 3;
 
-function normalizeDir(x: number, y: number, z: number): [number, number, number] {
-  const len = Math.hypot(x, y, z);
-  if (len === 0) {
-    return [0, -1, 0];
-  }
-  const inv = 1 / len;
-  return [x * inv, y * inv, z * inv];
-}
-
 /**
  * 3D oriented circular cone defined by `apex`, unit `direction` (from apex toward base center),
  * `height`, and base `radius` (right-handed, Y-up).
@@ -120,8 +111,13 @@ export class Cone implements ConeLike {
 
   /** Normalizes `direction` to unit length (defaults to `(0, -1, 0)` if zero-length). */
   normalizeDirection(): this {
-    const [dx, dy, dz] = normalizeDir(this.direction.x, this.direction.y, this.direction.z);
-    this.direction.set(dx, dy, dz);
+    const len = Math.hypot(this.direction.x, this.direction.y, this.direction.z);
+    if (len === 0) {
+      this.direction.set(0, -1, 0);
+    } else {
+      const inv = 1 / len;
+      this.direction.set(this.direction.x * inv, this.direction.y * inv, this.direction.z * inv);
+    }
     return this;
   }
 
@@ -217,7 +213,11 @@ export class Cone implements ConeLike {
     height: number,
     halfAngle: number,
   ): this {
-    const [dx, dy, dz] = normalizeDir(direction.x, direction.y, direction.z);
+    const len = Math.hypot(direction.x, direction.y, direction.z);
+    const inv = len > 0 ? 1 / len : 0;
+    const dx = len > 0 ? direction.x * inv : 0;
+    const dy = len > 0 ? direction.y * inv : -1;
+    const dz = len > 0 ? direction.z * inv : 0;
     this.apex.set(apex.x, apex.y, apex.z);
     this.direction.set(dx, dy, dz);
     this.height = height;
@@ -367,7 +367,11 @@ export class Cone implements ConeLike {
     this.apex.y = m10 * ax + m11 * ay + m12 * az + t.position.y;
     this.apex.z = m20 * ax + m21 * ay + m22 * az + t.position.z;
 
-    const [udx, udy, udz] = normalizeDir(this.direction.x, this.direction.y, this.direction.z);
+    const dLen = Math.hypot(this.direction.x, this.direction.y, this.direction.z);
+    const dInv = dLen > 0 ? 1 / dLen : 0;
+    const udx = dLen > 0 ? this.direction.x * dInv : 0;
+    const udy = dLen > 0 ? this.direction.y * dInv : -1;
+    const udz = dLen > 0 ? this.direction.z * dInv : 0;
     const tdx = m00 * udx + m01 * udy + m02 * udz;
     const tdy = m10 * udx + m11 * udy + m12 * udz;
     const tdz = m20 * udx + m21 * udy + m22 * udz;
@@ -397,7 +401,11 @@ export class Cone implements ConeLike {
     this.apex.y = m.m10 * ax + m.m11 * ay + m.m12 * az + m.m13;
     this.apex.z = m.m20 * ax + m.m21 * ay + m.m22 * az + m.m23;
 
-    const [udx, udy, udz] = normalizeDir(this.direction.x, this.direction.y, this.direction.z);
+    const dLen = Math.hypot(this.direction.x, this.direction.y, this.direction.z);
+    const dInv = dLen > 0 ? 1 / dLen : 0;
+    const udx = dLen > 0 ? this.direction.x * dInv : 0;
+    const udy = dLen > 0 ? this.direction.y * dInv : -1;
+    const udz = dLen > 0 ? this.direction.z * dInv : 0;
     const tdx = m.m00 * udx + m.m01 * udy + m.m02 * udz;
     const tdy = m.m10 * udx + m.m11 * udy + m.m12 * udz;
     const tdz = m.m20 * udx + m.m21 * udy + m.m22 * udz;
@@ -604,7 +612,11 @@ export class Cone implements ConeLike {
     if (c.height < 0 || c.radius < 0) {
       return out.set(c.apex.x, c.apex.y, c.apex.z);
     }
-    const [dx, dy, dz] = normalizeDir(c.direction.x, c.direction.y, c.direction.z);
+    const dLen = Math.hypot(c.direction.x, c.direction.y, c.direction.z);
+    const dInv = dLen > 0 ? 1 / dLen : 0;
+    const dx = dLen > 0 ? c.direction.x * dInv : 0;
+    const dy = dLen > 0 ? c.direction.y * dInv : -1;
+    const dz = dLen > 0 ? c.direction.z * dInv : 0;
     return out.set(c.apex.x + dx * c.height, c.apex.y + dy * c.height, c.apex.z + dz * c.height);
   }
 
@@ -613,7 +625,11 @@ export class Cone implements ConeLike {
     if (c.height < 0 || c.radius < 0) {
       return out.set(c.apex.x, c.apex.y, c.apex.z);
     }
-    const [dx, dy, dz] = normalizeDir(c.direction.x, c.direction.y, c.direction.z);
+    const dLen = Math.hypot(c.direction.x, c.direction.y, c.direction.z);
+    const dInv = dLen > 0 ? 1 / dLen : 0;
+    const dx = dLen > 0 ? c.direction.x * dInv : 0;
+    const dy = dLen > 0 ? c.direction.y * dInv : -1;
+    const dz = dLen > 0 ? c.direction.z * dInv : 0;
     const d = c.height * 0.75;
     return out.set(c.apex.x + dx * d, c.apex.y + dy * d, c.apex.z + dz * d);
   }
@@ -623,7 +639,11 @@ export class Cone implements ConeLike {
     if (c.height < 0 || c.radius < 0) {
       return out.makeEmpty();
     }
-    const [dx, dy, dz] = normalizeDir(c.direction.x, c.direction.y, c.direction.z);
+    const dLen = Math.hypot(c.direction.x, c.direction.y, c.direction.z);
+    const dInv = dLen > 0 ? 1 / dLen : 0;
+    const dx = dLen > 0 ? c.direction.x * dInv : 0;
+    const dy = dLen > 0 ? c.direction.y * dInv : -1;
+    const dz = dLen > 0 ? c.direction.z * dInv : 0;
     const bx = c.apex.x + dx * c.height;
     const by = c.apex.y + dy * c.height;
     const bz = c.apex.z + dz * c.height;
@@ -650,7 +670,11 @@ export class Cone implements ConeLike {
     if (c.height < 0 || c.radius < 0) {
       return out.set(c.apex.x, c.apex.y, c.apex.z);
     }
-    const [dx, dy, dz] = normalizeDir(c.direction.x, c.direction.y, c.direction.z);
+    const dLen = Math.hypot(c.direction.x, c.direction.y, c.direction.z);
+    const dInv = dLen > 0 ? 1 / dLen : 0;
+    const dx = dLen > 0 ? c.direction.x * dInv : 0;
+    const dy = dLen > 0 ? c.direction.y * dInv : -1;
+    const dz = dLen > 0 ? c.direction.z * dInv : 0;
     const vx = p.x - c.apex.x;
     const vy = p.y - c.apex.y;
     const vz = p.z - c.apex.z;
@@ -706,7 +730,11 @@ export class Cone implements ConeLike {
     const dx = direction.x;
     const dy = direction.y;
     const dz = direction.z;
-    const [ax, ay, az] = normalizeDir(c.direction.x, c.direction.y, c.direction.z);
+    const dLen = Math.hypot(c.direction.x, c.direction.y, c.direction.z);
+    const dInv = dLen > 0 ? 1 / dLen : 0;
+    const ax = dLen > 0 ? c.direction.x * dInv : 0;
+    const ay = dLen > 0 ? c.direction.y * dInv : -1;
+    const az = dLen > 0 ? c.direction.z * dInv : 0;
     const apexDot = c.apex.x * dx + c.apex.y * dy + c.apex.z * dz;
 
     const dDotA = dx * ax + dy * ay + dz * az;
@@ -765,7 +793,11 @@ export class Cone implements ConeLike {
     if (c.height < 0 || c.radius < 0) {
       return Infinity;
     }
-    const [dx, dy, dz] = normalizeDir(c.direction.x, c.direction.y, c.direction.z);
+    const dLen = Math.hypot(c.direction.x, c.direction.y, c.direction.z);
+    const dInv = dLen > 0 ? 1 / dLen : 0;
+    const dx = dLen > 0 ? c.direction.x * dInv : 0;
+    const dy = dLen > 0 ? c.direction.y * dInv : -1;
+    const dz = dLen > 0 ? c.direction.z * dInv : 0;
     const vx = p.x - c.apex.x;
     const vy = p.y - c.apex.y;
     const vz = p.z - c.apex.z;

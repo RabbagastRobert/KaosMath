@@ -24,74 +24,17 @@ export interface ReadonlyEllipse {
 }
 
 /**
- * Computes the closest point on the boundary of an axis-aligned ellipse `(x/a)^2 + (y/b)^2 = 1`
- * to `(px, py)` in the first quadrant (`px >= 0, py >= 0`), assuming `a >= b >= 0`.
- * Based on David Eberly's robust bisection/root-finding algorithm.
- */
-function closestOnEllipseFirstQuadrant(
-  a: number,
-  b: number,
-  px: number,
-  py: number,
-): [number, number] {
-  if (a === 0) {
-    return [0, 0];
-  }
-  if (b === 0) {
-    return [Math.min(px, a), 0];
-  }
-  if (py === 0) {
-    const numer = a * px;
-    const denom = a * a - b * b;
-    if (denom > 0 && numer < denom) {
-      const xde = numer / denom;
-      return [a * xde, b * Math.sqrt(Math.max(0, 1 - xde * xde))];
-    }
-    return [a, 0];
-  }
-  if (px === 0) {
-    return [0, b];
-  }
-
-  const z0 = px / a;
-  const z1 = py / b;
-  const g0 = z0 * z0 + z1 * z1 - 1;
-  const r = (a * a) / (b * b);
-
-  let sMin = -1 + z1;
-  let sMax = g0 < 0 ? 0 : Math.hypot(r * z0, z1) - 1;
-  let s = 0;
-
-  for (let i = 0; i < 64; i++) {
-    s = 0.5 * (sMin + sMax);
-    if (s === sMin || s === sMax) {
-      break;
-    }
-    const ratio0 = (r * z0) / (s + r);
-    const ratio1 = z1 / (s + 1);
-    const g = ratio0 * ratio0 + ratio1 * ratio1 - 1;
-    if (g > 0) {
-      sMin = s;
-    } else if (g < 0) {
-      sMax = s;
-    } else {
-      break;
-    }
-  }
-
-  return [(r * px) / (s + r), py / (s + 1)];
-}
-
-/**
- * Computes the closest boundary point in local ellipse coordinates (unrotated, centered at origin)
- * and whether `(lx, ly)` is inside or on the ellipse.
+ * Computes the signed Euclidean distance from an axis-aligned ellipse `(x/rx)^2 + (y/ry)^2 = 1`
+ * to `(lx, ly)`. When `out` is provided, writes the closest boundary point `(bx, by)` in local
+ * ellipse coordinates into `out`. Zero heap allocations.
  */
 function closestPointLocal(
   rx: number,
   ry: number,
   lx: number,
   ly: number,
-): { bx: number; by: number; inside: boolean } {
+  out: Vec2 | null,
+): number {
   const signX = lx < 0 ? -1 : 1;
   const signY = ly < 0 ? -1 : 1;
   const ax = Math.abs(lx);
@@ -110,15 +53,71 @@ function closestPointLocal(
     inside = ay === 0 && ax <= rx;
   }
 
-  let bx: number;
-  let by: number;
-  if (rx >= ry) {
-    [bx, by] = closestOnEllipseFirstQuadrant(rx, ry, ax, ay);
+  const swapped = rx < ry;
+  const a = swapped ? ry : rx;
+  const b = swapped ? rx : ry;
+  const px = swapped ? ay : ax;
+  const py = swapped ? ax : ay;
+
+  let qx: number;
+  let qy: number;
+  if (a === 0) {
+    qx = 0;
+    qy = 0;
+  } else if (b === 0) {
+    qx = Math.min(px, a);
+    qy = 0;
+  } else if (py === 0) {
+    const numer = a * px;
+    const denom = a * a - b * b;
+    if (denom > 0 && numer < denom) {
+      const xde = numer / denom;
+      qx = a * xde;
+      qy = b * Math.sqrt(Math.max(0, 1 - xde * xde));
+    } else {
+      qx = a;
+      qy = 0;
+    }
+  } else if (px === 0) {
+    qx = 0;
+    qy = b;
   } else {
-    [by, bx] = closestOnEllipseFirstQuadrant(ry, rx, ay, ax);
+    const z0 = px / a;
+    const z1 = py / b;
+    const g0 = z0 * z0 + z1 * z1 - 1;
+    const r = (a * a) / (b * b);
+
+    let sMin = -1 + z1;
+    let sMax = g0 < 0 ? 0 : Math.hypot(r * z0, z1) - 1;
+    let s = 0;
+
+    for (let i = 0; i < 64; i++) {
+      s = 0.5 * (sMin + sMax);
+      if (s === sMin || s === sMax) {
+        break;
+      }
+      const ratio0 = (r * z0) / (s + r);
+      const ratio1 = z1 / (s + 1);
+      const g = ratio0 * ratio0 + ratio1 * ratio1 - 1;
+      if (g > 0) {
+        sMin = s;
+      } else if (g < 0) {
+        sMax = s;
+      } else {
+        break;
+      }
+    }
+    qx = (r * px) / (s + r);
+    qy = py / (s + 1);
   }
 
-  return { bx: bx * signX, by: by * signY, inside };
+  const bx = (swapped ? qy : qx) * signX;
+  const by = (swapped ? qx : qy) * signY;
+  if (out !== null) {
+    out.set(bx, by);
+  }
+  const dist = Math.hypot(lx - bx, ly - by);
+  return inside ? (dist === 0 ? 0 : -dist) : dist;
 }
 
 /**
@@ -748,10 +747,12 @@ export class Ellipse implements EllipseLike {
     const s = Math.sin(e.rotation);
     const lx = dx * c + dy * s;
     const ly = -dx * s + dy * c;
-    const { bx, by, inside } = closestPointLocal(e.radiusX, e.radiusY, lx, ly);
-    if (inside) {
+    const sd = closestPointLocal(e.radiusX, e.radiusY, lx, ly, out);
+    if (sd <= 0) {
       return out.set(p.x, p.y);
     }
+    const bx = out.x;
+    const by = out.y;
     return out.set(e.center.x + bx * c - by * s, e.center.y + bx * s + by * c);
   }
 
@@ -816,9 +817,7 @@ export class Ellipse implements EllipseLike {
     const s = Math.sin(e.rotation);
     const lx = dx * c + dy * s;
     const ly = -dx * s + dy * c;
-    const { bx, by, inside } = closestPointLocal(e.radiusX, e.radiusY, lx, ly);
-    const dist = Math.hypot(lx - bx, ly - by);
-    return inside ? (dist === 0 ? 0 : -dist) : dist;
+    return closestPointLocal(e.radiusX, e.radiusY, lx, ly, null);
   }
 
   /** Returns the Euclidean distance from `e` to `p` (`0` inside, `Infinity` if empty). */

@@ -81,15 +81,19 @@ function closestPointOnBoundary(
   vertices: readonly ReadonlyVec2[],
   px: number,
   py: number,
-  out: Vec2,
+  out: Vec2 | null,
 ): number {
   const n = vertices.length;
   if (n === 0) {
-    out.set(0, 0);
+    if (out !== null) {
+      out.set(0, 0);
+    }
     return Infinity;
   }
   if (n === 1) {
-    out.set(vertices[0].x, vertices[0].y);
+    if (out !== null) {
+      out.set(vertices[0].x, vertices[0].y);
+    }
     return Math.hypot(px - vertices[0].x, py - vertices[0].y);
   }
 
@@ -121,7 +125,9 @@ function closestPointOnBoundary(
     }
   }
 
-  out.set(bestX, bestY);
+  if (out !== null) {
+    out.set(bestX, bestY);
+  }
   return Math.sqrt(bestDistSq);
 }
 
@@ -970,8 +976,7 @@ export class Polygon implements PolygonLike {
     if (p.vertices.length === 0) {
       return Infinity;
     }
-    const tmp = new Vec2();
-    const dist = closestPointOnBoundary(p.vertices, point.x, point.y, tmp);
+    const dist = closestPointOnBoundary(p.vertices, point.x, point.y, null);
     if (dist <= GEOM_EPS) {
       return 0;
     }

@@ -131,6 +131,82 @@ function intersectThreePlanes(
   );
 }
 
+function expandBoxByThreePlanes(
+  p1: ReadonlyPlane,
+  p2: ReadonlyPlane,
+  n3x: number,
+  n3y: number,
+  n3z: number,
+  c3: number,
+  out: Box3D,
+): void {
+  const n1 = p1.normal;
+  const n2 = p2.normal;
+  const c23x = n2.y * n3z - n2.z * n3y;
+  const c23y = n2.z * n3x - n2.x * n3z;
+  const c23z = n2.x * n3y - n2.y * n3x;
+  const denom = n1.x * c23x + n1.y * c23y + n1.z * c23z;
+  let x = 0;
+  let y = 0;
+  let z = 0;
+  if (Math.abs(denom) > DET_EPS) {
+    const c31x = n3y * n1.z - n3z * n1.y;
+    const c31y = n3z * n1.x - n3x * n1.z;
+    const c31z = n3x * n1.y - n3y * n1.x;
+    const c12x = n1.y * n2.z - n1.z * n2.y;
+    const c12y = n1.z * n2.x - n1.x * n2.z;
+    const c12z = n1.x * n2.y - n1.y * n2.x;
+    const inv = -1 / denom;
+    x = (p1.constant * c23x + p2.constant * c31x + c3 * c12x) * inv;
+    y = (p1.constant * c23y + p2.constant * c31y + c3 * c12y) * inv;
+    z = (p1.constant * c23z + p2.constant * c31z + c3 * c12z) * inv;
+  }
+  if (x < out.min.x) out.min.x = x;
+  if (y < out.min.y) out.min.y = y;
+  if (z < out.min.z) out.min.z = z;
+  if (x > out.max.x) out.max.x = x;
+  if (y > out.max.y) out.max.y = y;
+  if (z > out.max.z) out.max.z = z;
+}
+
+function expandBoxByInfiniteCorner(
+  p1: ReadonlyPlane,
+  p2: ReadonlyPlane,
+  near: ReadonlyPlane,
+  out: Box3D,
+): void {
+  const n1 = p1.normal;
+  const n2 = p2.normal;
+  let dx = n1.y * n2.z - n1.z * n2.y;
+  let dy = n1.z * n2.x - n1.x * n2.z;
+  let dz = n1.x * n2.y - n1.y * n2.x;
+  const len = Math.hypot(dx, dy, dz);
+  if (len <= DET_EPS) {
+    return;
+  }
+  const invLen = 1 / len;
+  dx *= invLen;
+  dy *= invLen;
+  dz *= invLen;
+  if (dx * near.normal.x + dy * near.normal.y + dz * near.normal.z > 0) {
+    dx = -dx;
+    dy = -dy;
+    dz = -dz;
+  }
+  if (Math.abs(dx) > DET_EPS) {
+    if (dx > 0) out.max.x = Number.POSITIVE_INFINITY;
+    else out.min.x = Number.NEGATIVE_INFINITY;
+  }
+  if (Math.abs(dy) > DET_EPS) {
+    if (dy > 0) out.max.y = Number.POSITIVE_INFINITY;
+    else out.min.y = Number.NEGATIVE_INFINITY;
+  }
+  if (Math.abs(dz) > DET_EPS) {
+    if (dz > 0) out.max.z = Number.POSITIVE_INFINITY;
+    else out.min.z = Number.NEGATIVE_INFINITY;
+  }
+}
+
 /**
  * 3D view frustum defined by 6 bounding planes (`left`, `right`, `bottom`, `top`, `near`, `far`)
  * with **outward-pointing** unit normals (right-handed, Y-up).
@@ -566,36 +642,44 @@ export class Frustum implements FrustumLike {
    */
   static getBounds(f: ReadonlyFrustum, out = new Box3D(), maxFarDistance?: number): Box3D {
     out.makeEmpty();
-    const corner = new Vec3();
-    const farCorner = new Vec3();
-    const infFar = isInfiniteFarPlane(f.far);
-    const hasCap = infFar && maxFarDistance !== undefined && Number.isFinite(maxFarDistance);
-    const capPlane: ReadonlyPlane | null = hasCap
-      ? {
-          normal: { x: -f.near.normal.x, y: -f.near.normal.y, z: -f.near.normal.z },
-          constant: -f.near.constant - maxFarDistance,
-        }
-      : null;
+    const near = f.near;
+    const nnx = near.normal.x;
+    const nny = near.normal.y;
+    const nnz = near.normal.z;
+    const nc = near.constant;
 
-    const addPair = (p1: ReadonlyPlane, p2: ReadonlyPlane): void => {
-      intersectThreePlanes(p1, p2, f.near, corner);
-      out.expandByPoint(corner);
-      if (infFar) {
-        if (capPlane !== null) {
-          intersectThreePlanes(p1, p2, capPlane, farCorner);
-        } else {
-          projectInfiniteCorner(p1, p2, f.near, corner, farCorner);
-        }
+    expandBoxByThreePlanes(f.left, f.bottom, nnx, nny, nnz, nc, out);
+    expandBoxByThreePlanes(f.right, f.bottom, nnx, nny, nnz, nc, out);
+    expandBoxByThreePlanes(f.right, f.top, nnx, nny, nnz, nc, out);
+    expandBoxByThreePlanes(f.left, f.top, nnx, nny, nnz, nc, out);
+
+    if (isInfiniteFarPlane(f.far)) {
+      if (maxFarDistance !== undefined && Number.isFinite(maxFarDistance)) {
+        const cnx = -nnx;
+        const cny = -nny;
+        const cnz = -nnz;
+        const cc = -nc - maxFarDistance;
+        expandBoxByThreePlanes(f.left, f.bottom, cnx, cny, cnz, cc, out);
+        expandBoxByThreePlanes(f.right, f.bottom, cnx, cny, cnz, cc, out);
+        expandBoxByThreePlanes(f.right, f.top, cnx, cny, cnz, cc, out);
+        expandBoxByThreePlanes(f.left, f.top, cnx, cny, cnz, cc, out);
       } else {
-        intersectThreePlanes(p1, p2, f.far, farCorner);
+        expandBoxByInfiniteCorner(f.left, f.bottom, near, out);
+        expandBoxByInfiniteCorner(f.right, f.bottom, near, out);
+        expandBoxByInfiniteCorner(f.right, f.top, near, out);
+        expandBoxByInfiniteCorner(f.left, f.top, near, out);
       }
-      out.expandByPoint(farCorner);
-    };
-
-    addPair(f.left, f.bottom);
-    addPair(f.right, f.bottom);
-    addPair(f.right, f.top);
-    addPair(f.left, f.top);
+    } else {
+      const far = f.far;
+      const fnx = far.normal.x;
+      const fny = far.normal.y;
+      const fnz = far.normal.z;
+      const fc = far.constant;
+      expandBoxByThreePlanes(f.left, f.bottom, fnx, fny, fnz, fc, out);
+      expandBoxByThreePlanes(f.right, f.bottom, fnx, fny, fnz, fc, out);
+      expandBoxByThreePlanes(f.right, f.top, fnx, fny, fnz, fc, out);
+      expandBoxByThreePlanes(f.left, f.top, fnx, fny, fnz, fc, out);
+    }
     return out;
   }
 
