@@ -687,6 +687,128 @@ export class Quat implements QuatLike {
     return out;
   }
 
+  /** Rotates a 3D vector `v` by the inverse (conjugate) of this unit quaternion into `out`. */
+  inverseTransformVec3(v: ReadonlyVec3, out = new Vec3()): Vec3 {
+    const vx = v.x;
+    const vy = v.y;
+    const vz = v.z;
+
+    const qx = -this.x;
+    const qy = -this.y;
+    const qz = -this.z;
+    const qw = this.w;
+
+    const tx = 2 * (qy * vz - qz * vy);
+    const ty = 2 * (qz * vx - qx * vz);
+    const tz = 2 * (qx * vy - qy * vx);
+
+    out.x = vx + qw * tx + (qy * tz - qz * ty);
+    out.y = vy + qw * ty + (qz * tx - qx * tz);
+    out.z = vz + qw * tz + (qx * ty - qy * tx);
+    return out;
+  }
+
+  /**
+   * Integrates world-space angular velocity `omega` (rad/s) over time step `dt` into this
+   * orientation quaternion using the exact exponential map (`this = exp(0.5 * dt * omega) * this`).
+   */
+  integrate(omega: ReadonlyVec3, dt: number): this {
+    const hx = omega.x * dt * 0.5;
+    const hy = omega.y * dt * 0.5;
+    const hz = omega.z * dt * 0.5;
+    const halfAngle = Math.hypot(hx, hy, hz);
+    if (halfAngle === 0) {
+      return this;
+    }
+
+    let sinc: number;
+    let dw: number;
+    if (halfAngle < 1e-4) {
+      const ha2 = halfAngle * halfAngle;
+      sinc = 1 - ha2 / 6;
+      dw = 1 - ha2 * 0.5;
+    } else {
+      sinc = Math.sin(halfAngle) / halfAngle;
+      dw = Math.cos(halfAngle);
+    }
+    const dx = hx * sinc;
+    const dy = hy * sinc;
+    const dz = hz * sinc;
+
+    const bx = this.x;
+    const by = this.y;
+    const bz = this.z;
+    const bw = this.w;
+
+    this.x = dw * bx + dx * bw + dy * bz - dz * by;
+    this.y = dw * by - dx * bz + dy * bw + dz * bx;
+    this.z = dw * bz + dx * by - dy * bx + dz * bw;
+    this.w = dw * bw - dx * bx - dy * by - dz * bz;
+    return this.normalize();
+  }
+
+  /**
+   * Integrates body-frame (local-space) angular velocity `omega` (rad/s) over time step `dt`
+   * into this orientation quaternion using the exact exponential map (`this = this * exp(0.5 * dt * omega)`).
+   */
+  integrateLocal(omega: ReadonlyVec3, dt: number): this {
+    const hx = omega.x * dt * 0.5;
+    const hy = omega.y * dt * 0.5;
+    const hz = omega.z * dt * 0.5;
+    const halfAngle = Math.hypot(hx, hy, hz);
+    if (halfAngle === 0) {
+      return this;
+    }
+
+    let sinc: number;
+    let dw: number;
+    if (halfAngle < 1e-4) {
+      const ha2 = halfAngle * halfAngle;
+      sinc = 1 - ha2 / 6;
+      dw = 1 - ha2 * 0.5;
+    } else {
+      sinc = Math.sin(halfAngle) / halfAngle;
+      dw = Math.cos(halfAngle);
+    }
+    const dx = hx * sinc;
+    const dy = hy * sinc;
+    const dz = hz * sinc;
+
+    const ax = this.x;
+    const ay = this.y;
+    const az = this.z;
+    const aw = this.w;
+
+    this.x = aw * dx + ax * dw + ay * dz - az * dy;
+    this.y = aw * dy - ax * dz + ay * dw + az * dx;
+    this.z = aw * dz + ax * dy - ay * dx + az * dw;
+    this.w = aw * dw - ax * dx - ay * dy - az * dz;
+    return this.normalize();
+  }
+
+  /**
+   * Canonicalizes this quaternion to the `w >= 0` hemisphere (negating all components if `w < 0`),
+   * representing the exact same 3D rotation.
+   */
+  canonicalize(): this {
+    if (this.w < 0) {
+      this.x = -this.x;
+      this.y = -this.y;
+      this.z = -this.z;
+      this.w = -this.w;
+    }
+    return this;
+  }
+
+  /**
+   * Decomposes this unit quaternion into `outSwing * outTwist` around `axis`, where `outTwist`
+   * rotates around `axis` and `outSwing` rotates around an axis perpendicular to `axis`.
+   * Zero-allocation (useful for ragdoll / joint angular limits).
+   */
+  swingTwist(axis: ReadonlyVec3, outSwing: QuatLike, outTwist: QuatLike): void {
+    Quat.swingTwist(this, axis, outSwing, outTwist);
+  }
+
   /** Linearly interpolates this quaternion component-wise toward `q` by factor `t` (unnormalized). */
   lerp(q: ReadonlyQuat, t: number): this {
     this.x += (q.x - this.x) * t;
@@ -1221,6 +1343,111 @@ export class Quat implements QuatLike {
     out.y = vy + qw * ty + (qz * tx - qx * tz);
     out.z = vz + qw * tz + (qx * ty - qy * tx);
     return out;
+  }
+
+  static inverseTransformVec3(q: ReadonlyQuat, v: ReadonlyVec3, out = new Vec3()): Vec3 {
+    const vx = v.x;
+    const vy = v.y;
+    const vz = v.z;
+
+    const qx = -q.x;
+    const qy = -q.y;
+    const qz = -q.z;
+    const qw = q.w;
+
+    const tx = 2 * (qy * vz - qz * vy);
+    const ty = 2 * (qz * vx - qx * vz);
+    const tz = 2 * (qx * vy - qy * vx);
+
+    out.x = vx + qw * tx + (qy * tz - qz * ty);
+    out.y = vy + qw * ty + (qz * tx - qx * tz);
+    out.z = vz + qw * tz + (qx * ty - qy * tx);
+    return out;
+  }
+
+  static integrate(q: ReadonlyQuat, omega: ReadonlyVec3, dt: number, out = new Quat()): Quat {
+    return out.copy(q).integrate(omega, dt);
+  }
+
+  static integrateLocal(q: ReadonlyQuat, omega: ReadonlyVec3, dt: number, out = new Quat()): Quat {
+    return out.copy(q).integrateLocal(omega, dt);
+  }
+
+  static canonicalize(q: ReadonlyQuat, out = new Quat()): Quat {
+    return out.copy(q).canonicalize();
+  }
+
+  /**
+   * Decomposes unit quaternion `q` into `outSwing * outTwist` around `axis`.
+   */
+  static swingTwist(
+    q: ReadonlyQuat,
+    axis: ReadonlyVec3,
+    outSwing: QuatLike,
+    outTwist: QuatLike,
+  ): void {
+    const qx = q.x;
+    const qy = q.y;
+    const qz = q.z;
+    const qw = q.w;
+
+    const axisLen = Math.hypot(axis.x, axis.y, axis.z);
+    if (axisLen === 0) {
+      outSwing.x = qx;
+      outSwing.y = qy;
+      outSwing.z = qz;
+      outSwing.w = qw;
+      outTwist.x = 0;
+      outTwist.y = 0;
+      outTwist.z = 0;
+      outTwist.w = 1;
+      return;
+    }
+
+    const invAxis = 1 / axisLen;
+    const ax = axis.x * invAxis;
+    const ay = axis.y * invAxis;
+    const az = axis.z * invAxis;
+
+    const proj = qx * ax + qy * ay + qz * az;
+    const tx = ax * proj;
+    const ty = ay * proj;
+    const tz = az * proj;
+    const tLen = Math.hypot(tx, ty, tz, qw);
+
+    if (tLen <= 1e-12) {
+      // 180-degree swing singularity: twist is identity, swing is q
+      outTwist.x = 0;
+      outTwist.y = 0;
+      outTwist.z = 0;
+      outTwist.w = 1;
+      outSwing.x = qx;
+      outSwing.y = qy;
+      outSwing.z = qz;
+      outSwing.w = qw;
+      return;
+    }
+
+    const invT = 1 / tLen;
+    const ntx = tx * invT;
+    const nty = ty * invT;
+    const ntz = tz * invT;
+    const ntw = qw * invT;
+
+    outTwist.x = ntx;
+    outTwist.y = nty;
+    outTwist.z = ntz;
+    outTwist.w = ntw;
+
+    // swing = q * conjugate(twist)
+    const cx = -ntx;
+    const cy = -nty;
+    const cz = -ntz;
+    const cw = ntw;
+    outSwing.x = qw * cx + qx * cw + qy * cz - qz * cy;
+    outSwing.y = qw * cy - qx * cz + qy * cw + qz * cx;
+    outSwing.z = qw * cz + qx * cy - qy * cx + qz * cw;
+    outSwing.w = qw * cw - qx * cx - qy * cy - qz * cz;
   }
 
   static toMat3(q: ReadonlyQuat, out = new Mat3()): Mat3 {
