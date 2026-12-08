@@ -4,25 +4,45 @@
   "description": "KaosMath - Math library for game development",
   "type": "module",
   "exports": {
+    "./collision": {
+      "types": "./dist/src/collision/index.d.ts",
+      "import": "./dist/src/collision/index.js"
+    },
     "./collision/*": {
-      "types": "./dist/src/collision/*.d.ts",
-      "import": "./dist/src/collision/*.js"
+      "types": "./dist/src/collision/index.d.ts",
+      "import": "./dist/src/collision/index.js"
+    },
+    "./geometry": {
+      "types": "./dist/src/geometry/index.d.ts",
+      "import": "./dist/src/geometry/index.js"
     },
     "./geometry/*": {
-      "types": "./dist/src/geometry/*.d.ts",
-      "import": "./dist/src/geometry/*.js"
+      "types": "./dist/src/geometry/index.d.ts",
+      "import": "./dist/src/geometry/index.js"
+    },
+    "./matrix": {
+      "types": "./dist/src/matrix/index.d.ts",
+      "import": "./dist/src/matrix/index.js"
     },
     "./matrix/*": {
-      "types": "./dist/src/matrix/*.d.ts",
-      "import": "./dist/src/matrix/*.js"
+      "types": "./dist/src/matrix/index.d.ts",
+      "import": "./dist/src/matrix/index.js"
+    },
+    "./transform": {
+      "types": "./dist/src/transform/index.d.ts",
+      "import": "./dist/src/transform/index.js"
     },
     "./transform/*": {
-      "types": "./dist/src/transform/*.d.ts",
-      "import": "./dist/src/transform/*.js"
+      "types": "./dist/src/transform/index.d.ts",
+      "import": "./dist/src/transform/index.js"
+    },
+    "./vector": {
+      "types": "./dist/src/vector/index.d.ts",
+      "import": "./dist/src/vector/index.js"
     },
     "./vector/*": {
-      "types": "./dist/src/vector/*.d.ts",
-      "import": "./dist/src/vector/*.js"
+      "types": "./dist/src/vector/index.d.ts",
+      "import": "./dist/src/vector/index.js"
     },
     "./utils": {
       "types": "./dist/src/utils.d.ts",
