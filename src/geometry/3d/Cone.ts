@@ -1,3 +1,4 @@
+import { maxSingularValue3x3 } from "../../_internal.js";
 import type { ReadonlyMat4 } from "../../matrix/Mat4.js";
 import type { ReadonlyTransform3D } from "../../transform/Transform3D.js";
 import type { MutableArrayLike } from "../../utils.js";
@@ -367,23 +368,23 @@ export class Cone implements ConeLike {
     this.apex.z = m20 * ax + m21 * ay + m22 * az + t.position.z;
 
     const [udx, udy, udz] = normalizeDir(this.direction.x, this.direction.y, this.direction.z);
-    const tdx = (m00 * udx + m01 * udy + m02 * udz) * this.height;
-    const tdy = (m10 * udx + m11 * udy + m12 * udz) * this.height;
-    const tdz = (m20 * udx + m21 * udy + m22 * udz) * this.height;
-    const newHeight = Math.hypot(tdx, tdy, tdz);
-    if (newHeight > 0) {
-      const inv = 1 / newHeight;
+    const tdx = m00 * udx + m01 * udy + m02 * udz;
+    const tdy = m10 * udx + m11 * udy + m12 * udz;
+    const tdz = m20 * udx + m21 * udy + m22 * udz;
+    const dirLen = Math.hypot(tdx, tdy, tdz);
+    if (dirLen > 0) {
+      const inv = 1 / dirLen;
       this.direction.set(tdx * inv, tdy * inv, tdz * inv);
     }
-    this.height = newHeight;
+    this.height *= dirLen;
     this.radius *= Math.max(Math.abs(sx), Math.abs(sy), Math.abs(sz));
     return this;
   }
 
   /**
    * Transforms this cone by a 3D affine 4x4 column-major matrix `m`.
-   * Transforms `apex` and axis, and scales `radius` by `max(||col0||, ||col1||, ||col2||)`.
-   * No-op if empty.
+   * Transforms `apex` and axis, and scales `radius` by `sigma_max` of the upper-left 3x3 linear part
+   * (guaranteed enclosing even under shear). No-op if empty.
    */
   transformByMat4(m: ReadonlyMat4): this {
     if (this.isEmpty()) {
@@ -397,20 +398,27 @@ export class Cone implements ConeLike {
     this.apex.z = m.m20 * ax + m.m21 * ay + m.m22 * az + m.m23;
 
     const [udx, udy, udz] = normalizeDir(this.direction.x, this.direction.y, this.direction.z);
-    const tdx = (m.m00 * udx + m.m01 * udy + m.m02 * udz) * this.height;
-    const tdy = (m.m10 * udx + m.m11 * udy + m.m12 * udz) * this.height;
-    const tdz = (m.m20 * udx + m.m21 * udy + m.m22 * udz) * this.height;
-    const newHeight = Math.hypot(tdx, tdy, tdz);
-    if (newHeight > 0) {
-      const inv = 1 / newHeight;
+    const tdx = m.m00 * udx + m.m01 * udy + m.m02 * udz;
+    const tdy = m.m10 * udx + m.m11 * udy + m.m12 * udz;
+    const tdz = m.m20 * udx + m.m21 * udy + m.m22 * udz;
+    const dirLen = Math.hypot(tdx, tdy, tdz);
+    if (dirLen > 0) {
+      const inv = 1 / dirLen;
       this.direction.set(tdx * inv, tdy * inv, tdz * inv);
     }
-    this.height = newHeight;
+    this.height *= dirLen;
 
-    const scaleX = Math.hypot(m.m00, m.m10, m.m20);
-    const scaleY = Math.hypot(m.m01, m.m11, m.m21);
-    const scaleZ = Math.hypot(m.m02, m.m12, m.m22);
-    this.radius *= Math.max(scaleX, scaleY, scaleZ);
+    this.radius *= maxSingularValue3x3(
+      m.m00,
+      m.m10,
+      m.m20,
+      m.m01,
+      m.m11,
+      m.m21,
+      m.m02,
+      m.m12,
+      m.m22,
+    );
     return this;
   }
 
@@ -561,7 +569,29 @@ export class Cone implements ConeLike {
 
   /** Linearly interpolates between `a` and `b` by factor `t` into `out`. */
   static lerp(a: ReadonlyCone, b: ReadonlyCone, t: number, out = new Cone()): Cone {
-    return out.copy(a).lerp(b, t);
+    const aAx = a.apex.x;
+    const aAy = a.apex.y;
+    const aAz = a.apex.z;
+    const bAx = b.apex.x;
+    const bAy = b.apex.y;
+    const bAz = b.apex.z;
+    const aDx = a.direction.x;
+    const aDy = a.direction.y;
+    const aDz = a.direction.z;
+    const bDx = b.direction.x;
+    const bDy = b.direction.y;
+    const bDz = b.direction.z;
+    const aH = a.height;
+    const bH = b.height;
+    const aR = a.radius;
+    const bR = b.radius;
+
+    out.apex.set(aAx + (bAx - aAx) * t, aAy + (bAy - aAy) * t, aAz + (bAz - aAz) * t);
+    out.direction.set(aDx + (bDx - aDx) * t, aDy + (bDy - aDy) * t, aDz + (bDz - aDz) * t);
+    out.normalizeDirection();
+    out.height = aH + (bH - aH) * t;
+    out.radius = aR + (bR - aR) * t;
+    return out;
   }
 
   /** Writes the base center of `c` into `out`. */

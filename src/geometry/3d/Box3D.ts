@@ -185,8 +185,11 @@ export class Box3D implements Box3DLike {
     const px = position.x;
     const py = position.y;
     const pz = position.z;
+    const sx = size.x;
+    const sy = size.y;
+    const sz = size.z;
     this.min.set(px, py, pz);
-    this.max.set(px + size.x, py + size.y, pz + size.z);
+    this.max.set(px + sx, py + sy, pz + sz);
     return this;
   }
 
@@ -647,6 +650,15 @@ export class Box3D implements Box3DLike {
 
   /** Linearly interpolates `min` and `max` toward `c` by factor `t`. */
   lerp(c: ReadonlyBox3D, t: number): this {
+    if (t === 0) {
+      return this;
+    }
+    if (t === 1) {
+      return this.copy(c);
+    }
+    if (this.isEmpty() || Box3D.isEmpty(c)) {
+      return this.makeEmpty();
+    }
     this.min.x += (c.min.x - this.min.x) * t;
     this.min.y += (c.min.y - this.min.y) * t;
     this.min.z += (c.min.z - this.min.z) * t;
@@ -890,6 +902,15 @@ export class Box3D implements Box3DLike {
 
   /** Linearly interpolates between `a` and `b` by factor `t` into `out`. */
   static lerp(a: ReadonlyBox3D, b: ReadonlyBox3D, t: number, out = new Box3D()): Box3D {
+    if (t === 0) {
+      return out.copy(a);
+    }
+    if (t === 1) {
+      return out.copy(b);
+    }
+    if (Box3D.isEmpty(a) || Box3D.isEmpty(b)) {
+      return out.makeEmpty();
+    }
     const aMinX = a.min.x;
     const aMinY = a.min.y;
     const aMinZ = a.min.z;

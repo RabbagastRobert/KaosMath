@@ -343,13 +343,16 @@ export class Bezier3D implements Bezier3DLike {
     const sx = start.x;
     const sy = start.y;
     const sz = start.z;
-    const dx = end.x - sx;
-    const dy = end.y - sy;
-    const dz = end.z - sz;
+    const ex = end.x;
+    const ey = end.y;
+    const ez = end.z;
+    const dx = ex - sx;
+    const dy = ey - sy;
+    const dz = ez - sz;
     this.p0.set(sx, sy, sz);
     this.p1.set(sx + dx * ONE_THIRD, sy + dy * ONE_THIRD, sz + dz * ONE_THIRD);
     this.p2.set(sx + dx * TWO_THIRDS, sy + dy * TWO_THIRDS, sz + dz * TWO_THIRDS);
-    this.p3.set(end.x, end.y, end.z);
+    this.p3.set(ex, ey, ez);
     return this;
   }
 
@@ -1080,6 +1083,12 @@ export class Bezier3D implements Bezier3DLike {
 
   /** Extracts the exact sub-curve of `b` over parameter interval `[t0, t1]` into `out`. */
   static subCurve(b: ReadonlyBezier3D, t0: number, t1: number, out = new Bezier3D()): Bezier3D {
+    if (t0 === 0 && t1 === 1) {
+      return out.copy(b);
+    }
+    if (t0 === 1 && t1 === 0) {
+      return out.copy(b).flip();
+    }
     if (t0 === t1) {
       const x = evalAxis(b.p0.x, b.p1.x, b.p2.x, b.p3.x, t0);
       const y = evalAxis(b.p0.y, b.p1.y, b.p2.y, b.p3.y, t0);

@@ -1,3 +1,4 @@
+import { setQuatFromBasis } from "../../_internal.js";
 import type { ReadonlyMat3 } from "../../matrix/Mat3.js";
 import { Mat3 } from "../../matrix/Mat3.js";
 import type { ReadonlyMat4 } from "../../matrix/Mat4.js";
@@ -524,7 +525,7 @@ export class OBB3D implements OBB3DLike {
     if (this.isEmpty()) {
       return this;
     }
-    this.rotation.mul(q);
+    this.rotation.mul(q).normalize();
     return this;
   }
 
@@ -533,7 +534,7 @@ export class OBB3D implements OBB3DLike {
     if (this.isEmpty()) {
       return this;
     }
-    this.rotation.premul(q);
+    this.rotation.premul(q).normalize();
     return this;
   }
 
@@ -542,7 +543,7 @@ export class OBB3D implements OBB3DLike {
     if (this.isEmpty()) {
       return this;
     }
-    this.rotation.rotateX(radians);
+    this.rotation.rotateX(radians).normalize();
     return this;
   }
 
@@ -551,7 +552,7 @@ export class OBB3D implements OBB3DLike {
     if (this.isEmpty()) {
       return this;
     }
-    this.rotation.rotateY(radians);
+    this.rotation.rotateY(radians).normalize();
     return this;
   }
 
@@ -560,7 +561,7 @@ export class OBB3D implements OBB3DLike {
     if (this.isEmpty()) {
       return this;
     }
-    this.rotation.rotateZ(radians);
+    this.rotation.rotateZ(radians).normalize();
     return this;
   }
 
@@ -589,6 +590,7 @@ export class OBB3D implements OBB3DLike {
     this.rotation.y = aw * by - ax * bz + ay * bw + az * bx;
     this.rotation.z = aw * bz + ax * by - ay * bx + az * bw;
     this.rotation.w = aw * bw - ax * bx - ay * by - az * bz;
+    this.rotation.normalize();
     return this;
   }
 
@@ -772,7 +774,56 @@ export class OBB3D implements OBB3DLike {
       this.halfExtents.x *= asx;
       this.halfExtents.y *= asx;
       this.halfExtents.z *= asx;
-      this.rotation.premul(t.rotation).normalize();
+      if (sx === sy && sy === sz) {
+        // Uniform positive scale or uniform central inversion (-s, -s, -s): OBB is centrally symmetric
+        this.rotation.premul(t.rotation).normalize();
+        return this;
+      }
+
+      // Uniform-magnitude reflection / 180-deg flip (e.g. (-1, 1, 1) or (-1, -1, 1)):
+      // M / asx = R_t * diag(±1, ±1, ±1) is orthogonal, producing an exact reflected OBB.
+      const qx = this.rotation.x;
+      const qy = this.rotation.y;
+      const qz = this.rotation.z;
+      const qw = this.rotation.w;
+      const x2 = qx + qx;
+      const y2 = qy + qy;
+      const z2 = qz + qz;
+      const xx = qx * x2;
+      const xy = qx * y2;
+      const xz = qx * z2;
+      const yy = qy * y2;
+      const yz = qy * z2;
+      const zz = qz * z2;
+      const wx = qw * x2;
+      const wy = qw * y2;
+      const wz = qw * z2;
+
+      const ux = 1 - (yy + zz);
+      const uy = xy + wz;
+      const uz = xz - wy;
+      const vx = xy - wz;
+      const vy = 1 - (xx + zz);
+      const vz = yz + wx;
+      const wxA = xz + wy;
+      const wyA = yz - wx;
+      const wzA = 1 - (xx + yy);
+
+      const invS = 1 / asx;
+      const flipX = sx * sy * sz < 0 ? -invS : invS;
+      const q0x = (m00 * ux + m01 * uy + m02 * uz) * flipX;
+      const q0y = (m10 * ux + m11 * uy + m12 * uz) * flipX;
+      const q0z = (m20 * ux + m21 * uy + m22 * uz) * flipX;
+
+      const q1x = (m00 * vx + m01 * vy + m02 * vz) * invS;
+      const q1y = (m10 * vx + m11 * vy + m12 * vz) * invS;
+      const q1z = (m20 * vx + m21 * vy + m22 * vz) * invS;
+
+      const q2x = (m00 * wxA + m01 * wyA + m02 * wzA) * invS;
+      const q2y = (m10 * wxA + m11 * wyA + m12 * wzA) * invS;
+      const q2z = (m20 * wxA + m21 * wyA + m22 * wzA) * invS;
+
+      setQuatFromBasis(this.rotation, q0x, q0y, q0z, q1x, q1y, q1z, q2x, q2y, q2z);
       return this;
     }
 
@@ -1644,14 +1695,28 @@ export class OBB3D implements OBB3DLike {
    * (Ericson, Real-Time Collision Detection §4.4.1). Returns `false` if either is empty.
    */
   static intersects(a: ReadonlyOBB3D, b: ReadonlyOBB3D): boolean {
-    if (
-      a.halfExtents.x < 0 ||
-      a.halfExtents.y < 0 ||
-      a.halfExtents.z < 0 ||
-      b.halfExtents.x < 0 ||
-      b.halfExtents.y < 0 ||
-      b.halfExtents.z < 0
-    ) {
+    if (!(
+      a.halfExtents.x >= 0 &&
+      a.halfExtents.y >= 0 &&
+      a.halfExtents.z >= 0 &&
+      b.halfExtents.x >= 0 &&
+      b.halfExtents.y >= 0 &&
+      b.halfExtents.z >= 0 &&
+      Number.isFinite(a.center.x) &&
+      Number.isFinite(a.center.y) &&
+      Number.isFinite(a.center.z) &&
+      Number.isFinite(a.rotation.x) &&
+      Number.isFinite(a.rotation.y) &&
+      Number.isFinite(a.rotation.z) &&
+      Number.isFinite(a.rotation.w) &&
+      Number.isFinite(b.center.x) &&
+      Number.isFinite(b.center.y) &&
+      Number.isFinite(b.center.z) &&
+      Number.isFinite(b.rotation.x) &&
+      Number.isFinite(b.rotation.y) &&
+      Number.isFinite(b.rotation.z) &&
+      Number.isFinite(b.rotation.w)
+    )) {
       return false;
     }
 

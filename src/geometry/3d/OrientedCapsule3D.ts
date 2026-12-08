@@ -1,3 +1,4 @@
+import { maxSingularValue3x3, setQuatFromBasis } from "../../_internal.js";
 import type { ReadonlyMat3 } from "../../matrix/Mat3.js";
 import { Mat3 } from "../../matrix/Mat3.js";
 import type { ReadonlyMat4 } from "../../matrix/Mat4.js";
@@ -536,7 +537,7 @@ export class OrientedCapsule3D implements OrientedCapsule3DLike {
     if (this.isEmpty()) {
       return this;
     }
-    this.rotation.mul(q);
+    this.rotation.mul(q).normalize();
     return this;
   }
 
@@ -545,7 +546,7 @@ export class OrientedCapsule3D implements OrientedCapsule3DLike {
     if (this.isEmpty()) {
       return this;
     }
-    this.rotation.premul(q);
+    this.rotation.premul(q).normalize();
     return this;
   }
 
@@ -554,7 +555,7 @@ export class OrientedCapsule3D implements OrientedCapsule3DLike {
     if (this.isEmpty()) {
       return this;
     }
-    this.rotation.rotateX(radians);
+    this.rotation.rotateX(radians).normalize();
     return this;
   }
 
@@ -563,7 +564,7 @@ export class OrientedCapsule3D implements OrientedCapsule3DLike {
     if (this.isEmpty()) {
       return this;
     }
-    this.rotation.rotateY(radians);
+    this.rotation.rotateY(radians).normalize();
     return this;
   }
 
@@ -572,7 +573,7 @@ export class OrientedCapsule3D implements OrientedCapsule3DLike {
     if (this.isEmpty()) {
       return this;
     }
-    this.rotation.rotateZ(radians);
+    this.rotation.rotateZ(radians).normalize();
     return this;
   }
 
@@ -601,6 +602,7 @@ export class OrientedCapsule3D implements OrientedCapsule3DLike {
     this.rotation.y = aw * by - ax * bz + ay * bw + az * bx;
     this.rotation.z = aw * bz + ax * by - ay * bx + az * bw;
     this.rotation.w = aw * bw - ax * bx - ay * by - az * bz;
+    this.rotation.normalize();
     return this;
   }
 
@@ -714,7 +716,8 @@ export class OrientedCapsule3D implements OrientedCapsule3DLike {
 
   /**
    * Transforms this capsule by a 3D affine 4x4 column-major matrix `m`.
-   * Transforms the center and spine axis by `m` and scales `radius` by `max(||col0||, ||col1||, ||col2||)`.
+   * Transforms the center, aligns the spine axis with `m * localY` while preserving local roll/twist,
+   * and scales `radius` by `sigma_max` of the upper-left 3x3 linear part (guaranteed enclosing under shear).
    * No-op if empty.
    */
   transformByMat4(m: ReadonlyMat4): this {
@@ -734,27 +737,102 @@ export class OrientedCapsule3D implements OrientedCapsule3DLike {
     const qy = this.rotation.y;
     const qz = this.rotation.z;
     const qw = this.rotation.w;
-    const ux = 2 * (qx * qy - qw * qz);
-    const uy = 1 - 2 * (qx * qx + qz * qz);
-    const uz = 2 * (qy * qz + qw * qx);
+    const x2 = qx + qx;
+    const y2 = qy + qy;
+    const z2 = qz + qz;
+    const xx = qx * x2;
+    const xy = qx * y2;
+    const xz = qx * z2;
+    const yy = qy * y2;
+    const yz = qy * z2;
+    const zz = qz * z2;
+    const wx = qw * x2;
+    const wy = qw * y2;
+    const wz = qw * z2;
 
-    const dirX = m.m00 * ux + m.m01 * uy + m.m02 * uz;
-    const dirY = m.m10 * ux + m.m11 * uy + m.m12 * uz;
-    const dirZ = m.m20 * ux + m.m21 * uy + m.m22 * uz;
+    // Local X, Y, Z axes
+    const lxX = 1 - (yy + zz);
+    const lxY = xy + wz;
+    const lxZ = xz - wy;
+
+    const lyX = xy - wz;
+    const lyY = 1 - (xx + zz);
+    const lyZ = yz + wx;
+
+    const lzX = xz + wy;
+    const lzY = yz - wx;
+    const lzZ = 1 - (xx + yy);
+
+    // Transform spine axis (local Y)
+    const dirX = m.m00 * lyX + m.m01 * lyY + m.m02 * lyZ;
+    const dirY = m.m10 * lyX + m.m11 * lyY + m.m12 * lyZ;
+    const dirZ = m.m20 * lyX + m.m21 * lyY + m.m22 * lyZ;
     const dirLen = Math.hypot(dirX, dirY, dirZ);
 
     this.halfHeight *= dirLen;
     if (dirLen > 0) {
-      const inv = 1 / dirLen;
-      this.rotation.fromUnitVectors(Vec3.UP, { x: dirX * inv, y: dirY * inv, z: dirZ * inv });
+      const invY = 1 / dirLen;
+      const nyX = dirX * invY;
+      const nyY = dirY * invY;
+      const nyZ = dirZ * invY;
+
+      // Preserve local roll/twist by Gram-Schmidt orthonormalizing transformed local X against new Y
+      const txX = m.m00 * lxX + m.m01 * lxY + m.m02 * lxZ;
+      const txY = m.m10 * lxX + m.m11 * lxY + m.m12 * lxZ;
+      const txZ = m.m20 * lxX + m.m21 * lxY + m.m22 * lxZ;
+      const dotXY = txX * nyX + txY * nyY + txZ * nyZ;
+      const pxX = txX - dotXY * nyX;
+      const pxY = txY - dotXY * nyY;
+      const pxZ = txZ - dotXY * nyZ;
+      const pxLen = Math.hypot(pxX, pxY, pxZ);
+
+      if (pxLen > SEG_EPSILON) {
+        const invX = 1 / pxLen;
+        const nxX = pxX * invX;
+        const nxY = pxY * invX;
+        const nxZ = pxZ * invX;
+        const nzX = nxY * nyZ - nxZ * nyY;
+        const nzY = nxZ * nyX - nxX * nyZ;
+        const nzZ = nxX * nyY - nxY * nyX;
+        setQuatFromBasis(this.rotation, nxX, nxY, nxZ, nyX, nyY, nyZ, nzX, nzY, nzZ);
+      } else {
+        // Fallback to transformed local Z if local X collapsed onto spine
+        const tzX = m.m00 * lzX + m.m01 * lzY + m.m02 * lzZ;
+        const tzY = m.m10 * lzX + m.m11 * lzY + m.m12 * lzZ;
+        const tzZ = m.m20 * lzX + m.m21 * lzY + m.m22 * lzZ;
+        const dotZY = tzX * nyX + tzY * nyY + tzZ * nyZ;
+        const pzX = tzX - dotZY * nyX;
+        const pzY = tzY - dotZY * nyY;
+        const pzZ = tzZ - dotZY * nyZ;
+        const pzLen = Math.hypot(pzX, pzY, pzZ);
+        if (pzLen > SEG_EPSILON) {
+          const invZ = 1 / pzLen;
+          const nzX = pzX * invZ;
+          const nzY = pzY * invZ;
+          const nzZ = pzZ * invZ;
+          const nxX = nyY * nzZ - nyZ * nzY;
+          const nxY = nyZ * nzX - nyX * nzZ;
+          const nxZ = nyX * nzY - nyY * nzX;
+          setQuatFromBasis(this.rotation, nxX, nxY, nxZ, nyX, nyY, nyZ, nzX, nzY, nzZ);
+        } else {
+          this.rotation.fromUnitVectors(Vec3.UP, { x: nyX, y: nyY, z: nyZ });
+        }
+      }
     } else {
       this.rotation.identity();
     }
 
-    const scaleX = Math.hypot(m.m00, m.m10, m.m20);
-    const scaleY = Math.hypot(m.m01, m.m11, m.m21);
-    const scaleZ = Math.hypot(m.m02, m.m12, m.m22);
-    this.radius *= Math.max(scaleX, scaleY, scaleZ);
+    this.radius *= maxSingularValue3x3(
+      m.m00,
+      m.m10,
+      m.m20,
+      m.m01,
+      m.m11,
+      m.m21,
+      m.m02,
+      m.m12,
+      m.m22,
+    );
     return this;
   }
 

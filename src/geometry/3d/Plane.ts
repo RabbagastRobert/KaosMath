@@ -102,8 +102,14 @@ export class Plane implements PlaneLike {
 
   /** Sets this plane from a `normal` and a `point` lying on the plane (`constant = -(normal · point)`). */
   fromNormalAndCoplanarPoint(normal: ReadonlyVec3, point: ReadonlyVec3): this {
-    this.normal.set(normal.x, normal.y, normal.z);
-    this.constant = -(normal.x * point.x + normal.y * point.y + normal.z * point.z);
+    const nx = normal.x;
+    const ny = normal.y;
+    const nz = normal.z;
+    const px = point.x;
+    const py = point.y;
+    const pz = point.z;
+    this.normal.set(nx, ny, nz);
+    this.constant = -(nx * px + ny * py + nz * pz);
     return this;
   }
 

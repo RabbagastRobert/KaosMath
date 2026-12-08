@@ -1,3 +1,4 @@
+import { maxSingularValue3x3 } from "../../_internal.js";
 import type { ReadonlyMat4 } from "../../matrix/Mat4.js";
 import type { ReadonlyTransform3D } from "../../transform/Transform3D.js";
 import type { MutableArrayLike } from "../../utils.js";
@@ -283,8 +284,14 @@ export class Sphere implements SphereLike {
 
   /** Sets this sphere from two endpoints of a diameter. */
   fromDiameter(a: ReadonlyVec3, b: ReadonlyVec3): this {
-    this.center.set((a.x + b.x) * 0.5, (a.y + b.y) * 0.5, (a.z + b.z) * 0.5);
-    this.radius = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) * 0.5;
+    const ax = a.x;
+    const ay = a.y;
+    const az = a.z;
+    const bx = b.x;
+    const by = b.y;
+    const bz = b.z;
+    this.center.set((ax + bx) * 0.5, (ay + by) * 0.5, (az + bz) * 0.5);
+    this.radius = Math.hypot(bx - ax, by - ay, bz - az) * 0.5;
     return this;
   }
 
@@ -371,8 +378,9 @@ export class Sphere implements SphereLike {
 
   /**
    * Transforms this sphere by a 3D affine 4x4 column-major matrix `m`.
-   * Transforms `center` as a 3D point and scales `radius` by the maximum axis scale
-   * `max(||col0||, ||col1||, ||col2||)`. No-op if empty.
+   * Transforms `center` as a 3D point and scales `radius` by the largest singular value
+   * `sigma_max` of the upper-left 3x3 linear part (guaranteed enclosing even under shear).
+   * No-op if empty.
    */
   transformByMat4(m: ReadonlyMat4): this {
     if (this.radius < 0) {
@@ -384,10 +392,17 @@ export class Sphere implements SphereLike {
     this.center.x = m.m00 * x + m.m01 * y + m.m02 * z + m.m03;
     this.center.y = m.m10 * x + m.m11 * y + m.m12 * z + m.m13;
     this.center.z = m.m20 * x + m.m21 * y + m.m22 * z + m.m23;
-    const scaleX = Math.hypot(m.m00, m.m10, m.m20);
-    const scaleY = Math.hypot(m.m01, m.m11, m.m21);
-    const scaleZ = Math.hypot(m.m02, m.m12, m.m22);
-    this.radius *= Math.max(scaleX, scaleY, scaleZ);
+    this.radius *= maxSingularValue3x3(
+      m.m00,
+      m.m10,
+      m.m20,
+      m.m01,
+      m.m11,
+      m.m21,
+      m.m02,
+      m.m12,
+      m.m22,
+    );
     return this;
   }
 

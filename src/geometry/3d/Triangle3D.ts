@@ -1,3 +1,4 @@
+import { closestPointOnTriangle3DCoords } from "../../_internal.js";
 import type { ReadonlyMat4 } from "../../matrix/Mat4.js";
 import type { ReadonlyTransform3D } from "../../transform/Transform3D.js";
 import type { MutableArrayLike } from "../../utils.js";
@@ -593,86 +594,22 @@ export class Triangle3D implements Triangle3DLike {
 
   /** Writes the closest point on `tri` to `p` into `out` (Ericson, Real-Time Collision Detection). */
   static closestPointToPoint(tri: ReadonlyTriangle3D, p: ReadonlyVec3, out = new Vec3()): Vec3 {
-    const ax = tri.a.x;
-    const ay = tri.a.y;
-    const az = tri.a.z;
-    const bx = tri.b.x;
-    const by = tri.b.y;
-    const bz = tri.b.z;
-    const cx = tri.c.x;
-    const cy = tri.c.y;
-    const cz = tri.c.z;
-
-    const abx = bx - ax;
-    const aby = by - ay;
-    const abz = bz - az;
-    const acx = cx - ax;
-    const acy = cy - ay;
-    const acz = cz - az;
-    const apx = p.x - ax;
-    const apy = p.y - ay;
-    const apz = p.z - az;
-
-    // Vertex region outside A
-    const d1 = abx * apx + aby * apy + abz * apz;
-    const d2 = acx * apx + acy * apy + acz * apz;
-    if (d1 <= 0 && d2 <= 0) {
-      return out.set(ax, ay, az);
-    }
-
-    // Vertex region outside B
-    const bpx = p.x - bx;
-    const bpy = p.y - by;
-    const bpz = p.z - bz;
-    const d3 = abx * bpx + aby * bpy + abz * bpz;
-    const d4 = acx * bpx + acy * bpy + acz * bpz;
-    if (d3 >= 0 && d4 <= d3) {
-      return out.set(bx, by, bz);
-    }
-
-    // Edge region of AB
-    const vc = d1 * d4 - d3 * d2;
-    if (vc <= 0 && d1 >= 0 && d3 <= 0) {
-      const denom = d1 - d3;
-      const v = denom !== 0 ? d1 / denom : 0;
-      return out.set(ax + abx * v, ay + aby * v, az + abz * v);
-    }
-
-    // Vertex region outside C
-    const cpx = p.x - cx;
-    const cpy = p.y - cy;
-    const cpz = p.z - cz;
-    const d5 = abx * cpx + aby * cpy + abz * cpz;
-    const d6 = acx * cpx + acy * cpy + acz * cpz;
-    if (d6 >= 0 && d5 <= d6) {
-      return out.set(cx, cy, cz);
-    }
-
-    // Edge region of AC
-    const vb = d5 * d2 - d1 * d6;
-    if (vb <= 0 && d2 >= 0 && d6 <= 0) {
-      const denom = d2 - d6;
-      const w = denom !== 0 ? d2 / denom : 0;
-      return out.set(ax + acx * w, ay + acy * w, az + acz * w);
-    }
-
-    // Edge region of BC
-    const va = d3 * d6 - d5 * d4;
-    if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) {
-      const denom = d4 - d3 + (d5 - d6);
-      const w = denom !== 0 ? (d4 - d3) / denom : 0;
-      return out.set(bx + (cx - bx) * w, by + (cy - by) * w, bz + (cz - bz) * w);
-    }
-
-    // Inside face region
-    const denom = va + vb + vc;
-    if (denom === 0) {
-      return out.set(ax, ay, az);
-    }
-    const invDenom = 1 / denom;
-    const v = vb * invDenom;
-    const w = vc * invDenom;
-    return out.set(ax + abx * v + acx * w, ay + aby * v + acy * w, az + abz * v + acz * w);
+    closestPointOnTriangle3DCoords(
+      p.x,
+      p.y,
+      p.z,
+      tri.a.x,
+      tri.a.y,
+      tri.a.z,
+      tri.b.x,
+      tri.b.y,
+      tri.b.z,
+      tri.c.x,
+      tri.c.y,
+      tri.c.z,
+      out,
+    );
+    return out;
   }
 
   //////// Static scalar & query operations

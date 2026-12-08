@@ -1,3 +1,4 @@
+import { maxSingularValue3x3 } from "../../_internal.js";
 import type { ReadonlyMat4 } from "../../matrix/Mat4.js";
 import type { ReadonlyTransform3D } from "../../transform/Transform3D.js";
 import type { MutableArrayLike } from "../../utils.js";
@@ -237,9 +238,12 @@ export class Capsule3D implements Capsule3DLike {
    * `height` and `radius`. If `height <= 2 * radius`, the inner segment collapses to `center`.
    */
   fromCenterHeight(center: ReadonlyVec3, height: number, radius: number): this {
+    const cx = center.x;
+    const cy = center.y;
+    const cz = center.z;
     const halfSeg = Math.max(0, height * 0.5 - radius);
-    this.start.set(center.x, center.y - halfSeg, center.z);
-    this.end.set(center.x, center.y + halfSeg, center.z);
+    this.start.set(cx, cy - halfSeg, cz);
+    this.end.set(cx, cy + halfSeg, cz);
     this.radius = radius;
     return this;
   }
@@ -254,17 +258,23 @@ export class Capsule3D implements Capsule3DLike {
     segmentLength: number,
     radius: number,
   ): this {
-    const len = Math.hypot(axis.x, axis.y, axis.z);
+    const cx = center.x;
+    const cy = center.y;
+    const cz = center.z;
+    const ax = axis.x;
+    const ay = axis.y;
+    const az = axis.z;
+    const len = Math.hypot(ax, ay, az);
     if (len === 0) {
-      this.start.set(center.x, center.y, center.z);
-      this.end.set(center.x, center.y, center.z);
+      this.start.set(cx, cy, cz);
+      this.end.set(cx, cy, cz);
     } else {
       const half = (segmentLength * 0.5) / len;
-      const hx = axis.x * half;
-      const hy = axis.y * half;
-      const hz = axis.z * half;
-      this.start.set(center.x - hx, center.y - hy, center.z - hz);
-      this.end.set(center.x + hx, center.y + hy, center.z + hz);
+      const hx = ax * half;
+      const hy = ay * half;
+      const hz = az * half;
+      this.start.set(cx - hx, cy - hy, cz - hz);
+      this.end.set(cx + hx, cy + hy, cz + hz);
     }
     this.radius = radius;
     return this;
@@ -474,10 +484,17 @@ export class Capsule3D implements Capsule3DLike {
     this.end.y = m.m10 * enx + m.m11 * eny + m.m12 * enz + m.m13;
     this.end.z = m.m20 * enx + m.m21 * eny + m.m22 * enz + m.m23;
 
-    const scaleX = Math.hypot(m.m00, m.m10, m.m20);
-    const scaleY = Math.hypot(m.m01, m.m11, m.m21);
-    const scaleZ = Math.hypot(m.m02, m.m12, m.m22);
-    this.radius *= Math.max(scaleX, scaleY, scaleZ);
+    this.radius *= maxSingularValue3x3(
+      m.m00,
+      m.m10,
+      m.m20,
+      m.m01,
+      m.m11,
+      m.m21,
+      m.m02,
+      m.m12,
+      m.m22,
+    );
     return this;
   }
 
