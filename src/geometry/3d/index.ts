@@ -1,3 +1,4 @@
+export * from "./Bezier3D.js";
 export * from "./Box3D.js";
 export * from "./Capsule3D.js";
 export * from "./Cone.js";
