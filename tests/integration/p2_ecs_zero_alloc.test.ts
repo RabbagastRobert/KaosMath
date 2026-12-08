@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { Collision2D } from "../../src/collision/index.js";
-import { Collision3D } from "../../src/collision/index.js";
+import { Intersect2D } from "../../src/intersection/index.js";
+import { Intersect3D } from "../../src/intersection/index.js";
 import { Bezier2D } from "../../src/curves/Bezier2D.js";
 import { AABB2D } from "../../src/geometry/2d/AABB2D.js";
 import { Capsule2D } from "../../src/geometry/2d/Capsule2D.js";
@@ -161,7 +161,7 @@ describe("P2 ECS Buffer Interop & Zero-Allocation Cleanup", () => {
     });
   });
 
-  describe("Refactored zero-allocation geometry, transform, and collision queries", () => {
+  describe("Refactored zero-allocation geometry, transform, and intersection queries", () => {
     it("verifies Cone, Frustum.getBounds, Transform3D.lookAt, OBB3D.transformByMat4, Triangle*, Polygon, Ellipse, Bezier*", () => {
       // Cone
       const cone = new Cone({ x: 0, y: 4, z: 0 }, { x: 0, y: -2, z: 0 }, 4, 2);
@@ -240,14 +240,14 @@ describe("P2 ECS Buffer Interop & Zero-Allocation Cleanup", () => {
       expect(b3.closestPointToPointParameter({ x: 2, y: 3, z: 5 })).toBeCloseTo(0.5, 4);
     });
 
-    it("verifies Collision2D and Collision3D boolean wrappers and *ContainsOBB helpers", () => {
+    it("verifies Intersect2D and Intersect3D boolean wrappers and *ContainsOBB helpers", () => {
       const box2 = new AABB2D({ x: -1, y: -1 }, { x: 1, y: 1 });
       const cap2 = new Capsule2D({ x: 1.5, y: 0 }, { x: 1.5, y: 2 }, 0.6);
-      expect(Collision2D.capsuleIntersectsAABB(cap2, box2)).toBe(true);
-      expect(Collision2D.rayIntersectsAABB(new Ray2D({ x: -5, y: 0 }, { x: 1, y: 0 }), box2)).toBe(
+      expect(Intersect2D.capsuleIntersectsAABB(cap2, box2)).toBe(true);
+      expect(Intersect2D.rayIntersectsAABB(new Ray2D({ x: -5, y: 0 }, { x: 1, y: 0 }), box2)).toBe(
         true,
       );
-      expect(Collision2D.rayIntersectsAABB(new Ray2D({ x: -5, y: 5 }, { x: 1, y: 0 }), box2)).toBe(
+      expect(Intersect2D.rayIntersectsAABB(new Ray2D({ x: -5, y: 5 }, { x: 1, y: 0 }), box2)).toBe(
         false,
       );
 
@@ -258,13 +258,13 @@ describe("P2 ECS Buffer Interop & Zero-Allocation Cleanup", () => {
         Quat.fromAxisAngle(Vec3.UP, Math.PI / 4),
       );
       const farOBB = new OBB3D({ x: 10, y: 0, z: 0 }, { x: 1, y: 1, z: 1 });
-      expect(Collision3D.aabbContainsOBB(bigBox, smallOBB)).toBe(true);
-      expect(Collision3D.aabbContainsOBB(bigBox, farOBB)).toBe(false);
-      expect(Collision3D.sphereContainsOBB(new Sphere({ x: 0, y: 0, z: 0 }, 5), smallOBB)).toBe(
+      expect(Intersect3D.aabbContainsOBB(bigBox, smallOBB)).toBe(true);
+      expect(Intersect3D.aabbContainsOBB(bigBox, farOBB)).toBe(false);
+      expect(Intersect3D.sphereContainsOBB(new Sphere({ x: 0, y: 0, z: 0 }, 5), smallOBB)).toBe(
         true,
       );
       expect(
-        Collision3D.rayIntersectsAABB(
+        Intersect3D.rayIntersectsAABB(
           new Ray3D({ x: -10, y: 0, z: 0 }, { x: 1, y: 0, z: 0 }),
           bigBox,
         ),

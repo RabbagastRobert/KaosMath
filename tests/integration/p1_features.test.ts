@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { Collision3D } from "../../src/collision/index.js";
+import { Intersect3D } from "../../src/intersection/index.js";
 import { AABB2D } from "../../src/geometry/2d/AABB2D.js";
 import { Capsule2D } from "../../src/geometry/2d/Capsule2D.js";
 import { Circle } from "../../src/geometry/2d/Circle.js";
@@ -28,7 +28,7 @@ import { Vec2 } from "../../src/linear/Vec2.js";
 import { Vec3 } from "../../src/linear/Vec3.js";
 import { Vec4 } from "../../src/linear/Vec4.js";
 
-describe("P1 WebGPU/WebGL, Rigid-Body Math, Support Functions & Collision3D Pairs", () => {
+describe("P1 WebGPU/WebGL, Rigid-Body Math, Support Functions & Intersect3D Pairs", () => {
   describe("Vec2 & Vec3 P1 primitives", () => {
     it("supports normalizeAndGetLength and 2D scalar cross products on Vec2", () => {
       const v = new Vec2(3, 4);
@@ -438,13 +438,13 @@ describe("P1 WebGPU/WebGL, Rigid-Body Math, Support Functions & Collision3D Pair
     });
   });
 
-  describe("Missing Collision3D pairs", () => {
+  describe("Missing Intersect3D pairs", () => {
     it("tests capsuleIntersectsAABB, capsuleIntersectsTriangle, orientedCapsuleIntersectsTriangle, triangleIntersectsTriangle, and segmentIntersectCapsule", () => {
       const box = new AABB3D({ x: -1, y: -1, z: -1 }, { x: 1, y: 1, z: 1 });
       const capHitBox = new Capsule3D({ x: 1.5, y: 0, z: 0 }, { x: 1.5, y: 2, z: 0 }, 0.6);
       const capMissBox = new Capsule3D({ x: 2.5, y: 0, z: 0 }, { x: 2.5, y: 2, z: 0 }, 0.6);
-      expect(Collision3D.capsuleIntersectsAABB(capHitBox, box)).toBe(true);
-      expect(Collision3D.capsuleIntersectsAABB(capMissBox, box)).toBe(false);
+      expect(Intersect3D.capsuleIntersectsAABB(capHitBox, box)).toBe(true);
+      expect(Intersect3D.capsuleIntersectsAABB(capMissBox, box)).toBe(false);
 
       const tri = new Triangle3D(
         { x: -2, y: 0, z: -2 },
@@ -453,13 +453,13 @@ describe("P1 WebGPU/WebGL, Rigid-Body Math, Support Functions & Collision3D Pair
       );
       const capHitTri = new Capsule3D({ x: 0, y: 0.4, z: 0 }, { x: 0, y: 2, z: 0 }, 0.5);
       const capMissTri = new Capsule3D({ x: 0, y: 1.0, z: 0 }, { x: 0, y: 2, z: 0 }, 0.5);
-      expect(Collision3D.capsuleIntersectsTriangle(capHitTri, tri)).toBe(true);
-      expect(Collision3D.capsuleIntersectsTriangle(capMissTri, tri)).toBe(false);
+      expect(Intersect3D.capsuleIntersectsTriangle(capHitTri, tri)).toBe(true);
+      expect(Intersect3D.capsuleIntersectsTriangle(capMissTri, tri)).toBe(false);
 
       const ocapHitTri = new OrientedCapsule3D({ x: 0, y: 1.2, z: 0 }, 0.8, 0.5, Quat.IDENTITY);
       const ocapMissTri = new OrientedCapsule3D({ x: 0, y: 1.5, z: 0 }, 0.8, 0.5, Quat.IDENTITY);
-      expect(Collision3D.orientedCapsuleIntersectsTriangle(ocapHitTri, tri)).toBe(true);
-      expect(Collision3D.orientedCapsuleIntersectsTriangle(ocapMissTri, tri)).toBe(false);
+      expect(Intersect3D.orientedCapsuleIntersectsTriangle(ocapHitTri, tri)).toBe(true);
+      expect(Intersect3D.orientedCapsuleIntersectsTriangle(ocapMissTri, tri)).toBe(false);
 
       const triCross = new Triangle3D(
         { x: 0, y: -1, z: 0 },
@@ -471,19 +471,19 @@ describe("P1 WebGPU/WebGL, Rigid-Body Math, Support Functions & Collision3D Pair
         { x: 1, y: 3, z: 0 },
         { x: 0, y: 3, z: 1 },
       );
-      expect(Collision3D.triangleIntersectsTriangle(tri, triCross)).toBe(true);
-      expect(Collision3D.triangleIntersectsTriangle(tri, triFar)).toBe(false);
+      expect(Intersect3D.triangleIntersectsTriangle(tri, triCross)).toBe(true);
+      expect(Intersect3D.triangleIntersectsTriangle(tri, triFar)).toBe(false);
 
       // segmentIntersectCapsule: hit, inside, miss (leaves out untouched)
       const cap = new Capsule3D({ x: 0, y: -1, z: 0 }, { x: 0, y: 1, z: 0 }, 1);
-      const hitPt = Collision3D.segmentIntersectCapsule(
+      const hitPt = Intersect3D.segmentIntersectCapsule(
         new Segment3D({ x: -5, y: 0, z: 0 }, { x: 5, y: 0, z: 0 }),
         cap,
       );
       expect(hitPt).not.toBeNull();
       expect(hitPt!.approxEquals({ x: -1, y: 0, z: 0 })).toBe(true);
 
-      const insidePt = Collision3D.segmentIntersectCapsule(
+      const insidePt = Intersect3D.segmentIntersectCapsule(
         new Segment3D({ x: 0, y: 0, z: 0 }, { x: 5, y: 0, z: 0 }),
         cap,
       );
@@ -491,7 +491,7 @@ describe("P1 WebGPU/WebGL, Rigid-Body Math, Support Functions & Collision3D Pair
       expect(insidePt!.approxEquals({ x: 0, y: 0, z: 0 })).toBe(true);
 
       const untouched = new Vec3(9, 8, 7);
-      const miss = Collision3D.segmentIntersectCapsule(
+      const miss = Intersect3D.segmentIntersectCapsule(
         new Segment3D({ x: -5, y: 0, z: 0 }, { x: -2, y: 0, z: 0 }),
         cap,
         untouched,

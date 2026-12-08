@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { Collision2D } from "../../src/collision/index.js";
-import { Collision3D } from "../../src/collision/index.js";
+import { Intersect2D } from "../../src/intersection/index.js";
+import { Intersect3D } from "../../src/intersection/index.js";
 import { Bezier2D } from "../../src/curves/Bezier2D.js";
 import { AABB2D } from "../../src/geometry/2d/AABB2D.js";
 import { Capsule2D } from "../../src/geometry/2d/Capsule2D.js";
@@ -73,7 +73,7 @@ describe("P0 Regressions, Reversed-Z, Infinite Frustum, and TypedArray Meshes", 
       expect(fRev.approxEquals(fZO, 1e-5)).toBe(true);
     });
 
-    it("handles infinite far plane cleanly in Frustum and Collision3D", () => {
+    it("handles infinite far plane cleanly in Frustum and Intersect3D", () => {
       const matrices = [
         Mat4.perspective(Math.PI / 2, 1, 0.1, Number.POSITIVE_INFINITY),
         Mat4.perspectiveZO(Math.PI / 2, 1, 0.1, Number.POSITIVE_INFINITY),
@@ -91,8 +91,8 @@ describe("P0 Regressions, Reversed-Z, Infinite Frustum, and TypedArray Meshes", 
 
         // Sphere with radius 5 >> 2*near (0.2) deep inside frustum must be contained
         const bigSphere = new Sphere({ x: 0, y: 0, z: -20 }, 5);
-        expect(Collision3D.frustumContainsSphere(f, bigSphere)).toBe(true);
-        expect(Collision3D.frustumIntersectsSphere(f, bigSphere)).toBe(true);
+        expect(Intersect3D.frustumContainsSphere(f, bigSphere)).toBe(true);
+        expect(Intersect3D.frustumIntersectsSphere(f, bigSphere)).toBe(true);
 
         // signedDistanceToPoint must NOT clamp to -2*near
         expect(f.signedDistanceToPoint({ x: 0, y: 0, z: -20 })).toBeLessThan(-5);
@@ -118,15 +118,15 @@ describe("P0 Regressions, Reversed-Z, Infinite Frustum, and TypedArray Meshes", 
         const behindMesh = ConvexMesh.fromAABB(
           new AABB3D({ x: -1, y: -1, z: 5 }, { x: 1, y: 1, z: 7 }),
         );
-        expect(Collision3D.convexMeshIntersectsFrustum(insideMesh, f)).toBe(true);
-        expect(Collision3D.convexMeshIntersectsFrustum(behindMesh, f)).toBe(false);
-        expect(Collision3D.triangleMeshIntersectsFrustum(insideMesh, f)).toBe(true);
-        expect(Collision3D.triangleMeshIntersectsFrustum(behindMesh, f)).toBe(false);
+        expect(Intersect3D.convexMeshIntersectsFrustum(insideMesh, f)).toBe(true);
+        expect(Intersect3D.convexMeshIntersectsFrustum(behindMesh, f)).toBe(false);
+        expect(Intersect3D.triangleMeshIntersectsFrustum(insideMesh, f)).toBe(true);
+        expect(Intersect3D.triangleMeshIntersectsFrustum(behindMesh, f)).toBe(false);
       }
     });
   });
 
-  describe("Collision3D GJK scale-invariance and degeneracies", () => {
+  describe("Intersect3D GJK scale-invariance and degeneracies", () => {
     it("does not report false positives on small separated shapes (~1 cm and ~0.1 mm)", () => {
       for (const s of [0.005, 1e-4, 1e4]) {
         const a = ConvexMesh.fromAABB(new AABB3D({ x: 0, y: 0, z: 0 }, { x: s, y: s, z: s }));
@@ -136,8 +136,8 @@ describe("P0 Regressions, Reversed-Z, Infinite Frustum, and TypedArray Meshes", 
         const bHit = ConvexMesh.fromAABB(
           new AABB3D({ x: s * 0.5, y: 0, z: 0 }, { x: s * 1.5, y: s, z: s }),
         );
-        expect(Collision3D.convexMeshIntersectsConvexMesh(a, bSep)).toBe(false);
-        expect(Collision3D.convexMeshIntersectsConvexMesh(a, bHit)).toBe(true);
+        expect(Intersect3D.convexMeshIntersectsConvexMesh(a, bSep)).toBe(false);
+        expect(Intersect3D.convexMeshIntersectsConvexMesh(a, bHit)).toBe(true);
 
         const triSep = new Triangle3D(
           { x: s * 2, y: 0, z: 0 },
@@ -149,8 +149,8 @@ describe("P0 Regressions, Reversed-Z, Infinite Frustum, and TypedArray Meshes", 
           { x: s * 0.5, y: s * 0.5, z: s * 2 },
           { x: s * 2, y: s * 0.5, z: 0 },
         );
-        expect(Collision3D.convexMeshIntersectsTriangle(a, triSep)).toBe(false);
-        expect(Collision3D.convexMeshIntersectsTriangle(a, triHit)).toBe(true);
+        expect(Intersect3D.convexMeshIntersectsTriangle(a, triSep)).toBe(false);
+        expect(Intersect3D.convexMeshIntersectsTriangle(a, triHit)).toBe(true);
       }
     });
 
@@ -161,11 +161,11 @@ describe("P0 Regressions, Reversed-Z, Infinite Frustum, and TypedArray Meshes", 
         { x: 6, y: 0, z: 0 },
         { x: 7, y: 0, z: 0 },
       );
-      expect(Collision3D.convexMeshIntersectsTriangle(box, collinearFar)).toBe(false);
+      expect(Intersect3D.convexMeshIntersectsTriangle(box, collinearFar)).toBe(false);
     });
   });
 
-  describe("NaN safety across 2D & 3D collision queries", () => {
+  describe("NaN safety across 2D & 3D intersection queries", () => {
     it("returns false for NaN inputs instead of phantom true", () => {
       const nanVec3 = { x: Number.NaN, y: 0, z: 0 };
       const nanVec2 = { x: Number.NaN, y: 0 };
@@ -185,44 +185,44 @@ describe("P0 Regressions, Reversed-Z, Infinite Frustum, and TypedArray Meshes", 
       ).toBe(false);
 
       expect(
-        Collision3D.planeIntersectsTriangle(
+        Intersect3D.planeIntersectsTriangle(
           new Plane({ x: 0, y: 1, z: 0 }, 0),
           new Triangle3D(nanVec3, { x: 1, y: 0, z: 0 }, { x: 0, y: 0, z: 1 }),
         ),
       ).toBe(false);
       expect(
-        Collision3D.frustumContainsAABB(unitFrustum, new AABB3D(nanVec3, { x: 1, y: 1, z: 1 })),
+        Intersect3D.frustumContainsAABB(unitFrustum, new AABB3D(nanVec3, { x: 1, y: 1, z: 1 })),
       ).toBe(false);
       expect(
-        Collision3D.frustumIntersectsAABB(unitFrustum, new AABB3D(nanVec3, { x: 1, y: 1, z: 1 })),
+        Intersect3D.frustumIntersectsAABB(unitFrustum, new AABB3D(nanVec3, { x: 1, y: 1, z: 1 })),
       ).toBe(false);
       expect(
-        Collision3D.frustumIntersectsCapsule(
+        Intersect3D.frustumIntersectsCapsule(
           unitFrustum,
           new Capsule3D(nanVec3, { x: 0, y: 1, z: 0 }, 0.5),
         ),
       ).toBe(false);
       expect(
-        Collision3D.frustumContainsOBB(
+        Intersect3D.frustumContainsOBB(
           unitFrustum,
           new OBB3D(nanVec3, { x: 0.5, y: 0.5, z: 0.5 }, Quat.IDENTITY),
         ),
       ).toBe(false);
       expect(
-        Collision3D.frustumIntersectsOBB(
+        Intersect3D.frustumIntersectsOBB(
           unitFrustum,
           new OBB3D(nanVec3, { x: 0.5, y: 0.5, z: 0.5 }, Quat.IDENTITY),
         ),
       ).toBe(false);
 
       expect(
-        Collision2D.triangleContainsPoint(
+        Intersect2D.triangleContainsPoint(
           new Triangle2D({ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 1 }),
           nanVec2,
         ),
       ).toBe(false);
       expect(
-        Collision2D.segmentIntersectsAABB(
+        Intersect2D.segmentIntersectsAABB(
           new Segment2D(nanVec2, { x: 1, y: 1 }),
           new AABB2D({ x: 0, y: 0 }, { x: 2, y: 2 }),
         ),
@@ -499,7 +499,7 @@ describe("P0 Regressions, Reversed-Z, Infinite Frustum, and TypedArray Meshes", 
       expect(smallHull.signedVolume()).toBeCloseTo(s * s * s, 14);
     });
 
-    it("detects multi-component mesh enclosure in Collision3D.triangleMeshIntersectsTriangleMesh", () => {
+    it("detects multi-component mesh enclosure in Intersect3D.triangleMeshIntersectsTriangleMesh", () => {
       const outer = TriangleMesh.fromAABB(
         new AABB3D({ x: 10, y: 10, z: 10 }, { x: 20, y: 20, z: 20 }),
       );
@@ -510,12 +510,12 @@ describe("P0 Regressions, Reversed-Z, Infinite Frustum, and TypedArray Meshes", 
       );
       const multi = comp1.clone().appendTriangleMesh(comp2);
 
-      expect(Collision3D.triangleMeshIntersectsTriangleMesh(outer, multi)).toBe(true);
-      expect(Collision3D.triangleMeshIntersectsTriangleMesh(multi, outer)).toBe(true);
+      expect(Intersect3D.triangleMeshIntersectsTriangleMesh(outer, multi)).toBe(true);
+      expect(Intersect3D.triangleMeshIntersectsTriangleMesh(multi, outer)).toBe(true);
     });
   });
 
-  describe("Polygon, Bezier, Box, Quat, and Collision2D/3D edge fixes", () => {
+  describe("Polygon, Bezier, Box, Quat, and Intersect2D/3D edge fixes", () => {
     it("rejects self-intersecting star polygons in Polygon.isConvex and accepts small convex polygons", () => {
       // Regular 5-pointed star (pentagram): all turns have the same sign, total turn = 4*PI
       const starVerts: Vec2[] = [];
@@ -566,7 +566,7 @@ describe("P0 Regressions, Reversed-Z, Infinite Frustum, and TypedArray Meshes", 
         { x: 0, y: 0 },
       );
       const seg = new Segment2D({ x: 5, y: 0 }, { x: 6, y: 0 });
-      const hit = Collision2D.segmentIntersectBezier(seg, overshoot);
+      const hit = Intersect2D.segmentIntersectBezier(seg, overshoot);
       expect(hit).not.toBeNull();
       expect(hit!.approxEquals({ x: 5, y: 0 })).toBe(true);
     });
@@ -602,18 +602,18 @@ describe("P0 Regressions, Reversed-Z, Infinite Frustum, and TypedArray Meshes", 
       const cm = ConvexMesh.fromAABB(new AABB3D({ x: -1, y: -1, z: -1 }, { x: 1, y: 1, z: 1 }));
       // TriangleMesh ends at x = 1; ray starts at x = 1 + 5e-10 pointing +X (away from mesh)
       const rayAway = new Ray3D({ x: 1 + 5e-10, y: 0, z: 0 }, { x: 1, y: 0, z: 0 });
-      expect(Collision3D.rayIntersectConvexMesh(rayAway, cm)).toBeNull();
+      expect(Intersect3D.rayIntersectConvexMesh(rayAway, cm)).toBeNull();
 
       // Zero-direction line starting inside convex mesh returns origin
       const zeroLine = new Line3D({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 });
-      const lineHit = Collision3D.lineIntersectConvexMesh(zeroLine, cm);
+      const lineHit = Intersect3D.lineIntersectConvexMesh(zeroLine, cm);
       expect(lineHit).not.toBeNull();
       expect(lineHit!.approxEquals({ x: 0, y: 0, z: 0 })).toBe(true);
 
       // segmentIntersectOrientedCapsule must NOT mutate out on miss
       const cap = new OrientedCapsule3D({ x: 10, y: 0, z: 0 }, 1, 1, Quat.IDENTITY);
       const out = new Vec3(42, 43, 44);
-      const miss = Collision3D.segmentIntersectOrientedCapsule(
+      const miss = Intersect3D.segmentIntersectOrientedCapsule(
         new Segment3D({ x: 0, y: 0, z: 0 }, { x: 5, y: 0, z: 0 }),
         cap,
         out,
@@ -624,19 +624,19 @@ describe("P0 Regressions, Reversed-Z, Infinite Frustum, and TypedArray Meshes", 
       // Unnormalized plane normal (|n| = 5) and zero-normal plane guard
       const unnormPlane = new Plane({ x: 0, y: 5, z: 0 }, 0);
       const capNear = new Capsule3D({ x: 0, y: 0.5, z: 0 }, { x: 0, y: 2, z: 0 }, 1);
-      expect(Collision3D.capsuleIntersectsPlane(capNear, unnormPlane)).toBe(true);
+      expect(Intersect3D.capsuleIntersectsPlane(capNear, unnormPlane)).toBe(true);
       const capFar = new Capsule3D({ x: 0, y: 1.5, z: 0 }, { x: 0, y: 3, z: 0 }, 1);
-      expect(Collision3D.capsuleIntersectsPlane(capFar, unnormPlane)).toBe(false);
+      expect(Intersect3D.capsuleIntersectsPlane(capFar, unnormPlane)).toBe(false);
 
       const zeroPlane = new Plane({ x: 0, y: 0, z: 0 }, 0);
-      expect(Collision3D.capsuleIntersectsPlane(capNear, zeroPlane)).toBe(false);
+      expect(Intersect3D.capsuleIntersectsPlane(capNear, zeroPlane)).toBe(false);
       expect(
-        Collision3D.obbIntersectsPlane(
+        Intersect3D.obbIntersectsPlane(
           new OBB3D({ x: 0, y: 0, z: 0 }, { x: 1, y: 1, z: 1 }, Quat.IDENTITY),
           zeroPlane,
         ),
       ).toBe(false);
-      expect(Collision3D.convexMeshIntersectsPlane(cm, zeroPlane)).toBe(false);
+      expect(Intersect3D.convexMeshIntersectsPlane(cm, zeroPlane)).toBe(false);
     });
   });
 });

@@ -35,8 +35,8 @@ const {
   Bezier3D,
   TriangleMesh,
   ConvexMesh,
-  Collision2D,
-  Collision3D,
+  Intersect2D,
+  Intersect3D,
 } = KaosMath;
 
 describe("P3 Convention Harmonization & Test Hardening", () => {
@@ -74,7 +74,7 @@ describe("P3 Convention Harmonization & Test Hardening", () => {
     expect(p.distanceToPointSq({ x: 0, y: 1, z: 0 })).toBe(4);
   });
 
-  it("enforces out-always-last on Transform2D.toMat4, Bezier2D/3D, Collision3D.*IntersectBezier, and Polygon.fromArray", () => {
+  it("enforces out-always-last on Transform2D.toMat4, Bezier2D/3D, Intersect3D.*IntersectBezier, and Polygon.fromArray", () => {
     const t2 = new Transform2D({ x: 3, y: 4 }, 0, { x: 2, y: 2 });
     const m4Out = new Mat4();
     expect(t2.toMat4(7, m4Out)).toBe(m4Out);
@@ -99,7 +99,7 @@ describe("P3 Convention Harmonization & Test Hardening", () => {
     expect(b3.closestPointToPoint({ x: 1.5, y: 2, z: 0 }, 32, v3Out)).toBe(v3Out);
     expect(v3Out.approxEquals({ x: 1.5, y: 0, z: 0 }, 1e-4)).toBe(true);
 
-    const hit = Collision3D.rayIntersectBezier(
+    const hit = Intersect3D.rayIntersectBezier(
       new Ray3D({ x: 1.5, y: 5, z: 0 }, { x: 0, y: -1, z: 0 }),
       b3,
       1e-3,
@@ -119,21 +119,21 @@ describe("P3 Convention Harmonization & Test Hardening", () => {
     // 2D
     const r2 = new Ray2D({ x: 0, y: 0 }, { x: 1, y: 0 });
     expect(
-      Collision2D.rayIntersectCircle(r2, new Circle({ x: 0, y: 0 }, 5))?.equals({ x: 0, y: 0 }),
+      Intersect2D.rayIntersectCircle(r2, new Circle({ x: 0, y: 0 }, 5))?.equals({ x: 0, y: 0 }),
     ).toBe(true);
     expect(
-      Collision2D.rayIntersectAABB(r2, new AABB2D({ x: -2, y: -2 }, { x: 2, y: 2 }))?.equals({
+      Intersect2D.rayIntersectAABB(r2, new AABB2D({ x: -2, y: -2 }, { x: 2, y: 2 }))?.equals({
         x: 0,
         y: 0,
       }),
     ).toBe(true);
     expect(
-      Collision2D.rayIntersectOBB(r2, new OBB2D({ x: 0, y: 0 }, { x: 2, y: 2 }, 0.3))?.approxEquals(
+      Intersect2D.rayIntersectOBB(r2, new OBB2D({ x: 0, y: 0 }, { x: 2, y: 2 }, 0.3))?.approxEquals(
         { x: 0, y: 0 },
       ),
     ).toBe(true);
     expect(
-      Collision2D.rayIntersectTriangle(
+      Intersect2D.rayIntersectTriangle(
         new Ray2D({ x: 0.5, y: 0.5 }, { x: 1, y: 0 }),
         new Triangle2D({ x: 0, y: 0 }, { x: 3, y: 0 }, { x: 0, y: 3 }),
       )?.equals({ x: 0.5, y: 0.5 }),
@@ -145,45 +145,45 @@ describe("P3 Convention Harmonization & Test Hardening", () => {
     const segExiting = new Segment3D({ x: 0, y: 0, z: 0 }, { x: 10, y: 0, z: 0 });
 
     const sph = new Sphere({ x: 0, y: 0, z: 0 }, 5);
-    expect(Collision3D.rayIntersectSphere(r3, sph)?.equals({ x: 0, y: 0, z: 0 })).toBe(true);
-    expect(Collision3D.segmentIntersectSphere(segInside, sph)?.equals({ x: 0, y: 0, z: 0 })).toBe(
+    expect(Intersect3D.rayIntersectSphere(r3, sph)?.equals({ x: 0, y: 0, z: 0 })).toBe(true);
+    expect(Intersect3D.segmentIntersectSphere(segInside, sph)?.equals({ x: 0, y: 0, z: 0 })).toBe(
       true,
     );
-    expect(Collision3D.segmentIntersectSphere(segExiting, sph)?.equals({ x: 0, y: 0, z: 0 })).toBe(
+    expect(Intersect3D.segmentIntersectSphere(segExiting, sph)?.equals({ x: 0, y: 0, z: 0 })).toBe(
       true,
     );
 
     const box = new AABB3D({ x: -2, y: -2, z: -2 }, { x: 2, y: 2, z: 2 });
-    expect(Collision3D.rayIntersectAABB(r3, box)?.equals({ x: 0, y: 0, z: 0 })).toBe(true);
-    expect(Collision3D.segmentIntersectAABB(segInside, box)?.equals({ x: 0, y: 0, z: 0 })).toBe(
+    expect(Intersect3D.rayIntersectAABB(r3, box)?.equals({ x: 0, y: 0, z: 0 })).toBe(true);
+    expect(Intersect3D.segmentIntersectAABB(segInside, box)?.equals({ x: 0, y: 0, z: 0 })).toBe(
       true,
     );
-    expect(Collision3D.segmentIntersectAABB(segExiting, box)?.equals({ x: 0, y: 0, z: 0 })).toBe(
+    expect(Intersect3D.segmentIntersectAABB(segExiting, box)?.equals({ x: 0, y: 0, z: 0 })).toBe(
       true,
     );
 
     const cyl = new Cylinder({ x: 0, y: 0, z: 0 }, 3, 6);
-    expect(Collision3D.rayIntersectCylinder(r3, cyl)?.equals({ x: 0, y: 0, z: 0 })).toBe(true);
-    expect(Collision3D.segmentIntersectCylinder(segInside, cyl)?.equals({ x: 0, y: 0, z: 0 })).toBe(
+    expect(Intersect3D.rayIntersectCylinder(r3, cyl)?.equals({ x: 0, y: 0, z: 0 })).toBe(true);
+    expect(Intersect3D.segmentIntersectCylinder(segInside, cyl)?.equals({ x: 0, y: 0, z: 0 })).toBe(
       true,
     );
     expect(
-      Collision3D.segmentIntersectCylinder(segExiting, cyl)?.equals({ x: 0, y: 0, z: 0 }),
+      Intersect3D.segmentIntersectCylinder(segExiting, cyl)?.equals({ x: 0, y: 0, z: 0 }),
     ).toBe(true);
 
     const obb = new OBB3D({ x: 0, y: 0, z: 0 }, { x: 3, y: 3, z: 3 });
-    expect(Collision3D.rayIntersectOBB(r3, obb)?.equals({ x: 0, y: 0, z: 0 })).toBe(true);
-    expect(Collision3D.segmentIntersectOBB(segExiting, obb)?.equals({ x: 0, y: 0, z: 0 })).toBe(
+    expect(Intersect3D.rayIntersectOBB(r3, obb)?.equals({ x: 0, y: 0, z: 0 })).toBe(true);
+    expect(Intersect3D.segmentIntersectOBB(segExiting, obb)?.equals({ x: 0, y: 0, z: 0 })).toBe(
       true,
     );
 
     // Closed TriangleMesh: fully enclosed segment now returns seg.start (consistent with segmentIntersectsTriangleMesh === true)
     const boxMesh = TriangleMesh.fromAABB(box);
-    expect(Collision3D.segmentIntersectsTriangleMesh(segInside, boxMesh)).toBe(true);
+    expect(Intersect3D.segmentIntersectsTriangleMesh(segInside, boxMesh)).toBe(true);
     expect(
-      Collision3D.segmentIntersectTriangleMesh(segInside, boxMesh)?.equals({ x: 0, y: 0, z: 0 }),
+      Intersect3D.segmentIntersectTriangleMesh(segInside, boxMesh)?.equals({ x: 0, y: 0, z: 0 }),
     ).toBe(true);
-    expect(Collision3D.rayIntersectTriangleMesh(r3, boxMesh)?.equals({ x: 0, y: 0, z: 0 })).toBe(
+    expect(Intersect3D.rayIntersectTriangleMesh(r3, boxMesh)?.equals({ x: 0, y: 0, z: 0 })).toBe(
       true,
     );
   });
@@ -306,8 +306,8 @@ describe("P3 Convention Harmonization & Test Hardening", () => {
       const bMiss = ConvexMesh.fromAABB(
         new AABB3D({ x: 2 * s, y: -s, z: -s }, { x: 4 * s, y: s, z: s }),
       );
-      expect(Collision3D.convexMeshIntersectsConvexMesh(a, bHit)).toBe(true);
-      expect(Collision3D.convexMeshIntersectsConvexMesh(a, bMiss)).toBe(false);
+      expect(Intersect3D.convexMeshIntersectsConvexMesh(a, bHit)).toBe(true);
+      expect(Intersect3D.convexMeshIntersectsConvexMesh(a, bMiss)).toBe(false);
     }
 
     // Degenerate coplanar / collinear points produce empty ConvexMesh safely (no NaN / throw)

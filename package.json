@@ -11,18 +11,6 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
-    "./collision": {
-      "types": "./dist/collision/index.d.ts",
-      "import": "./dist/collision/index.js"
-    },
-    "./collision/2d": {
-      "types": "./dist/collision/2d/index.d.ts",
-      "import": "./dist/collision/2d/index.js"
-    },
-    "./collision/3d": {
-      "types": "./dist/collision/3d/index.d.ts",
-      "import": "./dist/collision/3d/index.js"
-    },
     "./core": {
       "types": "./dist/core/index.d.ts",
       "import": "./dist/core/index.js"
@@ -38,6 +26,18 @@
     "./geometry/3d": {
       "types": "./dist/geometry/3d/index.d.ts",
       "import": "./dist/geometry/3d/index.js"
+    },
+    "./intersection": {
+      "types": "./dist/intersection/index.d.ts",
+      "import": "./dist/intersection/index.js"
+    },
+    "./intersection/2d": {
+      "types": "./dist/intersection/2d/index.d.ts",
+      "import": "./dist/intersection/2d/index.js"
+    },
+    "./intersection/3d": {
+      "types": "./dist/intersection/3d/index.d.ts",
+      "import": "./dist/intersection/3d/index.js"
     },
     "./linear": {
       "types": "./dist/linear/index.d.ts",
