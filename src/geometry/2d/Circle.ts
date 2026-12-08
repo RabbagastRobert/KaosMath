@@ -398,6 +398,11 @@ export class Circle implements CircleLike {
     return Math.max(0, Math.hypot(p.x - this.center.x, p.y - this.center.y) - this.radius);
   }
 
+  /** Returns the squared Euclidean distance from this shape to `p`. */
+  distanceToPointSq(p: ReadonlyVec2): number {
+    return Circle.distanceToPointSq(this, p);
+  }
+
   /**
    * Clamps `p` to this circle's disk into `out`.
    * If `p` is inside or on the boundary, copies `p`; otherwise projects `p` onto the perimeter.
@@ -429,6 +434,11 @@ export class Circle implements CircleLike {
   /** Writes the farthest point on this circle in `direction` (convex support point) into `out`. */
   getSupport(direction: ReadonlyVec2, out = new Vec2()): Vec2 {
     return Circle.getSupport(this, direction, out);
+  }
+
+  /** Writes the tight axis-aligned bounding `Box2D` of this circle into `out`. */
+  getBounds(out = new Box2D()): Box2D {
+    return Circle.getBounds(this, out);
   }
 
   //////// Comparisons & diagnostics
@@ -592,6 +602,16 @@ export class Circle implements CircleLike {
     return out.set(c.center.x, c.center.y);
   }
 
+  /** Writes the tight axis-aligned bounding `Box2D` of `c` into `out`. */
+  static getBounds(c: ReadonlyCircle, out = new Box2D()): Box2D {
+    if (c.radius < 0) {
+      return out.makeEmpty();
+    }
+    out.min.set(c.center.x - c.radius, c.center.y - c.radius);
+    out.max.set(c.center.x + c.radius, c.center.y + c.radius);
+    return out;
+  }
+
   //////// Static scalar & query operations
 
   /** Returns the diameter of `c` (`0` if empty). */
@@ -628,6 +648,12 @@ export class Circle implements CircleLike {
       return Infinity;
     }
     return Math.max(0, Math.hypot(p.x - c.center.x, p.y - c.center.y) - c.radius);
+  }
+
+  /** Returns the squared Euclidean distance from `c` to `p`. */
+  static distanceToPointSq(c: ReadonlyCircle, p: ReadonlyVec2): number {
+    const d = Circle.distanceToPoint(c, p);
+    return d * d;
   }
 
   /** Returns `true` if `a` strictly equals `b`. */

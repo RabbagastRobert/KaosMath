@@ -623,6 +623,11 @@ export class ConvexMesh implements ConvexMeshLike {
     return ConvexMesh.distanceToPoint(this, p);
   }
 
+  /** Returns the squared Euclidean distance from this shape to `p`. */
+  distanceToPointSq(p: ReadonlyVec3): number {
+    return ConvexMesh.distanceToPointSq(this, p);
+  }
+
   //////// Validation & comparison
 
   /** Returns `true` if the convex mesh has no vertices or fewer than 3 indices. */
@@ -1062,6 +1067,12 @@ export class ConvexMesh implements ConvexMeshLike {
   /** Returns the unsigned distance from `p` to `m` (`0` if inside or on surface). */
   static distanceToPoint(m: ReadonlyConvexMesh, p: ReadonlyVec3): number {
     return Math.max(0, ConvexMesh.signedDistanceToPoint(m, p));
+  }
+
+  /** Returns the squared Euclidean distance from `m` to `p`. */
+  static distanceToPointSq(m: ReadonlyConvexMesh, p: ReadonlyVec3): number {
+    const d = ConvexMesh.distanceToPoint(m, p);
+    return d * d;
   }
 
   /** Writes the axis-aligned bounding box of `m` into `out`. */

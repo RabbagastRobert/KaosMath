@@ -398,9 +398,19 @@ export class Triangle3D implements Triangle3DLike {
     return Triangle3D.distanceToPoint(this, p);
   }
 
+  /** Returns the squared Euclidean distance from this shape to `p`. */
+  distanceToPointSq(p: ReadonlyVec3): number {
+    return Triangle3D.distanceToPointSq(this, p);
+  }
+
   /** Writes the farthest vertex of this triangle in `direction` (convex support point) into `out`. */
   getSupport(direction: ReadonlyVec3, out = new Vec3()): Vec3 {
     return Triangle3D.getSupport(this, direction, out);
+  }
+
+  /** Writes the tight axis-aligned bounding `Box3D` of this triangle into `out`. */
+  getBounds(out = new Box3D()): Box3D {
+    return Triangle3D.getBounds(this, out);
   }
 
   //////// Comparisons & diagnostics
@@ -638,6 +648,21 @@ export class Triangle3D implements Triangle3DLike {
     return out.set(tri.c.x, tri.c.y, tri.c.z);
   }
 
+  /** Writes the tight axis-aligned bounding `Box3D` of `tri` into `out`. */
+  static getBounds(tri: ReadonlyTriangle3D, out = new Box3D()): Box3D {
+    out.min.set(
+      Math.min(tri.a.x, tri.b.x, tri.c.x),
+      Math.min(tri.a.y, tri.b.y, tri.c.y),
+      Math.min(tri.a.z, tri.b.z, tri.c.z),
+    );
+    out.max.set(
+      Math.max(tri.a.x, tri.b.x, tri.c.x),
+      Math.max(tri.a.y, tri.b.y, tri.c.y),
+      Math.max(tri.a.z, tri.b.z, tri.c.z),
+    );
+    return out;
+  }
+
   //////// Static scalar & query operations
 
   /** Returns the area of `tri`. */
@@ -681,6 +706,25 @@ export class Triangle3D implements Triangle3DLike {
         tri.c.z,
         null,
       ),
+    );
+  }
+
+  /** Returns the squared Euclidean distance from `tri` to `p`. */
+  static distanceToPointSq(tri: ReadonlyTriangle3D, p: ReadonlyVec3): number {
+    return closestPointOnTriangle3DCoords(
+      p.x,
+      p.y,
+      p.z,
+      tri.a.x,
+      tri.a.y,
+      tri.a.z,
+      tri.b.x,
+      tri.b.y,
+      tri.b.z,
+      tri.c.x,
+      tri.c.y,
+      tri.c.z,
+      null,
     );
   }
 

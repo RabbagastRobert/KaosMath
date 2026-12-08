@@ -556,6 +556,11 @@ export class OrientedCapsule2D implements OrientedCapsule2DLike {
     return OrientedCapsule2D.distanceToPoint(this, p);
   }
 
+  /** Returns the squared Euclidean distance from this shape to `p`. */
+  distanceToPointSq(p: ReadonlyVec2): number {
+    return OrientedCapsule2D.distanceToPointSq(this, p);
+  }
+
   /**
    * Clamps `p` to this capsule into `out`.
    * If `p` is inside or on the boundary, copies `p`; otherwise projects `p` onto the boundary.
@@ -961,6 +966,12 @@ export class OrientedCapsule2D implements OrientedCapsule2DLike {
       return Infinity;
     }
     return Math.max(0, OrientedCapsule2D.signedDistanceToPoint(c, p));
+  }
+
+  /** Returns the squared Euclidean distance from `c` to `p`. */
+  static distanceToPointSq(c: ReadonlyOrientedCapsule2D, p: ReadonlyVec2): number {
+    const d = OrientedCapsule2D.distanceToPoint(c, p);
+    return d * d;
   }
 
   /** Returns `true` if `a` and `b` intersect (`false` if either is empty). */

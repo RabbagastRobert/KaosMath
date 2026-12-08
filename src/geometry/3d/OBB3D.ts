@@ -1083,6 +1083,11 @@ export class OBB3D implements OBB3DLike {
     return OBB3D.distanceToPoint(this, p);
   }
 
+  /** Returns the squared Euclidean distance from this shape to `p`. */
+  distanceToPointSq(p: ReadonlyVec3): number {
+    return OBB3D.distanceToPointSq(this, p);
+  }
+
   /**
    * Clamps `p` to this OBB into `out`.
    * If this OBB is empty, writes `(0, 0, 0)` into `out`.
@@ -1754,6 +1759,12 @@ export class OBB3D implements OBB3DLike {
       Math.abs(dx * (xz + wy) + dy * (yz - wx) + dz * (1 - (xx + yy))) - b.halfExtents.z,
     );
     return Math.hypot(qpx, qpy, qpz);
+  }
+
+  /** Returns the squared Euclidean distance from `b` to `p`. */
+  static distanceToPointSq(b: ReadonlyOBB3D, p: ReadonlyVec3): number {
+    const d = OBB3D.distanceToPoint(b, p);
+    return d * d;
   }
 
   /**

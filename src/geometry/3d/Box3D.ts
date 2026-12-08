@@ -712,6 +712,11 @@ export class Box3D implements Box3DLike {
     return Math.hypot(dx, dy, dz);
   }
 
+  /** Returns the squared Euclidean distance from this shape to `p`. */
+  distanceToPointSq(p: ReadonlyVec3): number {
+    return Box3D.distanceToPointSq(this, p);
+  }
+
   /**
    * Clamps `p` to this box into `out`.
    * If this box is empty, writes `(0, 0, 0)` into `out`.
@@ -749,6 +754,11 @@ export class Box3D implements Box3DLike {
   /** Writes the farthest point on this box in `direction` (convex support point) into `out`. */
   getSupport(direction: ReadonlyVec3, out = new Vec3()): Vec3 {
     return Box3D.getSupport(this, direction, out);
+  }
+
+  /** Writes this box's axis-aligned bounds into `out` (copies `this` into `out`). */
+  getBounds(out = new Box3D()): Box3D {
+    return out.copy(this);
   }
 
   //////// Comparisons & diagnostics
@@ -1000,6 +1010,11 @@ export class Box3D implements Box3DLike {
     );
   }
 
+  /** Writes `c`'s axis-aligned bounds into `out` (copies `c` into `out`). */
+  static getBounds(c: ReadonlyBox3D, out = new Box3D()): Box3D {
+    return out.copy(c);
+  }
+
   //////// Static scalar & query operations
 
   /** Returns the width of `c` (`0` if empty). */
@@ -1071,6 +1086,17 @@ export class Box3D implements Box3DLike {
     const dy = Math.max(c.min.y - p.y, 0, p.y - c.max.y);
     const dz = Math.max(c.min.z - p.z, 0, p.z - c.max.z);
     return Math.hypot(dx, dy, dz);
+  }
+
+  /** Returns the squared Euclidean distance from `c` to `p`. */
+  static distanceToPointSq(c: ReadonlyBox3D, p: ReadonlyVec3): number {
+    if (c.max.x < c.min.x || c.max.y < c.min.y || c.max.z < c.min.z) {
+      return Infinity;
+    }
+    const dx = p.x < c.min.x ? c.min.x - p.x : p.x > c.max.x ? p.x - c.max.x : 0;
+    const dy = p.y < c.min.y ? c.min.y - p.y : p.y > c.max.y ? p.y - c.max.y : 0;
+    const dz = p.z < c.min.z ? c.min.z - p.z : p.z > c.max.z ? p.z - c.max.z : 0;
+    return dx * dx + dy * dy + dz * dz;
   }
 
   /** Returns `true` if `a` strictly equals `b`. */

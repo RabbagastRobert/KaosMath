@@ -446,6 +446,11 @@ export class Sphere implements SphereLike {
     );
   }
 
+  /** Returns the squared Euclidean distance from this shape to `p`. */
+  distanceToPointSq(p: ReadonlyVec3): number {
+    return Sphere.distanceToPointSq(this, p);
+  }
+
   /**
    * Clamps `p` to this sphere's volume into `out`.
    * If `p` is inside or on the surface, copies `p`; otherwise projects `p` onto the surface.
@@ -489,6 +494,11 @@ export class Sphere implements SphereLike {
   /** Writes the farthest point on this sphere in `direction` (convex support point) into `out`. */
   getSupport(direction: ReadonlyVec3, out = new Vec3()): Vec3 {
     return Sphere.getSupport(this, direction, out);
+  }
+
+  /** Writes the tight axis-aligned bounding `Box3D` of this sphere into `out`. */
+  getBounds(out = new Box3D()): Box3D {
+    return Sphere.getBounds(this, out);
   }
 
   //////// Comparisons & diagnostics
@@ -674,6 +684,16 @@ export class Sphere implements SphereLike {
     return out.set(s.center.x, s.center.y, s.center.z);
   }
 
+  /** Writes the tight axis-aligned bounding `Box3D` of `s` into `out`. */
+  static getBounds(s: ReadonlySphere, out = new Box3D()): Box3D {
+    if (s.radius < 0) {
+      return out.makeEmpty();
+    }
+    out.min.set(s.center.x - s.radius, s.center.y - s.radius, s.center.z - s.radius);
+    out.max.set(s.center.x + s.radius, s.center.y + s.radius, s.center.z + s.radius);
+    return out;
+  }
+
   //////// Static scalar & query operations
 
   /** Returns the diameter of `s` (`0` if empty). */
@@ -710,6 +730,12 @@ export class Sphere implements SphereLike {
       return Infinity;
     }
     return Math.max(0, Math.hypot(p.x - s.center.x, p.y - s.center.y, p.z - s.center.z) - s.radius);
+  }
+
+  /** Returns the squared Euclidean distance from `s` to `p`. */
+  static distanceToPointSq(s: ReadonlySphere, p: ReadonlyVec3): number {
+    const d = Sphere.distanceToPoint(s, p);
+    return d * d;
   }
 
   /** Returns `true` if `a` strictly equals `b`. */

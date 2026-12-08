@@ -900,6 +900,11 @@ export class Mesh implements MeshLike {
     return Mesh.distanceToPoint(this, p);
   }
 
+  /** Returns the squared Euclidean distance from this shape to `p`. */
+  distanceToPointSq(p: ReadonlyVec3): number {
+    return Mesh.distanceToPointSq(this, p);
+  }
+
   /**
    * Returns the signed Euclidean distance from `p` to the surface of this mesh
    * (negative inside, `0` on surface, positive outside).
@@ -1753,6 +1758,12 @@ export class Mesh implements MeshLike {
   /** Returns the unsigned distance from `p` to `m` (`0` if inside or on surface). */
   static distanceToPoint(m: ReadonlyMesh, p: ReadonlyVec3): number {
     return Math.max(0, Mesh.signedDistanceToPoint(m, p));
+  }
+
+  /** Returns the squared Euclidean distance from `m` to `p`. */
+  static distanceToPointSq(m: ReadonlyMesh, p: ReadonlyVec3): number {
+    const d = Mesh.distanceToPoint(m, p);
+    return d * d;
   }
 
   /** Returns `true` if `m` has no vertices or fewer than 3 indices. */

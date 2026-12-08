@@ -547,6 +547,11 @@ export class Capsule3D implements Capsule3DLike {
     return Capsule3D.distanceToPoint(this, p);
   }
 
+  /** Returns the squared Euclidean distance from this shape to `p`. */
+  distanceToPointSq(p: ReadonlyVec3): number {
+    return Capsule3D.distanceToPointSq(this, p);
+  }
+
   /**
    * Clamps `p` to this capsule's volume into `out`.
    * If `p` is inside or on the surface, copies `p`; otherwise projects `p` onto the surface.
@@ -885,6 +890,12 @@ export class Capsule3D implements Capsule3DLike {
       return Infinity;
     }
     return Math.max(0, Capsule3D.signedDistanceToPoint(c, p));
+  }
+
+  /** Returns the squared Euclidean distance from `c` to `p`. */
+  static distanceToPointSq(c: ReadonlyCapsule3D, p: ReadonlyVec3): number {
+    const d = Capsule3D.distanceToPoint(c, p);
+    return d * d;
   }
 
   /** Returns `true` if `a` strictly equals `b`. */

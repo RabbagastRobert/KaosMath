@@ -442,6 +442,11 @@ export class Capsule2D implements Capsule2DLike {
     return Capsule2D.distanceToPoint(this, p);
   }
 
+  /** Returns the squared Euclidean distance from this shape to `p`. */
+  distanceToPointSq(p: ReadonlyVec2): number {
+    return Capsule2D.distanceToPointSq(this, p);
+  }
+
   /**
    * Clamps `p` to this capsule into `out`.
    * If `p` is inside or on the boundary, copies `p`; otherwise projects `p` onto the boundary.
@@ -722,6 +727,12 @@ export class Capsule2D implements Capsule2DLike {
       return Infinity;
     }
     return Math.max(0, Capsule2D.signedDistanceToPoint(c, p));
+  }
+
+  /** Returns the squared Euclidean distance from `c` to `p`. */
+  static distanceToPointSq(c: ReadonlyCapsule2D, p: ReadonlyVec2): number {
+    const d = Capsule2D.distanceToPoint(c, p);
+    return d * d;
   }
 
   /** Returns `true` if `a` strictly equals `b`. */

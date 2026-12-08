@@ -339,6 +339,11 @@ export class Segment2D implements Segment2DLike {
     return Segment2D.getSupport(this, direction, out);
   }
 
+  /** Writes the tight axis-aligned bounding `Box2D` of this segment into `out`. */
+  getBounds(out = new Box2D()): Box2D {
+    return Segment2D.getBounds(this, out);
+  }
+
   //////// Comparisons & diagnostics
 
   /** Returns `true` if this line segment strictly equals `s`. */
@@ -501,6 +506,13 @@ export class Segment2D implements Segment2DLike {
       return out.set(seg.end.x, seg.end.y);
     }
     return out.set(seg.start.x, seg.start.y);
+  }
+
+  /** Writes the tight axis-aligned bounding `Box2D` of `s` into `out`. */
+  static getBounds(s: ReadonlySegment2D, out = new Box2D()): Box2D {
+    out.min.set(Math.min(s.start.x, s.end.x), Math.min(s.start.y, s.end.y));
+    out.max.set(Math.max(s.start.x, s.end.x), Math.max(s.start.y, s.end.y));
+    return out;
   }
 
   //////// Static scalar & query operations

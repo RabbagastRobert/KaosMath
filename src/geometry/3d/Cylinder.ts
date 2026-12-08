@@ -542,6 +542,11 @@ export class Cylinder implements CylinderLike {
     return Cylinder.distanceToPoint(this, p);
   }
 
+  /** Returns the squared Euclidean distance from this shape to `p`. */
+  distanceToPointSq(p: ReadonlyVec3): number {
+    return Cylinder.distanceToPointSq(this, p);
+  }
+
   /**
    * Clamps `p` to this cylinder's volume into `out`.
    * If `p` is inside or on the surface, copies `p`; otherwise projects `p` onto the surface.
@@ -554,6 +559,11 @@ export class Cylinder implements CylinderLike {
   /** Writes the farthest point on this cylinder in `direction` (convex support point) into `out`. */
   getSupport(direction: ReadonlyVec3, out = new Vec3()): Vec3 {
     return Cylinder.getSupport(this, direction, out);
+  }
+
+  /** Writes the tight axis-aligned bounding `Box3D` of this cylinder into `out`. */
+  getBounds(out = new Box3D()): Box3D {
+    return Cylinder.getBounds(this, out);
   }
 
   //////// Comparisons & diagnostics
@@ -734,6 +744,17 @@ export class Cylinder implements CylinderLike {
     return out.set(cyl.center.x, y, cyl.center.z);
   }
 
+  /** Writes the tight axis-aligned bounding `Box3D` of `c` into `out`. */
+  static getBounds(c: ReadonlyCylinder, out = new Box3D()): Box3D {
+    if (c.radius < 0 || c.height < 0) {
+      return out.makeEmpty();
+    }
+    const hh = c.height * 0.5;
+    out.min.set(c.center.x - c.radius, c.center.y - hh, c.center.z - c.radius);
+    out.max.set(c.center.x + c.radius, c.center.y + hh, c.center.z + c.radius);
+    return out;
+  }
+
   //////// Static scalar & query operations
 
   /** Returns the diameter of `c` (`0` if empty). */
@@ -788,6 +809,12 @@ export class Cylinder implements CylinderLike {
     const dr = Math.max(0, Math.hypot(p.x - c.center.x, p.z - c.center.z) - c.radius);
     const dy = Math.max(0, Math.abs(p.y - c.center.y) - c.height * 0.5);
     return Math.hypot(dr, dy);
+  }
+
+  /** Returns the squared Euclidean distance from `c` to `p`. */
+  static distanceToPointSq(c: ReadonlyCylinder, p: ReadonlyVec3): number {
+    const d = Cylinder.distanceToPoint(c, p);
+    return d * d;
   }
 
   /** Returns `true` if `a` strictly equals `b`. */

@@ -372,6 +372,11 @@ export class Segment3D implements Segment3DLike {
     return Segment3D.getSupport(this, direction, out);
   }
 
+  /** Writes the tight axis-aligned bounding `Box3D` of this segment into `out`. */
+  getBounds(out = new Box3D()): Box3D {
+    return Segment3D.getBounds(this, out);
+  }
+
   //////// Comparisons & diagnostics
 
   /** Returns `true` if this line segment strictly equals `s`. */
@@ -543,6 +548,21 @@ export class Segment3D implements Segment3DLike {
       return out.set(seg.end.x, seg.end.y, seg.end.z);
     }
     return out.set(seg.start.x, seg.start.y, seg.start.z);
+  }
+
+  /** Writes the tight axis-aligned bounding `Box3D` of `s` into `out`. */
+  static getBounds(s: ReadonlySegment3D, out = new Box3D()): Box3D {
+    out.min.set(
+      Math.min(s.start.x, s.end.x),
+      Math.min(s.start.y, s.end.y),
+      Math.min(s.start.z, s.end.z),
+    );
+    out.max.set(
+      Math.max(s.start.x, s.end.x),
+      Math.max(s.start.y, s.end.y),
+      Math.max(s.start.z, s.end.z),
+    );
+    return out;
   }
 
   //////// Static scalar & query operations

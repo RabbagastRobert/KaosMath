@@ -565,6 +565,11 @@ export class Ellipse implements EllipseLike {
     return Ellipse.distanceToPoint(this, p);
   }
 
+  /** Returns the squared Euclidean distance from this shape to `p`. */
+  distanceToPointSq(p: ReadonlyVec2): number {
+    return Ellipse.distanceToPointSq(this, p);
+  }
+
   /**
    * Clamps `p` to this ellipse into `out`.
    * If `p` is inside or on the boundary, copies `p`; otherwise projects `p` onto the perimeter.
@@ -829,6 +834,12 @@ export class Ellipse implements EllipseLike {
       return Infinity;
     }
     return Math.max(0, Ellipse.signedDistanceToPoint(e, p));
+  }
+
+  /** Returns the squared Euclidean distance from `e` to `p`. */
+  static distanceToPointSq(e: ReadonlyEllipse, p: ReadonlyVec2): number {
+    const d = Ellipse.distanceToPoint(e, p);
+    return d * d;
   }
 
   /** Returns `true` if `a` strictly equals `b`. */

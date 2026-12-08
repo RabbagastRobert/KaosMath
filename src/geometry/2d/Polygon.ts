@@ -546,6 +546,11 @@ export class Polygon implements PolygonLike {
     return Polygon.distanceToPoint(this, p);
   }
 
+  /** Returns the squared Euclidean distance from this shape to `p`. */
+  distanceToPointSq(p: ReadonlyVec2): number {
+    return Polygon.distanceToPointSq(this, p);
+  }
+
   /**
    * Clamps `p` to this polygon into `out`.
    * If `p` is inside or on the boundary, copies `p`; otherwise projects `p` onto the nearest edge.
@@ -992,6 +997,12 @@ export class Polygon implements PolygonLike {
       return Infinity;
     }
     return Math.max(0, Polygon.signedDistanceToPoint(p, point));
+  }
+
+  /** Returns the squared Euclidean distance from `poly` to `p`. */
+  static distanceToPointSq(poly: ReadonlyPolygon, p: ReadonlyVec2): number {
+    const d = Polygon.distanceToPoint(poly, p);
+    return d * d;
   }
 
   /** Returns `true` if `a` strictly equals `b`. */

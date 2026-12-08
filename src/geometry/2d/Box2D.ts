@@ -571,6 +571,11 @@ export class Box2D implements Box2DLike {
     return Math.hypot(dx, dy);
   }
 
+  /** Returns the squared Euclidean distance from this shape to `p`. */
+  distanceToPointSq(p: ReadonlyVec2): number {
+    return Box2D.distanceToPointSq(this, p);
+  }
+
   /**
    * Clamps `p` to this box into `out`.
    * If this box is empty, writes `(0, 0)` into `out`.
@@ -602,6 +607,11 @@ export class Box2D implements Box2DLike {
   /** Writes the farthest point on this box in `direction` (convex support point) into `out`. */
   getSupport(direction: ReadonlyVec2, out = new Vec2()): Vec2 {
     return Box2D.getSupport(this, direction, out);
+  }
+
+  /** Writes this box's axis-aligned bounds into `out` (copies `this` into `out`). */
+  getBounds(out = new Box2D()): Box2D {
+    return out.copy(this);
   }
 
   //////// Comparisons & diagnostics
@@ -832,6 +842,11 @@ export class Box2D implements Box2DLike {
     return out.set(dx >= 0 ? r.max.x : r.min.x, dy >= 0 ? r.max.y : r.min.y);
   }
 
+  /** Writes `r`'s axis-aligned bounds into `out` (copies `r` into `out`). */
+  static getBounds(r: ReadonlyBox2D, out = new Box2D()): Box2D {
+    return out.copy(r);
+  }
+
   //////// Static scalar & query operations
 
   /** Returns the width of `r` (`0` if empty). */
@@ -883,6 +898,16 @@ export class Box2D implements Box2DLike {
     const dx = Math.max(r.min.x - p.x, 0, p.x - r.max.x);
     const dy = Math.max(r.min.y - p.y, 0, p.y - r.max.y);
     return Math.hypot(dx, dy);
+  }
+
+  /** Returns the squared Euclidean distance from `r` to `p`. */
+  static distanceToPointSq(r: ReadonlyBox2D, p: ReadonlyVec2): number {
+    if (r.max.x < r.min.x || r.max.y < r.min.y) {
+      return Infinity;
+    }
+    const dx = p.x < r.min.x ? r.min.x - p.x : p.x > r.max.x ? p.x - r.max.x : 0;
+    const dy = p.y < r.min.y ? r.min.y - p.y : p.y > r.max.y ? p.y - r.max.y : 0;
+    return dx * dx + dy * dy;
   }
 
   /** Returns `true` if `a` strictly equals `b`. */

@@ -339,6 +339,11 @@ export class Triangle2D implements Triangle2DLike {
     return Triangle2D.distanceToPoint(this, p);
   }
 
+  /** Returns the squared Euclidean distance from this shape to `p`. */
+  distanceToPointSq(p: ReadonlyVec2): number {
+    return Triangle2D.distanceToPointSq(this, p);
+  }
+
   /**
    * Returns the signed Euclidean distance from this triangle's boundary to `p`:
    * negative inside, `0` on the boundary, positive outside.
@@ -350,6 +355,11 @@ export class Triangle2D implements Triangle2DLike {
   /** Writes the farthest vertex of this triangle in `direction` (convex support point) into `out`. */
   getSupport(direction: ReadonlyVec2, out = new Vec2()): Vec2 {
     return Triangle2D.getSupport(this, direction, out);
+  }
+
+  /** Writes the tight axis-aligned bounding `Box2D` of this triangle into `out`. */
+  getBounds(out = new Box2D()): Box2D {
+    return Triangle2D.getBounds(this, out);
   }
 
   //////// Comparisons & diagnostics
@@ -585,6 +595,13 @@ export class Triangle2D implements Triangle2DLike {
     return out.set(tri.c.x, tri.c.y);
   }
 
+  /** Writes the tight axis-aligned bounding `Box2D` of `tri` into `out`. */
+  static getBounds(tri: ReadonlyTriangle2D, out = new Box2D()): Box2D {
+    out.min.set(Math.min(tri.a.x, tri.b.x, tri.c.x), Math.min(tri.a.y, tri.b.y, tri.c.y));
+    out.max.set(Math.max(tri.a.x, tri.b.x, tri.c.x), Math.max(tri.a.y, tri.b.y, tri.c.y));
+    return out;
+  }
+
   //////// Static scalar & query operations
 
   /** Returns the signed area of `tri` (positive for CCW winding). */
@@ -616,6 +633,12 @@ export class Triangle2D implements Triangle2DLike {
   /** Returns the Euclidean distance from `tri` to `p` (`0` if inside or on the boundary). */
   static distanceToPoint(tri: ReadonlyTriangle2D, p: ReadonlyVec2): number {
     return Math.max(0, Triangle2D.signedDistanceToPoint(tri, p));
+  }
+
+  /** Returns the squared Euclidean distance from `tri` to `p`. */
+  static distanceToPointSq(tri: ReadonlyTriangle2D, p: ReadonlyVec2): number {
+    const d = Triangle2D.distanceToPoint(tri, p);
+    return d * d;
   }
 
   /**

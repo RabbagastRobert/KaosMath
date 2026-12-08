@@ -507,6 +507,11 @@ export class Cone implements ConeLike {
     return Cone.distanceToPoint(this, p);
   }
 
+  /** Returns the squared Euclidean distance from this shape to `p`. */
+  distanceToPointSq(p: ReadonlyVec3): number {
+    return Cone.distanceToPointSq(this, p);
+  }
+
   /**
    * Clamps `p` to this cone's volume into `out`.
    * If `p` is inside or on the surface, copies `p`; otherwise projects `p` onto the surface.
@@ -917,6 +922,12 @@ export class Cone implements ConeLike {
       return Infinity;
     }
     return Math.max(0, Cone.signedDistanceToPoint(c, p));
+  }
+
+  /** Returns the squared Euclidean distance from `c` to `p`. */
+  static distanceToPointSq(c: ReadonlyCone, p: ReadonlyVec3): number {
+    const d = Cone.distanceToPoint(c, p);
+    return d * d;
   }
 
   /** Returns `true` if `a` strictly equals `b`. */
