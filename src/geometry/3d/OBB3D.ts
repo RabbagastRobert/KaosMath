@@ -10,6 +10,7 @@ import type { ReadonlyVec3, Vec3Like } from "../../vector/Vec3.js";
 import { Vec3 } from "../../vector/Vec3.js";
 import type { ReadonlyBox3D } from "./Box3D.js";
 import { Box3D } from "./Box3D.js";
+import { EPSILON } from "../../utils.js";
 
 /** A mutable 3D oriented bounding box-like object with `center`, `halfExtents`, and `rotation`. */
 export interface OBB3DLike {
@@ -38,7 +39,7 @@ export class OBB3D implements OBB3DLike {
   //////// Constants
 
   /** Default epsilon for approximate floating-point comparisons. */
-  static readonly EPSILON = 1e-6;
+  static readonly EPSILON = EPSILON;
   /** Number of scalar components written by `toArray()` / read by `fromArray()`. */
   static readonly STRIDE = 10;
 

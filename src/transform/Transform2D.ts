@@ -4,7 +4,7 @@ import type { ReadonlyMat3 } from "../matrix/Mat3.js";
 import { Mat3 } from "../matrix/Mat3.js";
 import { Mat4 } from "../matrix/Mat4.js";
 import type { MutableArrayLike } from "../utils.js";
-import { mod } from "../utils.js";
+import { EPSILON, mod } from "../utils.js";
 
 /** A mutable 2D TRS transform-like object with `position`, `rotation` (radians), and `scale`. */
 export interface Transform2DLike {
@@ -31,7 +31,7 @@ export class Transform2D implements Transform2DLike {
   //////// Constants
 
   /** Default epsilon for approximate floating-point comparisons. */
-  static readonly EPSILON = 1e-6;
+  static readonly EPSILON = EPSILON;
   /** Number of scalar components written by `toArray()` / read by `fromArray()`. */
   static readonly STRIDE = 5;
 

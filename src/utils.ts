@@ -1,3 +1,6 @@
+/** Shared default epsilon for approximate floating-point comparisons across KaosMath. */
+export const EPSILON = 1e-6;
+
 /** A mutable indexed numeric buffer (e.g. `Float32Array`, `Float64Array`, or `number[]`). */
 export interface MutableArrayLike<T> {
   [index: number]: T;
@@ -53,9 +56,11 @@ export function mod(n: number, m: number): number {
   return ((n % m) + m) % m;
 }
 
-/** Returns `1` if `n >= m`, otherwise `0`. */
-export function step(n: number, m: number): number {
-  return n >= m ? 1 : 0;
+/**
+ * Step function matching GLSL/WGSL `step(edge, x)`: returns `0` if `x < edge`, otherwise `1`.
+ */
+export function step(edge: number, x: number): number {
+  return x < edge ? 0 : 1;
 }
 
 /** Wraps `n` within `[0, m)`. */

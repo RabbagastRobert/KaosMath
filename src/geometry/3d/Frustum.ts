@@ -6,6 +6,7 @@ import { Vec3 } from "../../vector/Vec3.js";
 import { Box3D } from "./Box3D.js";
 import type { PlaneLike, ReadonlyPlane } from "./Plane.js";
 import { Plane } from "./Plane.js";
+import { EPSILON } from "../../utils.js";
 
 /** A mutable 3D view frustum-like object defined by 6 outward-facing bounding planes. */
 export interface FrustumLike {
@@ -212,14 +213,14 @@ function expandBoxByInfiniteCorner(
  * with **outward-pointing** unit normals (right-handed, Y-up).
  *
  * With outward normals, a point `p` is inside or on the frustum iff
- * `plane.distanceToPoint(p) <= 0` for all 6 planes — matching the SDF sign convention
+ * `plane.signedDistanceToPoint(p) <= 0` for all 6 planes — matching the SDF sign convention
  * of `Sphere`, `Box3D`, `Cylinder`, `Capsule3D`, and `Cone`.
  */
 export class Frustum implements FrustumLike {
   //////// Constants
 
   /** Default epsilon for approximate floating-point comparisons. */
-  static readonly EPSILON = 1e-6;
+  static readonly EPSILON = EPSILON;
   /** Number of scalar components written by `toArray()` / read by `fromArray()`. */
   static readonly STRIDE = 24;
 

@@ -5,6 +5,7 @@ import type { MutableArrayLike } from "../../utils.js";
 import type { ReadonlyVec2, Vec2Like } from "../../vector/Vec2.js";
 import { Vec2 } from "../../vector/Vec2.js";
 import { Box2D } from "./Box2D.js";
+import { EPSILON } from "../../utils.js";
 
 /** A mutable 2D capsule-like object defined by segment endpoints `start`, `end`, and `radius`. */
 export interface Capsule2DLike {
@@ -50,7 +51,7 @@ export class Capsule2D implements Capsule2DLike {
   //////// Constants
 
   /** Default epsilon for approximate floating-point comparisons. */
-  static readonly EPSILON = 1e-6;
+  static readonly EPSILON = EPSILON;
   /** Number of scalar components written by `toArray()` / read by `fromArray()`. */
   static readonly STRIDE = 5;
 

@@ -1,6 +1,5 @@
 import type { MutableArrayLike } from "../utils.js";
-
-export type { MutableArrayLike };
+import { EPSILON } from "../utils.js";
 
 /** A mutable 4D vector-like object with `x`, `y`, `z`, and `w` components. */
 export interface Vec4Like {
@@ -25,7 +24,7 @@ export class Vec4 implements Vec4Like {
   //////// Constants
 
   /** Default epsilon for approximate floating-point comparisons. */
-  static readonly EPSILON = 1e-6;
+  static readonly EPSILON = EPSILON;
   /** Number of scalar components written by `toArray()` / read by `fromArray()`. */
   static readonly STRIDE = 4;
 

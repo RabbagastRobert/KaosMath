@@ -24,6 +24,7 @@ import type { ReadonlyOBB3D } from "./OBB3D.js";
 import type { ReadonlySphere } from "./Sphere.js";
 import type { ReadonlyTriangle3D } from "./Triangle3D.js";
 import { Triangle3D } from "./Triangle3D.js";
+import { EPSILON } from "../../utils.js";
 
 /**
  * A mutable indexed 3D triangle mesh-like object backed by tightly packed TypedArrays:
@@ -149,7 +150,7 @@ export class Mesh implements MeshLike {
   //////// Constants
 
   /** Default epsilon for approximate floating-point comparisons. */
-  static readonly EPSILON = 1e-6;
+  static readonly EPSILON = EPSILON;
 
   /** Frozen empty mesh (`positions = Float32Array(0)`, `indices = Uint32Array(0)`). */
   static readonly EMPTY: ReadonlyMesh = Object.freeze(new Mesh());

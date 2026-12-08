@@ -7,6 +7,7 @@ import { Vec2 } from "../../vector/Vec2.js";
 import { Box2D } from "./Box2D.js";
 import type { ReadonlyCapsule2D } from "./Capsule2D.js";
 import { Capsule2D } from "./Capsule2D.js";
+import { EPSILON } from "../../utils.js";
 
 /** A mutable 2D oriented capsule-like object with `center`, `halfHeight`, `radius`, and `rotation`. */
 export interface OrientedCapsule2DLike {
@@ -105,7 +106,7 @@ export class OrientedCapsule2D implements OrientedCapsule2DLike {
   //////// Constants
 
   /** Default epsilon for approximate floating-point comparisons. */
-  static readonly EPSILON = 1e-6;
+  static readonly EPSILON = EPSILON;
   /** Number of scalar components written by `toArray()` / read by `fromArray()`. */
   static readonly STRIDE = 5;
 

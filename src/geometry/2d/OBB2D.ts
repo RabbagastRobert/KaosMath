@@ -5,6 +5,7 @@ import type { ReadonlyVec2, Vec2Like } from "../../vector/Vec2.js";
 import { Vec2 } from "../../vector/Vec2.js";
 import type { ReadonlyBox2D } from "./Box2D.js";
 import { Box2D } from "./Box2D.js";
+import { EPSILON } from "../../utils.js";
 
 /** A mutable 2D oriented bounding box-like object with `center`, `halfExtents`, and `rotation`. */
 export interface OBB2DLike {
@@ -30,7 +31,7 @@ export class OBB2D implements OBB2DLike {
   //////// Constants
 
   /** Default epsilon for approximate floating-point comparisons. */
-  static readonly EPSILON = 1e-6;
+  static readonly EPSILON = EPSILON;
   /** Number of scalar components written by `toArray()` / read by `fromArray()`. */
   static readonly STRIDE = 5;
 

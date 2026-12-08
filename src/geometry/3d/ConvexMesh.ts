@@ -26,6 +26,7 @@ import { Plane } from "./Plane.js";
 import type { ReadonlySphere } from "./Sphere.js";
 import type { ReadonlyTriangle3D } from "./Triangle3D.js";
 import { Triangle3D } from "./Triangle3D.js";
+import { EPSILON } from "../../utils.js";
 
 /**
  * A mutable 3D convex polyhedron-like object backed by tightly packed TypedArrays:
@@ -72,7 +73,7 @@ export class ConvexMesh implements ConvexMeshLike {
   //////// Constants
 
   /** Default epsilon for approximate floating-point comparisons. */
-  static readonly EPSILON = 1e-6;
+  static readonly EPSILON = EPSILON;
 
   /** Frozen empty convex mesh (`positions = Float32Array(0)`, `indices = Uint32Array(0)`). */
   static readonly EMPTY: ReadonlyConvexMesh = Object.freeze(new ConvexMesh());

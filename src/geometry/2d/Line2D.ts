@@ -5,6 +5,7 @@ import type { ReadonlyVec2, Vec2Like } from "../../vector/Vec2.js";
 import { Vec2 } from "../../vector/Vec2.js";
 import type { ReadonlySegment2D } from "./Segment2D.js";
 import { Segment2D } from "./Segment2D.js";
+import { EPSILON } from "../../utils.js";
 
 /** A mutable 2D infinite line-like object with `origin` and `direction`. */
 export interface Line2DLike {
@@ -28,7 +29,7 @@ export class Line2D implements Line2DLike {
   //////// Constants
 
   /** Default epsilon for approximate floating-point comparisons. */
-  static readonly EPSILON = 1e-6;
+  static readonly EPSILON = EPSILON;
   /** Number of scalar components written by `toArray()` / read by `fromArray()`. */
   static readonly STRIDE = 4;
 

@@ -11,6 +11,7 @@ import { Vec3 } from "../../vector/Vec3.js";
 import { Box3D } from "./Box3D.js";
 import type { ReadonlyCapsule3D } from "./Capsule3D.js";
 import { Capsule3D } from "./Capsule3D.js";
+import { EPSILON } from "../../utils.js";
 
 /** A mutable 3D oriented capsule-like object with `center`, `halfHeight`, `radius`, and `rotation`. */
 export interface OrientedCapsule3DLike {
@@ -118,7 +119,7 @@ export class OrientedCapsule3D implements OrientedCapsule3DLike {
   //////// Constants
 
   /** Default epsilon for approximate floating-point comparisons. */
-  static readonly EPSILON = 1e-6;
+  static readonly EPSILON = EPSILON;
   /** Number of scalar components written by `toArray()` / read by `fromArray()`. */
   static readonly STRIDE = 9;
 

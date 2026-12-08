@@ -6,6 +6,7 @@ import { Vec2 } from "../../vector/Vec2.js";
 import type { ReadonlyBox2D } from "./Box2D.js";
 import { Box2D } from "./Box2D.js";
 import { Triangle2D } from "./Triangle2D.js";
+import { EPSILON } from "../../utils.js";
 
 /** A mutable 2D polygon-like object with an ordered array of `vertices`. */
 export interface PolygonLike {
@@ -142,7 +143,7 @@ export class Polygon implements PolygonLike {
   //////// Constants
 
   /** Default epsilon for approximate floating-point comparisons. */
-  static readonly EPSILON = 1e-6;
+  static readonly EPSILON = EPSILON;
 
   /** Frozen empty polygon (`vertices = []`). */
   static readonly EMPTY: ReadonlyPolygon = (() => {

@@ -6,6 +6,7 @@ import type { ReadonlyVec3, Vec3Like } from "../vector/Vec3.js";
 import { Vec3 } from "../vector/Vec3.js";
 import type { EulerOrder, QuatLike, ReadonlyQuat } from "./Quat.js";
 import { Quat } from "./Quat.js";
+import { EPSILON } from "../utils.js";
 
 /** A mutable 3D TRS transform-like object with `position`, `rotation`, and `scale`. */
 export interface Transform3DLike {
@@ -30,7 +31,7 @@ export class Transform3D implements Transform3DLike {
   //////// Constants
 
   /** Default epsilon for approximate floating-point comparisons. */
-  static readonly EPSILON = 1e-6;
+  static readonly EPSILON = EPSILON;
   /** Number of scalar components written by `toArray()` / read by `fromArray()`. */
   static readonly STRIDE = 10;
 

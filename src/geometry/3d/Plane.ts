@@ -3,6 +3,7 @@ import type { ReadonlyTransform3D } from "../../transform/Transform3D.js";
 import type { MutableArrayLike } from "../../utils.js";
 import type { ReadonlyVec3, Vec3Like } from "../../vector/Vec3.js";
 import { Vec3 } from "../../vector/Vec3.js";
+import { EPSILON } from "../../utils.js";
 
 /** A mutable 3D plane-like object with `normal` and `constant` (`normal · p + constant = 0`). */
 export interface PlaneLike {
@@ -27,7 +28,7 @@ export class Plane implements PlaneLike {
   //////// Constants
 
   /** Default epsilon for approximate floating-point comparisons. */
-  static readonly EPSILON = 1e-6;
+  static readonly EPSILON = EPSILON;
   /** Number of scalar components written by `toArray()` / read by `fromArray()`. */
   static readonly STRIDE = 4;
 

@@ -6,6 +6,7 @@ import type { ReadonlyVec3 } from "../vector/Vec3.js";
 import { Vec4 } from "../vector/Vec4.js";
 import type { ReadonlyVec4 } from "../vector/Vec4.js";
 import type { ReadonlyMat3 } from "./Mat3.js";
+import { EPSILON } from "../utils.js";
 
 /**
  * A mutable 4x4 column-major matrix-like object.
@@ -66,7 +67,7 @@ export class Mat4 implements Mat4Like {
   //////// Constants
 
   /** Default epsilon for approximate floating-point comparisons. */
-  static readonly EPSILON = 1e-6;
+  static readonly EPSILON = EPSILON;
   /** Number of scalar components written by `toArray()` / read by `fromArray()`. */
   static readonly STRIDE = 16;
 

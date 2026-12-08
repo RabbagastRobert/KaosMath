@@ -6,6 +6,7 @@ import { Vec2 } from "../../vector/Vec2.js";
 import type { ReadonlyCircle } from "./Circle.js";
 import type { ReadonlyBox2D } from "./Box2D.js";
 import { Box2D } from "./Box2D.js";
+import { EPSILON } from "../../utils.js";
 
 /** A mutable 2D oriented ellipse-like object with `center`, `radiusX`, `radiusY`, and `rotation`. */
 export interface EllipseLike {
@@ -129,7 +130,7 @@ export class Ellipse implements EllipseLike {
   //////// Constants
 
   /** Default epsilon for approximate floating-point comparisons. */
-  static readonly EPSILON = 1e-6;
+  static readonly EPSILON = EPSILON;
   /** Number of scalar components written by `toArray()` / read by `fromArray()`. */
   static readonly STRIDE = 5;
 

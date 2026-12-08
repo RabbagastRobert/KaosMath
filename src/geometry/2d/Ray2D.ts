@@ -3,6 +3,7 @@ import type { ReadonlyTransform2D } from "../../transform/Transform2D.js";
 import type { MutableArrayLike } from "../../utils.js";
 import type { ReadonlyVec2, Vec2Like } from "../../vector/Vec2.js";
 import { Vec2 } from "../../vector/Vec2.js";
+import { EPSILON } from "../../utils.js";
 
 /** A mutable 2D ray-like object with `origin` and `direction`. */
 export interface Ray2DLike {
@@ -25,7 +26,7 @@ export class Ray2D implements Ray2DLike {
   //////// Constants
 
   /** Default epsilon for approximate floating-point comparisons. */
-  static readonly EPSILON = 1e-6;
+  static readonly EPSILON = EPSILON;
   /** Number of scalar components written by `toArray()` / read by `fromArray()`. */
   static readonly STRIDE = 4;
 

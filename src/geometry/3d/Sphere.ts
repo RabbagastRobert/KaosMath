@@ -4,6 +4,8 @@ import type { ReadonlyTransform3D } from "../../transform/Transform3D.js";
 import type { MutableArrayLike } from "../../utils.js";
 import type { ReadonlyVec3, Vec3Like } from "../../vector/Vec3.js";
 import { Vec3 } from "../../vector/Vec3.js";
+import { Box3D } from "./Box3D.js";
+import { EPSILON } from "../../utils.js";
 
 /** A mutable 3D sphere-like object with `center` and `radius`. */
 export interface SphereLike {
@@ -30,7 +32,7 @@ export class Sphere implements SphereLike {
   //////// Constants
 
   /** Default epsilon for approximate floating-point comparisons. */
-  static readonly EPSILON = 1e-6;
+  static readonly EPSILON = EPSILON;
   /** Number of scalar components written by `toArray()` / read by `fromArray()`. */
   static readonly STRIDE = 4;
 

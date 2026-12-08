@@ -5,6 +5,8 @@ import type { MutableArrayLike } from "../../utils.js";
 import type { ReadonlyVec3, Vec3Like } from "../../vector/Vec3.js";
 import { Vec3 } from "../../vector/Vec3.js";
 import { Plane } from "./Plane.js";
+import { Box3D } from "./Box3D.js";
+import { EPSILON } from "../../utils.js";
 
 /** A mutable 3D triangle-like object with vertices `a`, `b`, and `c`. */
 export interface Triangle3DLike {
@@ -29,7 +31,7 @@ export class Triangle3D implements Triangle3DLike {
   //////// Constants
 
   /** Default epsilon for approximate floating-point comparisons. */
-  static readonly EPSILON = 1e-6;
+  static readonly EPSILON = EPSILON;
   /** Number of scalar components written by `toArray()` / read by `fromArray()`. */
   static readonly STRIDE = 9;
 

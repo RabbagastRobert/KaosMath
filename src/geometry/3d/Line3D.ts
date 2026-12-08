@@ -5,6 +5,7 @@ import type { ReadonlyVec3, Vec3Like } from "../../vector/Vec3.js";
 import { Vec3 } from "../../vector/Vec3.js";
 import type { ReadonlySegment3D } from "./Segment3D.js";
 import { Segment3D } from "./Segment3D.js";
+import { EPSILON } from "../../utils.js";
 
 /** A mutable 3D infinite line-like object with `origin` and `direction`. */
 export interface Line3DLike {
@@ -28,7 +29,7 @@ export class Line3D implements Line3DLike {
   //////// Constants
 
   /** Default epsilon for approximate floating-point comparisons. */
-  static readonly EPSILON = 1e-6;
+  static readonly EPSILON = EPSILON;
   /** Number of scalar components written by `toArray()` / read by `fromArray()`. */
   static readonly STRIDE = 6;
 

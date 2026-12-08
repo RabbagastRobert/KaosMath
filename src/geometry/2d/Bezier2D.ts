@@ -4,6 +4,7 @@ import type { MutableArrayLike } from "../../utils.js";
 import type { ReadonlyVec2, Vec2Like } from "../../vector/Vec2.js";
 import { Vec2 } from "../../vector/Vec2.js";
 import { Box2D } from "./Box2D.js";
+import { EPSILON } from "../../utils.js";
 
 /** A mutable 2D cubic Bézier curve-like object with control points `p0`, `p1`, `p2`, and `p3`. */
 export interface Bezier2DLike {
@@ -205,7 +206,7 @@ export class Bezier2D implements Bezier2DLike {
   //////// Constants
 
   /** Default epsilon for approximate floating-point comparisons. */
-  static readonly EPSILON = 1e-6;
+  static readonly EPSILON = EPSILON;
   /** Number of scalar components written by `toArray()` / read by `fromArray()`. */
   static readonly STRIDE = 8;
 
