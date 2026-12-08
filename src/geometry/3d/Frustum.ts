@@ -348,6 +348,50 @@ export class Frustum implements FrustumLike {
   }
 
   /**
+   * Reads the 6 frustum planes from per-plane SoA buffers (`[nx, ny, nz, constant]` at `index * 4`).
+   */
+  fromSoA(
+    lefts: ArrayLike<number>,
+    rights: ArrayLike<number>,
+    bottoms: ArrayLike<number>,
+    tops: ArrayLike<number>,
+    nears: ArrayLike<number>,
+    fars: ArrayLike<number>,
+    index: number,
+  ): this {
+    const o = index * 4;
+    this.left.fromArray(lefts, o);
+    this.right.fromArray(rights, o);
+    this.bottom.fromArray(bottoms, o);
+    this.top.fromArray(tops, o);
+    this.near.fromArray(nears, o);
+    this.far.fromArray(fars, o);
+    return this;
+  }
+
+  /**
+   * Writes the 6 frustum planes into per-plane SoA buffers (`[nx, ny, nz, constant]` at `index * 4`).
+   */
+  toSoA(
+    lefts: MutableArrayLike<number>,
+    rights: MutableArrayLike<number>,
+    bottoms: MutableArrayLike<number>,
+    tops: MutableArrayLike<number>,
+    nears: MutableArrayLike<number>,
+    fars: MutableArrayLike<number>,
+    index: number,
+  ): this {
+    const o = index * 4;
+    this.left.toArray(lefts, o);
+    this.right.toArray(rights, o);
+    this.bottom.toArray(bottoms, o);
+    this.top.toArray(tops, o);
+    this.near.toArray(nears, o);
+    this.far.toArray(fars, o);
+    return this;
+  }
+
+  /**
    * Writes 24 numbers (`[nx, ny, nz, c]` × 6 in order `left, right, bottom, top, near, far`)
    * into `out` starting at `offset`, or returns a new 24-element array.
    */
@@ -566,6 +610,58 @@ export class Frustum implements FrustumLike {
   /** Reads 24 numbers from `array` starting at `offset` into `out`. */
   static fromArray(array: ArrayLike<number>, offset = 0, out = new Frustum()): Frustum {
     return out.fromArray(array, offset);
+  }
+
+  /** Reads the 6 frustum planes from per-plane SoA buffers (`[nx, ny, nz, constant]` at `index * 4`) into `out`. */
+  static fromSoA(
+    lefts: ArrayLike<number>,
+    rights: ArrayLike<number>,
+    bottoms: ArrayLike<number>,
+    tops: ArrayLike<number>,
+    nears: ArrayLike<number>,
+    fars: ArrayLike<number>,
+    index: number,
+    out = new Frustum(),
+  ): Frustum {
+    return out.fromSoA(lefts, rights, bottoms, tops, nears, fars, index);
+  }
+
+  /** Writes the 6 frustum planes of `f` into per-plane SoA buffers (`[nx, ny, nz, constant]` at `index * 4`). */
+  static toSoA(
+    f: ReadonlyFrustum,
+    lefts: MutableArrayLike<number>,
+    rights: MutableArrayLike<number>,
+    bottoms: MutableArrayLike<number>,
+    tops: MutableArrayLike<number>,
+    nears: MutableArrayLike<number>,
+    fars: MutableArrayLike<number>,
+    index: number,
+  ): void {
+    const o = index * 4;
+    lefts[o] = f.left.normal.x;
+    lefts[o + 1] = f.left.normal.y;
+    lefts[o + 2] = f.left.normal.z;
+    lefts[o + 3] = f.left.constant;
+    rights[o] = f.right.normal.x;
+    rights[o + 1] = f.right.normal.y;
+    rights[o + 2] = f.right.normal.z;
+    rights[o + 3] = f.right.constant;
+    bottoms[o] = f.bottom.normal.x;
+    bottoms[o + 1] = f.bottom.normal.y;
+    bottoms[o + 2] = f.bottom.normal.z;
+    bottoms[o + 3] = f.bottom.constant;
+    tops[o] = f.top.normal.x;
+    tops[o + 1] = f.top.normal.y;
+    tops[o + 2] = f.top.normal.z;
+    tops[o + 3] = f.top.constant;
+    nears[o] = f.near.normal.x;
+    nears[o + 1] = f.near.normal.y;
+    nears[o + 2] = f.near.normal.z;
+    nears[o + 3] = f.near.constant;
+    fars[o] = f.far.normal.x;
+    fars[o + 1] = f.far.normal.y;
+    fars[o + 2] = f.far.normal.z;
+    fars[o + 3] = f.far.constant;
   }
 
   /** Translates `f` by `offset` into `out`. */

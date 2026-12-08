@@ -201,6 +201,48 @@ export class Cone implements ConeLike {
     return out;
   }
 
+  /** Reads cone components from structure-of-arrays (SoA) buffers at `index`. */
+  fromSoA(
+    apexXs: ArrayLike<number>,
+    apexYs: ArrayLike<number>,
+    apexZs: ArrayLike<number>,
+    dirXs: ArrayLike<number>,
+    dirYs: ArrayLike<number>,
+    dirZs: ArrayLike<number>,
+    heights: ArrayLike<number>,
+    radii: ArrayLike<number>,
+    index: number,
+  ): this {
+    this.apex.set(apexXs[index], apexYs[index], apexZs[index]);
+    this.direction.set(dirXs[index], dirYs[index], dirZs[index]);
+    this.height = heights[index];
+    this.radius = radii[index];
+    return this;
+  }
+
+  /** Writes cone components into structure-of-arrays (SoA) buffers at `index`. */
+  toSoA(
+    apexXs: MutableArrayLike<number>,
+    apexYs: MutableArrayLike<number>,
+    apexZs: MutableArrayLike<number>,
+    dirXs: MutableArrayLike<number>,
+    dirYs: MutableArrayLike<number>,
+    dirZs: MutableArrayLike<number>,
+    heights: MutableArrayLike<number>,
+    radii: MutableArrayLike<number>,
+    index: number,
+  ): this {
+    apexXs[index] = this.apex.x;
+    apexYs[index] = this.apex.y;
+    apexZs[index] = this.apex.z;
+    dirXs[index] = this.direction.x;
+    dirYs[index] = this.direction.y;
+    dirZs[index] = this.direction.z;
+    heights[index] = this.height;
+    radii[index] = this.radius;
+    return this;
+  }
+
   //////// Construction helpers
 
   /**
@@ -556,6 +598,45 @@ export class Cone implements ConeLike {
   /** Reads `[ax, ay, az, dx, dy, dz, height, radius]` from an interleaved array/TypedArray starting at `offset` into `out`. */
   static fromArray(array: ArrayLike<number>, offset = 0, out = new Cone()): Cone {
     return out.fromArray(array, offset);
+  }
+
+  /** Reads cone components from structure-of-arrays (SoA) buffers at `index` into `out`. */
+  static fromSoA(
+    apexXs: ArrayLike<number>,
+    apexYs: ArrayLike<number>,
+    apexZs: ArrayLike<number>,
+    dirXs: ArrayLike<number>,
+    dirYs: ArrayLike<number>,
+    dirZs: ArrayLike<number>,
+    heights: ArrayLike<number>,
+    radii: ArrayLike<number>,
+    index: number,
+    out = new Cone(),
+  ): Cone {
+    return out.fromSoA(apexXs, apexYs, apexZs, dirXs, dirYs, dirZs, heights, radii, index);
+  }
+
+  /** Writes `c` into structure-of-arrays (SoA) buffers at `index`. */
+  static toSoA(
+    c: ReadonlyCone,
+    apexXs: MutableArrayLike<number>,
+    apexYs: MutableArrayLike<number>,
+    apexZs: MutableArrayLike<number>,
+    dirXs: MutableArrayLike<number>,
+    dirYs: MutableArrayLike<number>,
+    dirZs: MutableArrayLike<number>,
+    heights: MutableArrayLike<number>,
+    radii: MutableArrayLike<number>,
+    index: number,
+  ): void {
+    apexXs[index] = c.apex.x;
+    apexYs[index] = c.apex.y;
+    apexZs[index] = c.apex.z;
+    dirXs[index] = c.direction.x;
+    dirYs[index] = c.direction.y;
+    dirZs[index] = c.direction.z;
+    heights[index] = c.height;
+    radii[index] = c.radius;
   }
 
   //////// Static operations (non-mutating, optional `out` target)
