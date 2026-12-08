@@ -1,18 +1,22 @@
 import { describe, expect, it } from "vitest";
 
 import { Collision3D } from "../../src/collision/Collision3D.js";
+import { Bezier3D } from "../../src/geometry/3d/Bezier3D.js";
+import { Box3D } from "../../src/geometry/3d/Box3D.js";
 import { Capsule3D } from "../../src/geometry/3d/Capsule3D.js";
 import { Cone } from "../../src/geometry/3d/Cone.js";
-import { Box3D } from "../../src/geometry/3d/Box3D.js";
 import { Cylinder } from "../../src/geometry/3d/Cylinder.js";
 import { Frustum } from "../../src/geometry/3d/Frustum.js";
 import { Line3D } from "../../src/geometry/3d/Line3D.js";
+import { OBB3D } from "../../src/geometry/3d/OBB3D.js";
+import { OrientedCapsule3D } from "../../src/geometry/3d/OrientedCapsule3D.js";
 import { Plane } from "../../src/geometry/3d/Plane.js";
 import { Ray3D } from "../../src/geometry/3d/Ray3D.js";
 import { Segment3D } from "../../src/geometry/3d/Segment3D.js";
 import { Sphere } from "../../src/geometry/3d/Sphere.js";
 import { Triangle3D } from "../../src/geometry/3d/Triangle3D.js";
 import { Mat4 } from "../../src/matrix/Mat4.js";
+import { Quat } from "../../src/transform/Quat.js";
 import { Vec3 } from "../../src/vector/Vec3.js";
 
 describe("Collision3D", () => {
@@ -692,6 +696,493 @@ describe("Collision3D", () => {
       expect(
         Collision3D.lineIntersectsRay(la, new Ray3D({ x: -5, y: 2, z: 0 }, { x: 0, y: 1, z: 0 })),
       ).toBe(false);
+    });
+
+    it("tests OBB3D containment, intersections, raycasts, segment casts, and line casts", () => {
+      const q45 = Quat.fromAxisAngle({ x: 0, y: 1, z: 0 }, Math.PI / 4);
+      const obb = new OBB3D({ x: 0, y: 0, z: 0 }, { x: 4, y: 2, z: 2 }, q45);
+      const emptyObb = new OBB3D().makeEmpty();
+
+      // Containment
+      expect(Collision3D.obbContainsPoint(obb, { x: 0, y: 0, z: 0 })).toBe(true);
+      expect(Collision3D.obbContainsPoint(obb, { x: 2, y: 0, z: -2 })).toBe(true);
+      expect(Collision3D.obbContainsPoint(obb, { x: 4, y: 0, z: 0 })).toBe(false);
+      expect(Collision3D.obbContainsPoint(emptyObb, { x: 0, y: 0, z: 0 })).toBe(false);
+
+      expect(
+        Collision3D.obbContainsOBB(obb, new OBB3D({ x: 0, y: 0, z: 0 }, { x: 1, y: 1, z: 1 })),
+      ).toBe(true);
+      expect(
+        Collision3D.obbContainsOBB(obb, new OBB3D({ x: 0, y: 0, z: 0 }, { x: 5, y: 1, z: 1 }, q45)),
+      ).toBe(false);
+      expect(
+        Collision3D.obbContainsBox(obb, new Box3D({ x: -1, y: -1, z: -1 }, { x: 1, y: 1, z: 1 })),
+      ).toBe(true);
+      expect(Collision3D.obbContainsSphere(obb, new Sphere({ x: 0, y: 0, z: 0 }, 1.5))).toBe(true);
+      expect(Collision3D.obbContainsSphere(obb, new Sphere({ x: 0, y: 0, z: 0 }, 2.5))).toBe(false);
+      expect(
+        Collision3D.obbContainsSegment(
+          obb,
+          new Segment3D({ x: -1, y: 0, z: 0 }, { x: 1, y: 0, z: 0 }),
+        ),
+      ).toBe(true);
+      expect(
+        Collision3D.obbContainsTriangle(
+          obb,
+          new Triangle3D({ x: -1, y: 0, z: 0 }, { x: 1, y: 0, z: 0 }, { x: 0, y: 1, z: 0 }),
+        ),
+      ).toBe(true);
+      expect(
+        Collision3D.obbContainsCapsule(
+          obb,
+          new Capsule3D({ x: 0, y: -0.5, z: 0 }, { x: 0, y: 0.5, z: 0 }, 0.5),
+        ),
+      ).toBe(true);
+      expect(
+        Collision3D.obbContainsOrientedCapsule(
+          obb,
+          new OrientedCapsule3D({ x: 0, y: 0, z: 0 }, 0.5, 0.5),
+        ),
+      ).toBe(true);
+
+      // Reverse containment
+      const smallObb = new OBB3D({ x: 0, y: 0, z: -5 }, { x: 0.5, y: 0.5, z: 0.5 }, q45);
+      expect(
+        Collision3D.boxContainsOBB(
+          new Box3D({ x: -2, y: -2, z: -7 }, { x: 2, y: 2, z: -3 }),
+          smallObb,
+        ),
+      ).toBe(true);
+      expect(Collision3D.sphereContainsOBB(new Sphere({ x: 0, y: 0, z: -5 }, 2), smallObb)).toBe(
+        true,
+      );
+      expect(
+        Collision3D.cylinderContainsOBB(new Cylinder({ x: 0, y: 0, z: -5 }, 2, 4), smallObb),
+      ).toBe(true);
+      expect(
+        Collision3D.capsuleContainsOBB(
+          new Capsule3D({ x: 0, y: -2, z: -5 }, { x: 0, y: 2, z: -5 }, 2),
+          smallObb,
+        ),
+      ).toBe(true);
+      expect(
+        Collision3D.coneContainsOBB(
+          new Cone({ x: 0, y: 5, z: -5 }, { x: 0, y: -1, z: 0 }, 10, 10),
+          smallObb,
+        ),
+      ).toBe(true);
+      const frustum = Frustum.fromMat4(Mat4.perspective(Math.PI / 2, 1, 1, 20));
+      expect(Collision3D.frustumContainsOBB(frustum, smallObb)).toBe(true);
+      expect(
+        Collision3D.frustumContainsOBB(
+          frustum,
+          new OBB3D({ x: 0, y: 0, z: 5 }, { x: 1, y: 1, z: 1 }),
+        ),
+      ).toBe(false);
+
+      // Intersections
+      expect(
+        Collision3D.obbIntersectsOBB(obb, new OBB3D({ x: 2, y: 0, z: -2 }, { x: 1, y: 1, z: 1 })),
+      ).toBe(true);
+      expect(
+        Collision3D.obbIntersectsOBB(obb, new OBB3D({ x: 10, y: 0, z: 0 }, { x: 1, y: 1, z: 1 })),
+      ).toBe(false);
+      expect(
+        Collision3D.obbIntersectsBox(obb, new Box3D({ x: 1, y: -1, z: -3 }, { x: 3, y: 1, z: -1 })),
+      ).toBe(true);
+      expect(Collision3D.obbIntersectsSphere(obb, new Sphere({ x: 3, y: 0, z: -3 }, 1))).toBe(true);
+      expect(Collision3D.obbIntersectsSphere(obb, new Sphere({ x: 10, y: 0, z: 0 }, 1))).toBe(
+        false,
+      );
+      expect(Collision3D.obbIntersectsPlane(obb, Plane.XY)).toBe(true);
+      expect(Collision3D.obbIntersectsPlane(obb, new Plane({ x: 0, y: 1, z: 0 }, -10))).toBe(false);
+      expect(
+        Collision3D.obbIntersectsSegment(
+          obb,
+          new Segment3D({ x: -5, y: 0, z: 0 }, { x: 5, y: 0, z: 0 }),
+        ),
+      ).toBe(true);
+      expect(
+        Collision3D.obbIntersectsTriangle(
+          obb,
+          new Triangle3D({ x: -1, y: 0, z: 0 }, { x: 5, y: 0, z: 0 }, { x: 0, y: 5, z: 0 }),
+        ),
+      ).toBe(true);
+      expect(
+        Collision3D.obbIntersectsCapsule(
+          obb,
+          new Capsule3D({ x: 0, y: 2.5, z: 0 }, { x: 0, y: 5, z: 0 }, 0.6),
+        ),
+      ).toBe(true);
+      expect(
+        Collision3D.obbIntersectsCapsule(
+          obb,
+          new Capsule3D({ x: 0, y: 4, z: 0 }, { x: 0, y: 6, z: 0 }, 0.5),
+        ),
+      ).toBe(false);
+      expect(
+        Collision3D.obbIntersectsOrientedCapsule(
+          obb,
+          new OrientedCapsule3D({ x: 0, y: 3, z: 0 }, 0.5, 0.6),
+        ),
+      ).toBe(true);
+      expect(Collision3D.frustumIntersectsOBB(frustum, smallObb)).toBe(true);
+      expect(
+        Collision3D.frustumIntersectsOBB(
+          frustum,
+          new OBB3D({ x: 0, y: 0, z: 5 }, { x: 1, y: 1, z: 1 }),
+        ),
+      ).toBe(false);
+
+      // Ray, Segment, Line vs OBB3D
+      const axisObb = new OBB3D({ x: 0, y: 0, z: -5 }, { x: 2, y: 2, z: 2 });
+      expect(
+        Collision3D.rayIntersectsOBB(
+          new Ray3D({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: -1 }),
+          axisObb,
+        ),
+      ).toBe(true);
+      expect(
+        Collision3D.rayIntersectOBB(
+          new Ray3D({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: -1 }),
+          axisObb,
+        )?.approxEquals({ x: 0, y: 0, z: -3 }),
+      ).toBe(true);
+      expect(
+        Collision3D.segmentIntersectOBB(
+          new Segment3D({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: -10 }),
+          axisObb,
+        )?.approxEquals({ x: 0, y: 0, z: -3 }),
+      ).toBe(true);
+      expect(
+        Collision3D.lineIntersectsOBB(
+          new Line3D({ x: 0, y: 0, z: -10 }, { x: 0, y: 0, z: -1 }),
+          axisObb,
+        ),
+      ).toBe(true);
+      expect(
+        Collision3D.lineIntersectOBB(
+          new Line3D({ x: 0, y: 0, z: -10 }, { x: 0, y: 0, z: -1 }),
+          axisObb,
+        )?.approxEquals({ x: 0, y: 0, z: -3 }),
+      ).toBe(true);
+    });
+
+    it("tests OrientedCapsule3D containment, intersections, raycasts, segment casts, and line casts", () => {
+      const cap = new OrientedCapsule3D({ x: 0, y: 0, z: -5 }, 2, 1);
+      const emptyCap = new OrientedCapsule3D().makeEmpty();
+      const frustum = Frustum.fromMat4(Mat4.perspective(Math.PI / 2, 1, 1, 20));
+
+      expect(Collision3D.orientedCapsuleContainsPoint(cap, { x: 0.5, y: 1, z: -5 })).toBe(true);
+      expect(Collision3D.orientedCapsuleContainsPoint(cap, { x: 1.5, y: 0, z: -5 })).toBe(false);
+      expect(Collision3D.orientedCapsuleContainsPoint(emptyCap, { x: 0, y: 0, z: -5 })).toBe(false);
+      expect(
+        Collision3D.orientedCapsuleContainsSphere(cap, new Sphere({ x: 0, y: 0, z: -5 }, 0.5)),
+      ).toBe(true);
+      expect(
+        Collision3D.orientedCapsuleContainsBox(
+          cap,
+          new Box3D({ x: -0.5, y: -1, z: -5.5 }, { x: 0.5, y: 1, z: -4.5 }),
+        ),
+      ).toBe(true);
+      expect(
+        Collision3D.orientedCapsuleContainsOBB(
+          cap,
+          new OBB3D({ x: 0, y: 0, z: -5 }, { x: 0.5, y: 1, z: 0.5 }),
+        ),
+      ).toBe(true);
+      expect(
+        Collision3D.orientedCapsuleContainsSegment(
+          cap,
+          new Segment3D({ x: 0, y: -2, z: -5 }, { x: 0, y: 2, z: -5 }),
+        ),
+      ).toBe(true);
+      expect(
+        Collision3D.orientedCapsuleContainsTriangle(
+          cap,
+          new Triangle3D({ x: -0.5, y: 0, z: -5 }, { x: 0.5, y: 0, z: -5 }, { x: 0, y: 1, z: -5 }),
+        ),
+      ).toBe(true);
+      expect(
+        Collision3D.orientedCapsuleContainsCapsule(
+          cap,
+          new Capsule3D({ x: 0, y: -1, z: -5 }, { x: 0, y: 1, z: -5 }, 0.5),
+        ),
+      ).toBe(true);
+      expect(
+        Collision3D.orientedCapsuleContainsOrientedCapsule(
+          cap,
+          new OrientedCapsule3D({ x: 0, y: 0, z: -5 }, 1, 0.5),
+        ),
+      ).toBe(true);
+      expect(
+        Collision3D.sphereContainsOrientedCapsule(new Sphere({ x: 0, y: 0, z: -5 }, 4), cap),
+      ).toBe(true);
+      expect(
+        Collision3D.boxContainsOrientedCapsule(
+          new Box3D({ x: -2, y: -4, z: -7 }, { x: 2, y: 4, z: -3 }),
+          cap,
+        ),
+      ).toBe(true);
+      expect(
+        Collision3D.capsuleContainsOrientedCapsule(
+          new Capsule3D({ x: 0, y: -3, z: -5 }, { x: 0, y: 3, z: -5 }, 2),
+          cap,
+        ),
+      ).toBe(true);
+      expect(Collision3D.frustumContainsOrientedCapsule(frustum, cap)).toBe(true);
+
+      // Intersections
+      expect(
+        Collision3D.orientedCapsuleIntersectsOrientedCapsule(
+          cap,
+          new OrientedCapsule3D({ x: 1.5, y: 0, z: -5 }, 1, 1),
+        ),
+      ).toBe(true);
+      expect(
+        Collision3D.orientedCapsuleIntersectsOrientedCapsule(
+          cap,
+          new OrientedCapsule3D({ x: 5, y: 0, z: -5 }, 1, 1),
+        ),
+      ).toBe(false);
+      expect(
+        Collision3D.orientedCapsuleIntersectsCapsule(
+          cap,
+          new Capsule3D({ x: 1.5, y: -1, z: -5 }, { x: 1.5, y: 1, z: -5 }, 1),
+        ),
+      ).toBe(true);
+      expect(
+        Collision3D.orientedCapsuleIntersectsSphere(cap, new Sphere({ x: 2, y: 0, z: -5 }, 1)),
+      ).toBe(true);
+      expect(Collision3D.orientedCapsuleIntersectsPlane(cap, Plane.XZ)).toBe(true);
+      expect(
+        Collision3D.orientedCapsuleIntersectsSegment(
+          cap,
+          new Segment3D({ x: -3, y: 0, z: -5 }, { x: 3, y: 0, z: -5 }),
+        ),
+      ).toBe(true);
+      expect(
+        Collision3D.orientedCapsuleIntersectsBox(
+          cap,
+          new Box3D({ x: 0.5, y: -1, z: -6 }, { x: 3, y: 1, z: -4 }),
+        ),
+      ).toBe(true);
+      expect(
+        Collision3D.orientedCapsuleIntersectsBox(
+          cap,
+          new Box3D({ x: 3, y: -1, z: -6 }, { x: 5, y: 1, z: -4 }),
+        ),
+      ).toBe(false);
+      expect(Collision3D.frustumIntersectsOrientedCapsule(frustum, cap)).toBe(true);
+
+      // Ray, Segment, Line
+      expect(
+        Collision3D.rayIntersectsOrientedCapsule(
+          new Ray3D({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: -1 }),
+          cap,
+        ),
+      ).toBe(true);
+      expect(
+        Collision3D.rayIntersectOrientedCapsule(
+          new Ray3D({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: -1 }),
+          cap,
+        )?.approxEquals({ x: 0, y: 0, z: -4 }),
+      ).toBe(true);
+      expect(
+        Collision3D.segmentIntersectOrientedCapsule(
+          new Segment3D({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: -10 }),
+          cap,
+        )?.approxEquals({ x: 0, y: 0, z: -4 }),
+      ).toBe(true);
+      expect(
+        Collision3D.lineIntersectsOrientedCapsule(
+          new Line3D({ x: 0, y: 0, z: -10 }, { x: 0, y: 0, z: -1 }),
+          cap,
+        ),
+      ).toBe(true);
+      expect(
+        Collision3D.lineIntersectOrientedCapsule(
+          new Line3D({ x: 0, y: 0, z: -10 }, { x: 0, y: 0, z: -1 }),
+          cap,
+        )?.approxEquals({ x: 0, y: 0, z: -4 }),
+      ).toBe(true);
+    });
+
+    it("tests Bezier3D containment, intersections, raycasts, segment casts, and line casts", () => {
+      // Arch in XY plane at z = -5, from (-2, 0, -5) to (2, 0, -5), peaking at (0, 1.5, -5)
+      const curve = new Bezier3D(
+        { x: -2, y: 0, z: -5 },
+        { x: -1, y: 2, z: -5 },
+        { x: 1, y: 2, z: -5 },
+        { x: 2, y: 0, z: -5 },
+      );
+      const frustum = Frustum.fromMat4(Mat4.perspective(Math.PI / 2, 1, 1, 20));
+
+      expect(Collision3D.bezierContainsPoint(curve, { x: 0, y: 1.5, z: -5 })).toBe(true);
+      expect(Collision3D.bezierContainsPoint(curve, { x: 0, y: 3, z: -5 })).toBe(false);
+
+      expect(
+        Collision3D.boxContainsBezier(
+          new Box3D({ x: -2, y: 0, z: -6 }, { x: 2, y: 1.6, z: -4 }),
+          curve,
+        ),
+      ).toBe(true);
+      expect(
+        Collision3D.boxContainsBezier(
+          new Box3D({ x: -2, y: 0, z: -6 }, { x: 2, y: 1, z: -4 }),
+          curve,
+        ),
+      ).toBe(false);
+      expect(Collision3D.sphereContainsBezier(new Sphere({ x: 0, y: 0, z: -5 }, 2.5), curve)).toBe(
+        true,
+      );
+      expect(
+        Collision3D.obbContainsBezier(
+          new OBB3D({ x: 0, y: 0.75, z: -5 }, { x: 2.5, y: 1, z: 1 }),
+          curve,
+        ),
+      ).toBe(true);
+      expect(
+        Collision3D.cylinderContainsBezier(new Cylinder({ x: 0, y: 1, z: -5 }, 2.5, 4), curve),
+      ).toBe(true);
+      expect(
+        Collision3D.capsuleContainsBezier(
+          new Capsule3D({ x: -2, y: 0.75, z: -5 }, { x: 2, y: 0.75, z: -5 }, 1),
+          curve,
+        ),
+      ).toBe(true);
+      expect(
+        Collision3D.orientedCapsuleContainsBezier(
+          new OrientedCapsule3D({ x: 0, y: 0.75, z: -5 }, 2, 2.5),
+          curve,
+        ),
+      ).toBe(true);
+      expect(
+        Collision3D.coneContainsBezier(
+          new Cone({ x: 0, y: 5, z: -5 }, { x: 0, y: -1, z: 0 }, 10, 10),
+          curve,
+        ),
+      ).toBe(true);
+      expect(Collision3D.frustumContainsBezier(frustum, curve)).toBe(true);
+
+      // Plane vs Bezier3D
+      const planeX0 = new Plane({ x: 1, y: 0, z: 0 }, 0); // x = 0
+      expect(Collision3D.planeIntersectsBezier(planeX0, curve)).toBe(true);
+      expect(
+        Collision3D.planeIntersectBezier(planeX0, curve)?.approxEquals(
+          { x: 0, y: 1.5, z: -5 },
+          1e-4,
+        ),
+      ).toBe(true);
+      expect(Collision3D.planeIntersectsBezier(new Plane({ x: 0, y: 1, z: 0 }, -5), curve)).toBe(
+        false,
+      );
+
+      // Shapes vs Bezier3D
+      expect(
+        Collision3D.bezierIntersectsSphere(curve, new Sphere({ x: 0, y: 2, z: -5 }, 0.6)),
+      ).toBe(true);
+      expect(
+        Collision3D.bezierIntersectsSphere(curve, new Sphere({ x: 0, y: 5, z: -5 }, 0.5)),
+      ).toBe(false);
+      expect(
+        Collision3D.bezierIntersectsBox(
+          curve,
+          new Box3D({ x: -0.5, y: 1, z: -6 }, { x: 0.5, y: 2, z: -4 }),
+        ),
+      ).toBe(true);
+      expect(
+        Collision3D.obbIntersectsBezier(
+          new OBB3D({ x: 0, y: 1.5, z: -5 }, { x: 0.5, y: 0.5, z: 0.5 }),
+          curve,
+        ),
+      ).toBe(true);
+      expect(
+        Collision3D.bezierIntersectsCapsule(
+          curve,
+          new Capsule3D({ x: 0, y: 2, z: -5 }, { x: 0, y: 4, z: -5 }, 0.6),
+        ),
+      ).toBe(true);
+      expect(
+        Collision3D.orientedCapsuleIntersectsBezier(
+          new OrientedCapsule3D({ x: 0, y: 2.5, z: -5 }, 0.5, 0.6),
+          curve,
+        ),
+      ).toBe(true);
+      expect(
+        Collision3D.bezierIntersectsCylinder(curve, new Cylinder({ x: 0, y: 1.5, z: -5 }, 0.5, 2)),
+      ).toBe(true);
+      expect(
+        Collision3D.bezierIntersectsCone(
+          curve,
+          new Cone({ x: 0, y: 2, z: -5 }, { x: 0, y: -1, z: 0 }, 2, 1),
+        ),
+      ).toBe(true);
+      expect(
+        Collision3D.bezierIntersectsTriangle(
+          curve,
+          new Triangle3D({ x: 0, y: 0, z: -7 }, { x: 0, y: 0, z: -3 }, { x: 0, y: 3, z: -5 }),
+        ),
+      ).toBe(true);
+      expect(Collision3D.frustumIntersectsBezier(frustum, curve)).toBe(true);
+
+      // Bezier3D vs Bezier3D
+      const crossCurve = new Bezier3D(
+        { x: 0, y: 1.5, z: -7 },
+        { x: 0, y: 1.5, z: -6 },
+        { x: 0, y: 1.5, z: -4 },
+        { x: 0, y: 1.5, z: -3 },
+      );
+      expect(Collision3D.bezierIntersectsBezier(curve, crossCurve)).toBe(true);
+      expect(
+        Collision3D.bezierIntersectsBezier(
+          curve,
+          new Bezier3D(
+            { x: 0, y: 5, z: -7 },
+            { x: 0, y: 5, z: -6 },
+            { x: 0, y: 5, z: -4 },
+            { x: 0, y: 5, z: -3 },
+          ),
+        ),
+      ).toBe(false);
+
+      // Ray, Segment, Line vs Bezier3D
+      expect(
+        Collision3D.rayIntersectsBezier(
+          new Ray3D({ x: 0, y: 1.5, z: 0 }, { x: 0, y: 0, z: -1 }),
+          curve,
+        ),
+      ).toBe(true);
+      expect(
+        Collision3D.rayIntersectBezier(
+          new Ray3D({ x: 0, y: 1.5, z: 0 }, { x: 0, y: 0, z: -1 }),
+          curve,
+        )?.approxEquals({ x: 0, y: 1.5, z: -5 }, 1e-3),
+      ).toBe(true);
+      expect(
+        Collision3D.segmentIntersectsBezier(
+          new Segment3D({ x: 0, y: 1.5, z: 0 }, { x: 0, y: 1.5, z: -10 }),
+          curve,
+        ),
+      ).toBe(true);
+      expect(
+        Collision3D.segmentIntersectBezier(
+          new Segment3D({ x: 0, y: 1.5, z: 0 }, { x: 0, y: 1.5, z: -10 }),
+          curve,
+        )?.approxEquals({ x: 0, y: 1.5, z: -5 }, 1e-3),
+      ).toBe(true);
+      expect(
+        Collision3D.lineIntersectsBezier(
+          new Line3D({ x: 0, y: 1.5, z: -10 }, { x: 0, y: 0, z: -1 }),
+          curve,
+        ),
+      ).toBe(true);
+      expect(
+        Collision3D.lineIntersectBezier(
+          new Line3D({ x: 0, y: 1.5, z: -10 }, { x: 0, y: 0, z: -1 }),
+          curve,
+        )?.approxEquals({ x: 0, y: 1.5, z: -5 }, 1e-3),
+      ).toBe(true);
     });
   });
 });

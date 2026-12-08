@@ -1,13 +1,19 @@
+import type { ReadonlyBezier3D } from "../geometry/3d/Bezier3D.js";
+import { Bezier3D } from "../geometry/3d/Bezier3D.js";
+import type { ReadonlyBox3D } from "../geometry/3d/Box3D.js";
 import type { ReadonlyCapsule3D } from "../geometry/3d/Capsule3D.js";
 import { Capsule3D } from "../geometry/3d/Capsule3D.js";
 import type { ReadonlyCone } from "../geometry/3d/Cone.js";
 import { Cone } from "../geometry/3d/Cone.js";
-import type { ReadonlyBox3D } from "../geometry/3d/Box3D.js";
 import type { ReadonlyCylinder } from "../geometry/3d/Cylinder.js";
 import { Cylinder } from "../geometry/3d/Cylinder.js";
 import type { ReadonlyFrustum } from "../geometry/3d/Frustum.js";
 import type { ReadonlyLine3D } from "../geometry/3d/Line3D.js";
 import { Line3D } from "../geometry/3d/Line3D.js";
+import type { ReadonlyOBB3D } from "../geometry/3d/OBB3D.js";
+import { OBB3D } from "../geometry/3d/OBB3D.js";
+import type { ReadonlyOrientedCapsule3D } from "../geometry/3d/OrientedCapsule3D.js";
+import { OrientedCapsule3D } from "../geometry/3d/OrientedCapsule3D.js";
 import type { ReadonlyPlane } from "../geometry/3d/Plane.js";
 import { Plane } from "../geometry/3d/Plane.js";
 import type { ReadonlyRay3D } from "../geometry/3d/Ray3D.js";
@@ -20,6 +26,711 @@ import type { ReadonlyVec3 } from "../vector/Vec3.js";
 import { Vec3 } from "../vector/Vec3.js";
 
 const EPSILON = 1e-12;
+const BEZIER_FLATNESS_SQ = 1e-10;
+const BEZIER_MAX_DEPTH = 14;
+const GOLDEN_RATIO_CONJ = 0.3819660112501051; // (3 - sqrt(5)) / 2
+
+function orientedCapsule3DToCapsule(cap: ReadonlyOrientedCapsule3D): ReadonlyCapsule3D {
+  const qx = cap.rotation.x;
+  const qy = cap.rotation.y;
+  const qz = cap.rotation.z;
+  const qw = cap.rotation.w;
+  const ux = 2 * (qx * qy - qw * qz) * cap.halfHeight;
+  const uy = (1 - 2 * (qx * qx + qz * qz)) * cap.halfHeight;
+  const uz = 2 * (qy * qz + qw * qx) * cap.halfHeight;
+  return {
+    start: { x: cap.center.x - ux, y: cap.center.y - uy, z: cap.center.z - uz },
+    end: { x: cap.center.x + ux, y: cap.center.y + uy, z: cap.center.z + uz },
+    radius: cap.radius,
+  };
+}
+
+function obb3DLocalBox(obb: ReadonlyOBB3D): ReadonlyBox3D {
+  return {
+    min: { x: -obb.halfExtents.x, y: -obb.halfExtents.y, z: -obb.halfExtents.z },
+    max: { x: obb.halfExtents.x, y: obb.halfExtents.y, z: obb.halfExtents.z },
+  };
+}
+
+function obb3DWorldToLocalDir(obb: ReadonlyOBB3D, d: ReadonlyVec3, out = new Vec3()): Vec3 {
+  const qx = obb.rotation.x;
+  const qy = obb.rotation.y;
+  const qz = obb.rotation.z;
+  const qw = obb.rotation.w;
+  const x2 = qx + qx;
+  const y2 = qy + qy;
+  const z2 = qz + qz;
+  const xx = qx * x2;
+  const xy = qx * y2;
+  const xz = qx * z2;
+  const yy = qy * y2;
+  const yz = qy * z2;
+  const zz = qz * z2;
+  const wx = qw * x2;
+  const wy = qw * y2;
+  const wz = qw * z2;
+  const dx = d.x;
+  const dy = d.y;
+  const dz = d.z;
+  return out.set(
+    dx * (1 - (yy + zz)) + dy * (xy + wz) + dz * (xz - wy),
+    dx * (xy - wz) + dy * (1 - (xx + zz)) + dz * (yz + wx),
+    dx * (xz + wy) + dy * (yz - wx) + dz * (1 - (xx + yy)),
+  );
+}
+
+function obb3DPlaneProjectedRadius(obb: ReadonlyOBB3D, n: ReadonlyVec3): number {
+  const qx = obb.rotation.x;
+  const qy = obb.rotation.y;
+  const qz = obb.rotation.z;
+  const qw = obb.rotation.w;
+  const x2 = qx + qx;
+  const y2 = qy + qy;
+  const z2 = qz + qz;
+  const xx = qx * x2;
+  const xy = qx * y2;
+  const xz = qx * z2;
+  const yy = qy * y2;
+  const yz = qy * z2;
+  const zz = qz * z2;
+  const wx = qw * x2;
+  const wy = qw * y2;
+  const wz = qw * z2;
+
+  const u0x = 1 - (yy + zz);
+  const u0y = xy + wz;
+  const u0z = xz - wy;
+  const u1x = xy - wz;
+  const u1y = 1 - (xx + zz);
+  const u1z = yz + wx;
+  const u2x = xz + wy;
+  const u2y = yz - wx;
+  const u2z = 1 - (xx + yy);
+
+  return (
+    Math.abs(n.x * u0x + n.y * u0y + n.z * u0z) * obb.halfExtents.x +
+    Math.abs(n.x * u1x + n.y * u1y + n.z * u1z) * obb.halfExtents.y +
+    Math.abs(n.x * u2x + n.y * u2y + n.z * u2z) * obb.halfExtents.z
+  );
+}
+
+function pointToBoxDistanceSq3D(px: number, py: number, pz: number, c: ReadonlyBox3D): number {
+  const cx = Math.max(c.min.x, Math.min(px, c.max.x));
+  const cy = Math.max(c.min.y, Math.min(py, c.max.y));
+  const cz = Math.max(c.min.z, Math.min(pz, c.max.z));
+  const dx = px - cx;
+  const dy = py - cy;
+  const dz = pz - cz;
+  return dx * dx + dy * dy + dz * dz;
+}
+
+/**
+ * Computes the squared minimum distance between a 3D segment and an AABB.
+ * Uses golden-section search on the convex unimodal function `distSq(seg(t), box)` for `t in [0, 1]`.
+ */
+function segmentToBoxDistanceSq3D(seg: ReadonlySegment3D, c: ReadonlyBox3D): number {
+  if (Collision3D.segmentIntersectsBox(seg, c)) {
+    return 0;
+  }
+  const ax = seg.start.x;
+  const ay = seg.start.y;
+  const az = seg.start.z;
+  const dx = seg.end.x - ax;
+  const dy = seg.end.y - ay;
+  const dz = seg.end.z - az;
+  const evalDistSq = (t: number): number =>
+    pointToBoxDistanceSq3D(ax + dx * t, ay + dy * t, az + dz * t, c);
+
+  let lo = 0;
+  let hi = 1;
+  let m1 = lo + GOLDEN_RATIO_CONJ * (hi - lo);
+  let m2 = hi - GOLDEN_RATIO_CONJ * (hi - lo);
+  let f1 = evalDistSq(m1);
+  let f2 = evalDistSq(m2);
+
+  for (let i = 0; i < 40; i++) {
+    if (f1 < f2) {
+      hi = m2;
+      m2 = m1;
+      f2 = f1;
+      m1 = lo + GOLDEN_RATIO_CONJ * (hi - lo);
+      f1 = evalDistSq(m1);
+    } else {
+      lo = m1;
+      m1 = m2;
+      f1 = f2;
+      m2 = hi - GOLDEN_RATIO_CONJ * (hi - lo);
+      f2 = evalDistSq(m2);
+    }
+  }
+  return Math.min(evalDistSq(0), evalDistSq(1), f1, f2);
+}
+
+function solveCubicInUnitInterval3D(a: number, b: number, c: number, d: number): number[] {
+  const roots: number[] = [];
+  const tryPush = (t: number): void => {
+    if (t >= -1e-9 && t <= 1 + 1e-9) {
+      let r = Math.max(0, Math.min(1, t));
+      const f = ((a * r + b) * r + c) * r + d;
+      const df = (3 * a * r + 2 * b) * r + c;
+      if (Math.abs(df) > 1e-14) {
+        const next = r - f / df;
+        if (next >= -1e-9 && next <= 1 + 1e-9) {
+          r = Math.max(0, Math.min(1, next));
+        }
+      }
+      roots.push(r);
+    }
+  };
+
+  if (Math.abs(a) <= EPSILON) {
+    if (Math.abs(b) <= EPSILON) {
+      if (Math.abs(c) > EPSILON) {
+        tryPush(-d / c);
+      }
+      return roots;
+    }
+    const disc = c * c - 4 * b * d;
+    if (disc >= -EPSILON) {
+      const s = Math.sqrt(Math.max(0, disc));
+      tryPush((-c - s) / (2 * b));
+      if (s > 0) {
+        tryPush((-c + s) / (2 * b));
+      }
+    }
+    return roots;
+  }
+
+  const invA = 1 / a;
+  const b1 = b * invA;
+  const c1 = c * invA;
+  const d1 = d * invA;
+  const b1Over3 = b1 / 3;
+  const p = c1 - b1 * b1Over3;
+  const q = (2 * b1 * b1 * b1) / 27 - (b1 * c1) / 3 + d1;
+  const halfQ = q * 0.5;
+  const thirdP = p / 3;
+  const disc = halfQ * halfQ + thirdP * thirdP * thirdP;
+
+  if (disc > EPSILON) {
+    const sqrtD = Math.sqrt(disc);
+    const u = Math.cbrt(-halfQ + sqrtD);
+    const v = Math.cbrt(-halfQ - sqrtD);
+    tryPush(u + v - b1Over3);
+  } else if (disc >= -EPSILON) {
+    const u = Math.cbrt(-halfQ);
+    tryPush(2 * u - b1Over3);
+    tryPush(-u - b1Over3);
+  } else {
+    const r = Math.sqrt(-thirdP);
+    const phi = Math.acos(Math.max(-1, Math.min(1, -halfQ / (r * r * r))));
+    const twoR = 2 * r;
+    tryPush(twoR * Math.cos(phi / 3) - b1Over3);
+    tryPush(twoR * Math.cos((phi + 2 * Math.PI) / 3) - b1Over3);
+    tryPush(twoR * Math.cos((phi + 4 * Math.PI) / 3) - b1Over3);
+  }
+
+  return roots;
+}
+
+function splitBezier3DHalf(b: ReadonlyBezier3D): [ReadonlyBezier3D, ReadonlyBezier3D] {
+  const m01x = (b.p0.x + b.p1.x) * 0.5;
+  const m01y = (b.p0.y + b.p1.y) * 0.5;
+  const m01z = (b.p0.z + b.p1.z) * 0.5;
+  const m12x = (b.p1.x + b.p2.x) * 0.5;
+  const m12y = (b.p1.y + b.p2.y) * 0.5;
+  const m12z = (b.p1.z + b.p2.z) * 0.5;
+  const m23x = (b.p2.x + b.p3.x) * 0.5;
+  const m23y = (b.p2.y + b.p3.y) * 0.5;
+  const m23z = (b.p2.z + b.p3.z) * 0.5;
+  const m012x = (m01x + m12x) * 0.5;
+  const m012y = (m01y + m12y) * 0.5;
+  const m012z = (m01z + m12z) * 0.5;
+  const m123x = (m12x + m23x) * 0.5;
+  const m123y = (m12y + m23y) * 0.5;
+  const m123z = (m12z + m23z) * 0.5;
+  const mid = {
+    x: (m012x + m123x) * 0.5,
+    y: (m012y + m123y) * 0.5,
+    z: (m012z + m123z) * 0.5,
+  };
+  return [
+    {
+      p0: b.p0,
+      p1: { x: m01x, y: m01y, z: m01z },
+      p2: { x: m012x, y: m012y, z: m012z },
+      p3: mid,
+    },
+    {
+      p0: mid,
+      p1: { x: m123x, y: m123y, z: m123z },
+      p2: { x: m23x, y: m23y, z: m23z },
+      p3: b.p3,
+    },
+  ];
+}
+
+function bezier3DFlatnessSq(b: ReadonlyBezier3D): number {
+  const ux = 3 * b.p1.x - 2 * b.p0.x - b.p3.x;
+  const uy = 3 * b.p1.y - 2 * b.p0.y - b.p3.y;
+  const uz = 3 * b.p1.z - 2 * b.p0.z - b.p3.z;
+  const vx = 3 * b.p2.x - 2 * b.p3.x - b.p0.x;
+  const vy = 3 * b.p2.y - 2 * b.p3.y - b.p0.y;
+  const vz = 3 * b.p2.z - 2 * b.p3.z - b.p0.z;
+  return (
+    (Math.max(ux * ux, vx * vx) + Math.max(uy * uy, vy * vy) + Math.max(uz * uz, vz * vz)) / 16
+  );
+}
+
+function bezier3DControlBox(b: ReadonlyBezier3D): ReadonlyBox3D {
+  return {
+    min: {
+      x: Math.min(b.p0.x, b.p1.x, b.p2.x, b.p3.x),
+      y: Math.min(b.p0.y, b.p1.y, b.p2.y, b.p3.y),
+      z: Math.min(b.p0.z, b.p1.z, b.p2.z, b.p3.z),
+    },
+    max: {
+      x: Math.max(b.p0.x, b.p1.x, b.p2.x, b.p3.x),
+      y: Math.max(b.p0.y, b.p1.y, b.p2.y, b.p3.y),
+      z: Math.max(b.p0.z, b.p1.z, b.p2.z, b.p3.z),
+    },
+  };
+}
+
+function convexContainsBezier3D(
+  b: ReadonlyBezier3D,
+  containsPoint: (p: ReadonlyVec3) => boolean,
+  depth = 0,
+): boolean {
+  if (!containsPoint(b.p0) || !containsPoint(b.p3)) {
+    return false;
+  }
+  if (containsPoint(b.p1) && containsPoint(b.p2)) {
+    return true;
+  }
+  if (depth >= BEZIER_MAX_DEPTH) {
+    return containsPoint(Bezier3D.at(b, 0.5));
+  }
+  const [left, right] = splitBezier3DHalf(b);
+  return (
+    convexContainsBezier3D(left, containsPoint, depth + 1) &&
+    convexContainsBezier3D(right, containsPoint, depth + 1)
+  );
+}
+
+function bezierIntersectsBox3DRec(b: ReadonlyBezier3D, c: ReadonlyBox3D, depth: number): boolean {
+  const cb = bezier3DControlBox(b);
+  if (!Collision3D.boxIntersectsBox(cb, c)) {
+    return false;
+  }
+  if (Collision3D.boxContainsPoint(c, b.p0) || Collision3D.boxContainsPoint(c, b.p3)) {
+    return true;
+  }
+  if (bezier3DFlatnessSq(b) <= BEZIER_FLATNESS_SQ || depth >= BEZIER_MAX_DEPTH) {
+    return Collision3D.segmentIntersectsBox({ start: b.p0, end: b.p3 }, c);
+  }
+  const [left, right] = splitBezier3DHalf(b);
+  return (
+    bezierIntersectsBox3DRec(left, c, depth + 1) || bezierIntersectsBox3DRec(right, c, depth + 1)
+  );
+}
+
+function bezierIntersectsSphere3DRec(
+  b: ReadonlyBezier3D,
+  s: ReadonlySphere,
+  depth: number,
+): boolean {
+  const cb = bezier3DControlBox(b);
+  if (!Collision3D.sphereIntersectsBox(s, cb)) {
+    return false;
+  }
+  if (Collision3D.sphereContainsPoint(s, b.p0) || Collision3D.sphereContainsPoint(s, b.p3)) {
+    return true;
+  }
+  if (bezier3DFlatnessSq(b) <= BEZIER_FLATNESS_SQ || depth >= BEZIER_MAX_DEPTH) {
+    return Collision3D.segmentIntersectsSphere({ start: b.p0, end: b.p3 }, s);
+  }
+  const [left, right] = splitBezier3DHalf(b);
+  return (
+    bezierIntersectsSphere3DRec(left, s, depth + 1) ||
+    bezierIntersectsSphere3DRec(right, s, depth + 1)
+  );
+}
+
+function bezierIntersectsCapsule3DRec(
+  b: ReadonlyBezier3D,
+  cap: ReadonlyCapsule3D,
+  depth: number,
+): boolean {
+  const cb = bezier3DControlBox(b);
+  const capBox: ReadonlyBox3D = {
+    min: {
+      x: Math.min(cap.start.x, cap.end.x) - cap.radius,
+      y: Math.min(cap.start.y, cap.end.y) - cap.radius,
+      z: Math.min(cap.start.z, cap.end.z) - cap.radius,
+    },
+    max: {
+      x: Math.max(cap.start.x, cap.end.x) + cap.radius,
+      y: Math.max(cap.start.y, cap.end.y) + cap.radius,
+      z: Math.max(cap.start.z, cap.end.z) + cap.radius,
+    },
+  };
+  if (!Collision3D.boxIntersectsBox(cb, capBox)) {
+    return false;
+  }
+  if (Collision3D.capsuleContainsPoint(cap, b.p0) || Collision3D.capsuleContainsPoint(cap, b.p3)) {
+    return true;
+  }
+  if (bezier3DFlatnessSq(b) <= BEZIER_FLATNESS_SQ || depth >= BEZIER_MAX_DEPTH) {
+    return Collision3D.capsuleIntersectsSegment(cap, { start: b.p0, end: b.p3 });
+  }
+  const [left, right] = splitBezier3DHalf(b);
+  return (
+    bezierIntersectsCapsule3DRec(left, cap, depth + 1) ||
+    bezierIntersectsCapsule3DRec(right, cap, depth + 1)
+  );
+}
+
+function bezierIntersectsCylinder3DRec(
+  b: ReadonlyBezier3D,
+  cyl: ReadonlyCylinder,
+  depth: number,
+): boolean {
+  const cb = bezier3DControlBox(b);
+  if (!Collision3D.cylinderIntersectsBox(cyl, cb)) {
+    return false;
+  }
+  if (
+    Collision3D.cylinderContainsPoint(cyl, b.p0) ||
+    Collision3D.cylinderContainsPoint(cyl, b.p3)
+  ) {
+    return true;
+  }
+  if (bezier3DFlatnessSq(b) <= BEZIER_FLATNESS_SQ || depth >= BEZIER_MAX_DEPTH) {
+    return Collision3D.segmentIntersectsCylinder({ start: b.p0, end: b.p3 }, cyl);
+  }
+  const [left, right] = splitBezier3DHalf(b);
+  return (
+    bezierIntersectsCylinder3DRec(left, cyl, depth + 1) ||
+    bezierIntersectsCylinder3DRec(right, cyl, depth + 1)
+  );
+}
+
+function bezierIntersectsCone3DRec(
+  b: ReadonlyBezier3D,
+  cone: ReadonlyCone,
+  depth: number,
+): boolean {
+  if (Collision3D.coneContainsPoint(cone, b.p0) || Collision3D.coneContainsPoint(cone, b.p3)) {
+    return true;
+  }
+  const cb = bezier3DControlBox(b);
+  const bx = (cb.min.x + cb.max.x) * 0.5;
+  const by = (cb.min.y + cb.max.y) * 0.5;
+  const bz = (cb.min.z + cb.max.z) * 0.5;
+  const br = Math.hypot(cb.max.x - bx, cb.max.y - by, cb.max.z - bz);
+  if (!Collision3D.coneIntersectsSphere(cone, { center: { x: bx, y: by, z: bz }, radius: br })) {
+    return false;
+  }
+  if (bezier3DFlatnessSq(b) <= BEZIER_FLATNESS_SQ || depth >= BEZIER_MAX_DEPTH) {
+    const dx = b.p3.x - b.p0.x;
+    const dy = b.p3.y - b.p0.y;
+    const dz = b.p3.z - b.p0.z;
+    const lenSq = dx * dx + dy * dy + dz * dz;
+    if (lenSq <= EPSILON) {
+      return Collision3D.coneContainsPoint(cone, b.p0);
+    }
+    const hit = Collision3D.rayIntersectCone(
+      { origin: b.p0, direction: { x: dx, y: dy, z: dz } },
+      cone,
+    );
+    if (hit === null) {
+      return false;
+    }
+    const u = ((hit.x - b.p0.x) * dx + (hit.y - b.p0.y) * dy + (hit.z - b.p0.z) * dz) / lenSq;
+    return u >= -1e-9 && u <= 1 + 1e-9;
+  }
+  const [left, right] = splitBezier3DHalf(b);
+  return (
+    bezierIntersectsCone3DRec(left, cone, depth + 1) ||
+    bezierIntersectsCone3DRec(right, cone, depth + 1)
+  );
+}
+
+function bezierIntersectsTriangle3DRec(
+  b: ReadonlyBezier3D,
+  t: ReadonlyTriangle3D,
+  depth: number,
+): boolean {
+  const cb = bezier3DControlBox(b);
+  if (!Collision3D.triangleIntersectsBox(t, cb)) {
+    return false;
+  }
+  if (bezier3DFlatnessSq(b) <= BEZIER_FLATNESS_SQ || depth >= BEZIER_MAX_DEPTH) {
+    return Collision3D.segmentIntersectsTriangle({ start: b.p0, end: b.p3 }, t);
+  }
+  const [left, right] = splitBezier3DHalf(b);
+  return (
+    bezierIntersectsTriangle3DRec(left, t, depth + 1) ||
+    bezierIntersectsTriangle3DRec(right, t, depth + 1)
+  );
+}
+
+function frustumIntersectsBezier3DRec(
+  f: ReadonlyFrustum,
+  b: ReadonlyBezier3D,
+  depth: number,
+): boolean {
+  const cb = bezier3DControlBox(b);
+  if (!Collision3D.frustumIntersectsBox(f, cb)) {
+    return false;
+  }
+  if (Collision3D.frustumContainsPoint(f, b.p0) || Collision3D.frustumContainsPoint(f, b.p3)) {
+    return true;
+  }
+  if (bezier3DFlatnessSq(b) <= BEZIER_FLATNESS_SQ || depth >= BEZIER_MAX_DEPTH) {
+    // Clip chord against all 6 frustum planes
+    const ax = b.p0.x;
+    const ay = b.p0.y;
+    const az = b.p0.z;
+    const dx = b.p3.x - ax;
+    const dy = b.p3.y - ay;
+    const dz = b.p3.z - az;
+    let tMin = 0;
+    let tMax = 1;
+    const planes = [f.left, f.right, f.bottom, f.top, f.near, f.far];
+    for (let i = 0; i < 6; i++) {
+      const p = planes[i];
+      const d0 = p.normal.x * ax + p.normal.y * ay + p.normal.z * az + p.constant;
+      const dd = p.normal.x * dx + p.normal.y * dy + p.normal.z * dz;
+      if (Math.abs(dd) <= EPSILON) {
+        if (d0 > 0) {
+          return false;
+        }
+      } else {
+        const t = -d0 / dd;
+        if (dd > 0) {
+          if (t < tMax) tMax = t;
+        } else {
+          if (t > tMin) tMin = t;
+        }
+        if (tMin > tMax) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+  const [left, right] = splitBezier3DHalf(b);
+  return (
+    frustumIntersectsBezier3DRec(f, left, depth + 1) ||
+    frustumIntersectsBezier3DRec(f, right, depth + 1)
+  );
+}
+
+function bezierIntersectsBezier3DRec(
+  a: ReadonlyBezier3D,
+  b: ReadonlyBezier3D,
+  eps: number,
+  epsSq: number,
+  depth: number,
+): boolean {
+  const ac = bezier3DControlBox(a);
+  const bc = bezier3DControlBox(b);
+  if (
+    ac.max.x < bc.min.x - eps ||
+    bc.max.x < ac.min.x - eps ||
+    ac.max.y < bc.min.y - eps ||
+    bc.max.y < ac.min.y - eps ||
+    ac.max.z < bc.min.z - eps ||
+    bc.max.z < ac.min.z - eps
+  ) {
+    return false;
+  }
+  const aFlat = bezier3DFlatnessSq(a) <= BEZIER_FLATNESS_SQ;
+  const bFlat = bezier3DFlatnessSq(b) <= BEZIER_FLATNESS_SQ;
+  if ((aFlat && bFlat) || depth >= BEZIER_MAX_DEPTH) {
+    const distSq = segmentToSegmentDistanceSq3D(
+      a.p0.x,
+      a.p0.y,
+      a.p0.z,
+      a.p3.x,
+      a.p3.y,
+      a.p3.z,
+      b.p0.x,
+      b.p0.y,
+      b.p0.z,
+      b.p3.x,
+      b.p3.y,
+      b.p3.z,
+    );
+    return distSq <= epsSq;
+  }
+  const aDiagSq =
+    (ac.max.x - ac.min.x) * (ac.max.x - ac.min.x) +
+    (ac.max.y - ac.min.y) * (ac.max.y - ac.min.y) +
+    (ac.max.z - ac.min.z) * (ac.max.z - ac.min.z);
+  const bDiagSq =
+    (bc.max.x - bc.min.x) * (bc.max.x - bc.min.x) +
+    (bc.max.y - bc.min.y) * (bc.max.y - bc.min.y) +
+    (bc.max.z - bc.min.z) * (bc.max.z - bc.min.z);
+  if (!aFlat && (bFlat || aDiagSq >= bDiagSq)) {
+    const [aL, aR] = splitBezier3DHalf(a);
+    return (
+      bezierIntersectsBezier3DRec(aL, b, eps, epsSq, depth + 1) ||
+      bezierIntersectsBezier3DRec(aR, b, eps, epsSq, depth + 1)
+    );
+  }
+  const [bL, bR] = splitBezier3DHalf(b);
+  return (
+    bezierIntersectsBezier3DRec(a, bL, eps, epsSq, depth + 1) ||
+    bezierIntersectsBezier3DRec(a, bR, eps, epsSq, depth + 1)
+  );
+}
+
+function linearIntersectBezier3D(
+  ox: number,
+  oy: number,
+  oz: number,
+  dx: number,
+  dy: number,
+  dz: number,
+  b: ReadonlyBezier3D,
+  minU: number,
+  maxU: number,
+  epsilon: number,
+  out: Vec3,
+): Vec3 | null {
+  if (epsilon < 0) {
+    return null;
+  }
+  const lenSq = dx * dx + dy * dy + dz * dz;
+  const epsSq = epsilon * epsilon;
+  if (lenSq <= EPSILON) {
+    return Bezier3D.distanceToPointSq(b, { x: ox, y: oy, z: oz }) <= epsSq
+      ? out.set(ox, oy, oz)
+      : null;
+  }
+
+  let bestU = Infinity;
+  let bestX = 0;
+  let bestY = 0;
+  let bestZ = 0;
+
+  const visit = (cur: ReadonlyBezier3D, depth: number): void => {
+    const cb = bezier3DControlBox(cur);
+    const expanded: ReadonlyBox3D = {
+      min: { x: cb.min.x - epsilon, y: cb.min.y - epsilon, z: cb.min.z - epsilon },
+      max: { x: cb.max.x + epsilon, y: cb.max.y + epsilon, z: cb.max.z + epsilon },
+    };
+
+    // Slab test of linear primitive against expanded control box
+    let tMin = minU;
+    let tMax = maxU;
+    const axes: [number, number, number, number][] = [
+      [ox, dx, expanded.min.x, expanded.max.x],
+      [oy, dy, expanded.min.y, expanded.max.y],
+      [oz, dz, expanded.min.z, expanded.max.z],
+    ];
+    for (let i = 0; i < 3; i++) {
+      const [o, d, mn, mx] = axes[i];
+      if (Math.abs(d) <= EPSILON) {
+        if (o < mn || o > mx) {
+          return;
+        }
+      } else {
+        const inv = 1 / d;
+        let t1 = (mn - o) * inv;
+        let t2 = (mx - o) * inv;
+        if (t1 > t2) {
+          const tmp = t1;
+          t1 = t2;
+          t2 = tmp;
+        }
+        if (t1 > tMin) tMin = t1;
+        if (t2 < tMax) tMax = t2;
+        if (tMin > tMax) {
+          return;
+        }
+      }
+    }
+    if (tMin > bestU) {
+      return;
+    }
+
+    if (bezier3DFlatnessSq(cur) <= BEZIER_FLATNESS_SQ || depth >= BEZIER_MAX_DEPTH) {
+      // Closest approach between linear (o + u*d, u in [minU, maxU]) and chord (p0 + s*(p3 - p0), s in [0, 1])
+      const sx = cur.p3.x - cur.p0.x;
+      const sy = cur.p3.y - cur.p0.y;
+      const sz = cur.p3.z - cur.p0.z;
+      const rx = ox - cur.p0.x;
+      const ry = oy - cur.p0.y;
+      const rz = oz - cur.p0.z;
+      const a = lenSq;
+      const e = sx * sx + sy * sy + sz * sz;
+      const f = sx * rx + sy * ry + sz * rz;
+      const c = dx * rx + dy * ry + dz * rz;
+      const bDot = dx * sx + dy * sy + dz * sz;
+      const denom = a * e - bDot * bDot;
+
+      let u: number;
+      let s: number;
+      if (e <= EPSILON) {
+        s = 0;
+        u = Math.max(minU, Math.min(maxU, -c / a));
+      } else if (Math.abs(denom) <= EPSILON) {
+        // Parallel: check chord endpoints projected onto linear primitive
+        const u0 = -c / a;
+        const u1 = (bDot - c) / a;
+        const uLo = Math.min(u0, u1);
+        const uHi = Math.max(u0, u1);
+        if (uHi < minU) {
+          u = minU;
+        } else if (uLo > maxU) {
+          u = maxU;
+        } else {
+          u = Math.max(uLo, minU);
+        }
+        s = Math.max(0, Math.min(1, (bDot * u + f) / e));
+      } else {
+        u = Math.max(minU, Math.min(maxU, (bDot * f - c * e) / denom));
+        s = (bDot * u + f) / e;
+        if (s < 0) {
+          s = 0;
+          u = Math.max(minU, Math.min(maxU, -c / a));
+        } else if (s > 1) {
+          s = 1;
+          u = Math.max(minU, Math.min(maxU, (bDot - c) / a));
+        }
+      }
+
+      const px = ox + dx * u;
+      const py = oy + dy * u;
+      const pz = oz + dz * u;
+      const qx = cur.p0.x + sx * s;
+      const qy = cur.p0.y + sy * s;
+      const qz = cur.p0.z + sz * s;
+      const dSq = (px - qx) * (px - qx) + (py - qy) * (py - qy) + (pz - qz) * (pz - qz);
+      if (dSq <= epsSq && u < bestU) {
+        bestU = u;
+        bestX = (px + qx) * 0.5;
+        bestY = (py + qy) * 0.5;
+        bestZ = (pz + qz) * 0.5;
+      }
+      return;
+    }
+
+    const [left, right] = splitBezier3DHalf(cur);
+    visit(left, depth + 1);
+    visit(right, depth + 1);
+  };
+
+  visit(b, 0);
+  if (bestU === Infinity) {
+    return null;
+  }
+  return out.set(bestX, bestY, bestZ);
+}
 
 /**
  * Computes the squared distance between 3D line segments `[p1, q1]` and `[p2, q2]`
@@ -2241,6 +2952,979 @@ export class Collision3D {
       ray.direction.z,
       0,
       Infinity,
+      out,
+    );
+  }
+
+  //////// OBB3D containment
+
+  /** Returns `true` if `obb` contains `p` (inclusive of surface, `false` if empty). */
+  static obbContainsPoint(obb: ReadonlyOBB3D, p: ReadonlyVec3): boolean {
+    return OBB3D.containsPoint(obb, p);
+  }
+
+  /** Returns `true` if `a` fully contains `b` (`false` if either is empty). */
+  static obbContainsOBB(a: ReadonlyOBB3D, b: ReadonlyOBB3D): boolean {
+    if (OBB3D.isEmpty(a) || OBB3D.isEmpty(b)) {
+      return false;
+    }
+    const corners = OBB3D.getCorners(b);
+    for (let i = 0; i < 8; i++) {
+      if (!OBB3D.containsPoint(a, corners[i])) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /** Returns `true` if `obb` fully contains box `c` (`false` if either is empty). */
+  static obbContainsBox(obb: ReadonlyOBB3D, c: ReadonlyBox3D): boolean {
+    if (OBB3D.isEmpty(obb) || c.max.x < c.min.x || c.max.y < c.min.y || c.max.z < c.min.z) {
+      return false;
+    }
+    return (
+      OBB3D.containsPoint(obb, { x: c.min.x, y: c.min.y, z: c.min.z }) &&
+      OBB3D.containsPoint(obb, { x: c.max.x, y: c.min.y, z: c.min.z }) &&
+      OBB3D.containsPoint(obb, { x: c.min.x, y: c.max.y, z: c.min.z }) &&
+      OBB3D.containsPoint(obb, { x: c.max.x, y: c.max.y, z: c.min.z }) &&
+      OBB3D.containsPoint(obb, { x: c.min.x, y: c.min.y, z: c.max.z }) &&
+      OBB3D.containsPoint(obb, { x: c.max.x, y: c.min.y, z: c.max.z }) &&
+      OBB3D.containsPoint(obb, { x: c.min.x, y: c.max.y, z: c.max.z }) &&
+      OBB3D.containsPoint(obb, { x: c.max.x, y: c.max.y, z: c.max.z })
+    );
+  }
+
+  /** Returns `true` if `obb` fully contains sphere `s` (`false` if `obb` is empty or `s.radius < 0`). */
+  static obbContainsSphere(obb: ReadonlyOBB3D, s: ReadonlySphere): boolean {
+    if (OBB3D.isEmpty(obb) || s.radius < 0) {
+      return false;
+    }
+    const local = OBB3D.worldToLocal(obb, s.center);
+    return (
+      Math.abs(local.x) + s.radius <= obb.halfExtents.x &&
+      Math.abs(local.y) + s.radius <= obb.halfExtents.y &&
+      Math.abs(local.z) + s.radius <= obb.halfExtents.z
+    );
+  }
+
+  /** Returns `true` if `obb` fully contains segment `seg`. */
+  static obbContainsSegment(obb: ReadonlyOBB3D, seg: ReadonlySegment3D): boolean {
+    return OBB3D.containsPoint(obb, seg.start) && OBB3D.containsPoint(obb, seg.end);
+  }
+
+  /** Returns `true` if `obb` fully contains triangle `t`. */
+  static obbContainsTriangle(obb: ReadonlyOBB3D, t: ReadonlyTriangle3D): boolean {
+    return (
+      OBB3D.containsPoint(obb, t.a) &&
+      OBB3D.containsPoint(obb, t.b) &&
+      OBB3D.containsPoint(obb, t.c)
+    );
+  }
+
+  /** Returns `true` if `obb` fully contains capsule `cap`. */
+  static obbContainsCapsule(obb: ReadonlyOBB3D, cap: ReadonlyCapsule3D): boolean {
+    if (OBB3D.isEmpty(obb) || cap.radius < 0) {
+      return false;
+    }
+    return (
+      Collision3D.obbContainsSphere(obb, { center: cap.start, radius: cap.radius }) &&
+      Collision3D.obbContainsSphere(obb, { center: cap.end, radius: cap.radius })
+    );
+  }
+
+  /** Returns `true` if `obb` fully contains oriented capsule `cap`. */
+  static obbContainsOrientedCapsule(obb: ReadonlyOBB3D, cap: ReadonlyOrientedCapsule3D): boolean {
+    if (OBB3D.isEmpty(obb) || OrientedCapsule3D.isEmpty(cap)) {
+      return false;
+    }
+    return Collision3D.obbContainsCapsule(obb, orientedCapsule3DToCapsule(cap));
+  }
+
+  /** Returns `true` if `obb` fully contains Bézier curve `b`. */
+  static obbContainsBezier(obb: ReadonlyOBB3D, b: ReadonlyBezier3D): boolean {
+    if (OBB3D.isEmpty(obb)) {
+      return false;
+    }
+    return convexContainsBezier3D(b, (p) => OBB3D.containsPoint(obb, p));
+  }
+
+  /** Returns `true` if box `c` fully contains `obb`. */
+  static boxContainsOBB(c: ReadonlyBox3D, obb: ReadonlyOBB3D): boolean {
+    if (c.max.x < c.min.x || c.max.y < c.min.y || c.max.z < c.min.z || OBB3D.isEmpty(obb)) {
+      return false;
+    }
+    const corners = OBB3D.getCorners(obb);
+    for (let i = 0; i < 8; i++) {
+      if (!Collision3D.boxContainsPoint(c, corners[i])) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /** Returns `true` if sphere `s` fully contains `obb`. */
+  static sphereContainsOBB(s: ReadonlySphere, obb: ReadonlyOBB3D): boolean {
+    if (s.radius < 0 || OBB3D.isEmpty(obb)) {
+      return false;
+    }
+    const corners = OBB3D.getCorners(obb);
+    for (let i = 0; i < 8; i++) {
+      if (!Collision3D.sphereContainsPoint(s, corners[i])) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /** Returns `true` if cylinder `cyl` fully contains `obb`. */
+  static cylinderContainsOBB(cyl: ReadonlyCylinder, obb: ReadonlyOBB3D): boolean {
+    if (cyl.radius < 0 || cyl.height < 0 || OBB3D.isEmpty(obb)) {
+      return false;
+    }
+    const corners = OBB3D.getCorners(obb);
+    for (let i = 0; i < 8; i++) {
+      if (!Collision3D.cylinderContainsPoint(cyl, corners[i])) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /** Returns `true` if capsule `cap` fully contains `obb`. */
+  static capsuleContainsOBB(cap: ReadonlyCapsule3D, obb: ReadonlyOBB3D): boolean {
+    if (cap.radius < 0 || OBB3D.isEmpty(obb)) {
+      return false;
+    }
+    const corners = OBB3D.getCorners(obb);
+    for (let i = 0; i < 8; i++) {
+      if (!Collision3D.capsuleContainsPoint(cap, corners[i])) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /** Returns `true` if cone `cone` fully contains `obb`. */
+  static coneContainsOBB(cone: ReadonlyCone, obb: ReadonlyOBB3D): boolean {
+    if (cone.radius < 0 || cone.height < 0 || OBB3D.isEmpty(obb)) {
+      return false;
+    }
+    const corners = OBB3D.getCorners(obb);
+    for (let i = 0; i < 8; i++) {
+      if (!Collision3D.coneContainsPoint(cone, corners[i])) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /** Returns `true` if frustum `f` (outward normals) completely contains `obb`. */
+  static frustumContainsOBB(f: ReadonlyFrustum, obb: ReadonlyOBB3D): boolean {
+    if (OBB3D.isEmpty(obb)) {
+      return false;
+    }
+    const planes = [f.left, f.right, f.bottom, f.top, f.near, f.far];
+    for (let i = 0; i < 6; i++) {
+      const p = planes[i];
+      const r = obb3DPlaneProjectedRadius(obb, p.normal);
+      if (Plane.distanceToPoint(p, obb.center) + r > 0) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  //////// OBB3D intersections
+
+  /** Returns `true` if `a` and `b` intersect. */
+  static obbIntersectsOBB(a: ReadonlyOBB3D, b: ReadonlyOBB3D): boolean {
+    return OBB3D.intersects(a, b);
+  }
+
+  /** Returns `true` if `obb` intersects box `c`. */
+  static obbIntersectsBox(obb: ReadonlyOBB3D, c: ReadonlyBox3D): boolean {
+    if (OBB3D.isEmpty(obb) || c.max.x < c.min.x || c.max.y < c.min.y || c.max.z < c.min.z) {
+      return false;
+    }
+    return OBB3D.intersects(obb, {
+      center: {
+        x: (c.min.x + c.max.x) * 0.5,
+        y: (c.min.y + c.max.y) * 0.5,
+        z: (c.min.z + c.max.z) * 0.5,
+      },
+      halfExtents: {
+        x: (c.max.x - c.min.x) * 0.5,
+        y: (c.max.y - c.min.y) * 0.5,
+        z: (c.max.z - c.min.z) * 0.5,
+      },
+      rotation: { x: 0, y: 0, z: 0, w: 1 },
+    });
+  }
+
+  /** Returns `true` if `obb` intersects sphere `s`. */
+  static obbIntersectsSphere(obb: ReadonlyOBB3D, s: ReadonlySphere): boolean {
+    if (OBB3D.isEmpty(obb) || s.radius < 0) {
+      return false;
+    }
+    return OBB3D.distanceToPoint(obb, s.center) <= s.radius;
+  }
+
+  /** Returns `true` if `obb` intersects plane `p`. */
+  static obbIntersectsPlane(obb: ReadonlyOBB3D, p: ReadonlyPlane): boolean {
+    if (OBB3D.isEmpty(obb)) {
+      return false;
+    }
+    const r = obb3DPlaneProjectedRadius(obb, p.normal);
+    return Math.abs(Plane.distanceToPoint(p, obb.center)) <= r;
+  }
+
+  /** Returns `true` if `obb` intersects line segment `seg`. */
+  static obbIntersectsSegment(obb: ReadonlyOBB3D, seg: ReadonlySegment3D): boolean {
+    if (OBB3D.isEmpty(obb)) {
+      return false;
+    }
+    const localSeg: ReadonlySegment3D = {
+      start: OBB3D.worldToLocal(obb, seg.start),
+      end: OBB3D.worldToLocal(obb, seg.end),
+    };
+    return Collision3D.segmentIntersectsBox(localSeg, obb3DLocalBox(obb));
+  }
+
+  /** Returns `true` if `obb` intersects triangle `t`. */
+  static obbIntersectsTriangle(obb: ReadonlyOBB3D, t: ReadonlyTriangle3D): boolean {
+    if (OBB3D.isEmpty(obb)) {
+      return false;
+    }
+    const localTri: ReadonlyTriangle3D = {
+      a: OBB3D.worldToLocal(obb, t.a),
+      b: OBB3D.worldToLocal(obb, t.b),
+      c: OBB3D.worldToLocal(obb, t.c),
+    };
+    return Collision3D.triangleIntersectsBox(localTri, obb3DLocalBox(obb));
+  }
+
+  /** Returns `true` if `obb` intersects capsule `cap`. */
+  static obbIntersectsCapsule(obb: ReadonlyOBB3D, cap: ReadonlyCapsule3D): boolean {
+    if (OBB3D.isEmpty(obb) || cap.radius < 0) {
+      return false;
+    }
+    const localSeg: ReadonlySegment3D = {
+      start: OBB3D.worldToLocal(obb, cap.start),
+      end: OBB3D.worldToLocal(obb, cap.end),
+    };
+    return segmentToBoxDistanceSq3D(localSeg, obb3DLocalBox(obb)) <= cap.radius * cap.radius;
+  }
+
+  /** Returns `true` if `obb` intersects oriented capsule `cap`. */
+  static obbIntersectsOrientedCapsule(obb: ReadonlyOBB3D, cap: ReadonlyOrientedCapsule3D): boolean {
+    if (OBB3D.isEmpty(obb) || OrientedCapsule3D.isEmpty(cap)) {
+      return false;
+    }
+    return Collision3D.obbIntersectsCapsule(obb, orientedCapsule3DToCapsule(cap));
+  }
+
+  /** Returns `true` if frustum `f` (outward normals) intersects `obb`. */
+  static frustumIntersectsOBB(f: ReadonlyFrustum, obb: ReadonlyOBB3D): boolean {
+    if (OBB3D.isEmpty(obb)) {
+      return false;
+    }
+    const planes = [f.left, f.right, f.bottom, f.top, f.near, f.far];
+    for (let i = 0; i < 6; i++) {
+      const p = planes[i];
+      const r = obb3DPlaneProjectedRadius(obb, p.normal);
+      if (Plane.distanceToPoint(p, obb.center) > r) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /** Returns `true` if `obb` intersects Bézier curve `b`. */
+  static obbIntersectsBezier(obb: ReadonlyOBB3D, b: ReadonlyBezier3D): boolean {
+    if (OBB3D.isEmpty(obb)) {
+      return false;
+    }
+    const localBezier: ReadonlyBezier3D = {
+      p0: OBB3D.worldToLocal(obb, b.p0),
+      p1: OBB3D.worldToLocal(obb, b.p1),
+      p2: OBB3D.worldToLocal(obb, b.p2),
+      p3: OBB3D.worldToLocal(obb, b.p3),
+    };
+    return Collision3D.bezierIntersectsBox(localBezier, obb3DLocalBox(obb));
+  }
+
+  /** Returns `true` if `ray` intersects `obb`. */
+  static rayIntersectsOBB(ray: ReadonlyRay3D, obb: ReadonlyOBB3D): boolean {
+    return Collision3D.rayIntersectOBB(ray, obb) !== null;
+  }
+
+  /** Returns `true` if infinite line `l` intersects `obb`. */
+  static lineIntersectsOBB(l: ReadonlyLine3D, obb: ReadonlyOBB3D): boolean {
+    return Collision3D.lineIntersectOBB(l, obb) !== null;
+  }
+
+  /**
+   * Computes the closest intersection point of `ray` against `obb` into `out`,
+   * or `null` if disjoint.
+   */
+  static rayIntersectOBB(ray: ReadonlyRay3D, obb: ReadonlyOBB3D, out = new Vec3()): Vec3 | null {
+    if (OBB3D.isEmpty(obb)) {
+      return null;
+    }
+    const localRay: ReadonlyRay3D = {
+      origin: OBB3D.worldToLocal(obb, ray.origin),
+      direction: obb3DWorldToLocalDir(obb, ray.direction),
+    };
+    const hit = Collision3D.rayIntersectBox(localRay, obb3DLocalBox(obb), out);
+    if (hit === null) {
+      return null;
+    }
+    return OBB3D.localToWorld(obb, hit, out);
+  }
+
+  /**
+   * Computes the closest intersection point along segment `seg` against `obb` into `out`,
+   * or `null` if disjoint.
+   */
+  static segmentIntersectOBB(
+    seg: ReadonlySegment3D,
+    obb: ReadonlyOBB3D,
+    out = new Vec3(),
+  ): Vec3 | null {
+    if (OBB3D.isEmpty(obb)) {
+      return null;
+    }
+    const localSeg: ReadonlySegment3D = {
+      start: OBB3D.worldToLocal(obb, seg.start),
+      end: OBB3D.worldToLocal(obb, seg.end),
+    };
+    const hit = Collision3D.segmentIntersectBox(localSeg, obb3DLocalBox(obb), out);
+    if (hit === null) {
+      return null;
+    }
+    return OBB3D.localToWorld(obb, hit, out);
+  }
+
+  /**
+   * Computes the first intersection point along `l.direction` (minimum parameter `t`) of infinite line `l`
+   * against `obb` into `out`, or `null` if disjoint.
+   */
+  static lineIntersectOBB(l: ReadonlyLine3D, obb: ReadonlyOBB3D, out = new Vec3()): Vec3 | null {
+    if (OBB3D.isEmpty(obb)) {
+      return null;
+    }
+    const localLine: ReadonlyLine3D = {
+      origin: OBB3D.worldToLocal(obb, l.origin),
+      direction: obb3DWorldToLocalDir(obb, l.direction),
+    };
+    const hit = Collision3D.lineIntersectBox(localLine, obb3DLocalBox(obb), out);
+    if (hit === null) {
+      return null;
+    }
+    return OBB3D.localToWorld(obb, hit, out);
+  }
+
+  //////// OrientedCapsule3D containment
+
+  /** Returns `true` if `cap` contains `p` (inclusive of surface, `false` if empty). */
+  static orientedCapsuleContainsPoint(cap: ReadonlyOrientedCapsule3D, p: ReadonlyVec3): boolean {
+    return OrientedCapsule3D.containsPoint(cap, p);
+  }
+
+  /** Returns `true` if `cap` completely contains sphere `s`. */
+  static orientedCapsuleContainsSphere(cap: ReadonlyOrientedCapsule3D, s: ReadonlySphere): boolean {
+    if (OrientedCapsule3D.isEmpty(cap) || s.radius < 0) {
+      return false;
+    }
+    return Collision3D.capsuleContainsSphere(orientedCapsule3DToCapsule(cap), s);
+  }
+
+  /** Returns `true` if `cap` completely contains box `c`. */
+  static orientedCapsuleContainsBox(cap: ReadonlyOrientedCapsule3D, c: ReadonlyBox3D): boolean {
+    if (
+      OrientedCapsule3D.isEmpty(cap) ||
+      c.max.x < c.min.x ||
+      c.max.y < c.min.y ||
+      c.max.z < c.min.z
+    ) {
+      return false;
+    }
+    return (
+      OrientedCapsule3D.containsPoint(cap, { x: c.min.x, y: c.min.y, z: c.min.z }) &&
+      OrientedCapsule3D.containsPoint(cap, { x: c.max.x, y: c.min.y, z: c.min.z }) &&
+      OrientedCapsule3D.containsPoint(cap, { x: c.min.x, y: c.max.y, z: c.min.z }) &&
+      OrientedCapsule3D.containsPoint(cap, { x: c.max.x, y: c.max.y, z: c.min.z }) &&
+      OrientedCapsule3D.containsPoint(cap, { x: c.min.x, y: c.min.y, z: c.max.z }) &&
+      OrientedCapsule3D.containsPoint(cap, { x: c.max.x, y: c.min.y, z: c.max.z }) &&
+      OrientedCapsule3D.containsPoint(cap, { x: c.min.x, y: c.max.y, z: c.max.z }) &&
+      OrientedCapsule3D.containsPoint(cap, { x: c.max.x, y: c.max.y, z: c.max.z })
+    );
+  }
+
+  /** Returns `true` if `cap` completely contains `obb`. */
+  static orientedCapsuleContainsOBB(cap: ReadonlyOrientedCapsule3D, obb: ReadonlyOBB3D): boolean {
+    if (OrientedCapsule3D.isEmpty(cap) || OBB3D.isEmpty(obb)) {
+      return false;
+    }
+    const corners = OBB3D.getCorners(obb);
+    for (let i = 0; i < 8; i++) {
+      if (!OrientedCapsule3D.containsPoint(cap, corners[i])) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /** Returns `true` if `cap` completely contains segment `seg`. */
+  static orientedCapsuleContainsSegment(
+    cap: ReadonlyOrientedCapsule3D,
+    seg: ReadonlySegment3D,
+  ): boolean {
+    return (
+      OrientedCapsule3D.containsPoint(cap, seg.start) &&
+      OrientedCapsule3D.containsPoint(cap, seg.end)
+    );
+  }
+
+  /** Returns `true` if `cap` completely contains triangle `t`. */
+  static orientedCapsuleContainsTriangle(
+    cap: ReadonlyOrientedCapsule3D,
+    t: ReadonlyTriangle3D,
+  ): boolean {
+    return (
+      OrientedCapsule3D.containsPoint(cap, t.a) &&
+      OrientedCapsule3D.containsPoint(cap, t.b) &&
+      OrientedCapsule3D.containsPoint(cap, t.c)
+    );
+  }
+
+  /** Returns `true` if `a` completely contains capsule `b`. */
+  static orientedCapsuleContainsCapsule(
+    a: ReadonlyOrientedCapsule3D,
+    b: ReadonlyCapsule3D,
+  ): boolean {
+    if (OrientedCapsule3D.isEmpty(a) || b.radius < 0) {
+      return false;
+    }
+    const capA = orientedCapsule3DToCapsule(a);
+    return (
+      Collision3D.capsuleContainsSphere(capA, { center: b.start, radius: b.radius }) &&
+      Collision3D.capsuleContainsSphere(capA, { center: b.end, radius: b.radius })
+    );
+  }
+
+  /** Returns `true` if `a` completely contains oriented capsule `b`. */
+  static orientedCapsuleContainsOrientedCapsule(
+    a: ReadonlyOrientedCapsule3D,
+    b: ReadonlyOrientedCapsule3D,
+  ): boolean {
+    if (OrientedCapsule3D.isEmpty(a) || OrientedCapsule3D.isEmpty(b)) {
+      return false;
+    }
+    return Collision3D.orientedCapsuleContainsCapsule(a, orientedCapsule3DToCapsule(b));
+  }
+
+  /** Returns `true` if `cap` completely contains Bézier curve `b`. */
+  static orientedCapsuleContainsBezier(
+    cap: ReadonlyOrientedCapsule3D,
+    b: ReadonlyBezier3D,
+  ): boolean {
+    if (OrientedCapsule3D.isEmpty(cap)) {
+      return false;
+    }
+    return convexContainsBezier3D(b, (p) => OrientedCapsule3D.containsPoint(cap, p));
+  }
+
+  /** Returns `true` if sphere `s` completely contains oriented capsule `cap`. */
+  static sphereContainsOrientedCapsule(s: ReadonlySphere, cap: ReadonlyOrientedCapsule3D): boolean {
+    if (s.radius < 0 || OrientedCapsule3D.isEmpty(cap)) {
+      return false;
+    }
+    return Collision3D.sphereContainsCapsule(s, orientedCapsule3DToCapsule(cap));
+  }
+
+  /** Returns `true` if box `c` completely contains oriented capsule `cap`. */
+  static boxContainsOrientedCapsule(c: ReadonlyBox3D, cap: ReadonlyOrientedCapsule3D): boolean {
+    if (
+      c.max.x < c.min.x ||
+      c.max.y < c.min.y ||
+      c.max.z < c.min.z ||
+      OrientedCapsule3D.isEmpty(cap)
+    ) {
+      return false;
+    }
+    return Collision3D.boxContainsCapsule(c, orientedCapsule3DToCapsule(cap));
+  }
+
+  /** Returns `true` if capsule `a` completely contains oriented capsule `b`. */
+  static capsuleContainsOrientedCapsule(
+    a: ReadonlyCapsule3D,
+    b: ReadonlyOrientedCapsule3D,
+  ): boolean {
+    if (a.radius < 0 || OrientedCapsule3D.isEmpty(b)) {
+      return false;
+    }
+    const capB = orientedCapsule3DToCapsule(b);
+    return (
+      Collision3D.capsuleContainsSphere(a, { center: capB.start, radius: capB.radius }) &&
+      Collision3D.capsuleContainsSphere(a, { center: capB.end, radius: capB.radius })
+    );
+  }
+
+  /** Returns `true` if frustum `f` (outward normals) completely contains oriented capsule `cap`. */
+  static frustumContainsOrientedCapsule(
+    f: ReadonlyFrustum,
+    cap: ReadonlyOrientedCapsule3D,
+  ): boolean {
+    if (OrientedCapsule3D.isEmpty(cap)) {
+      return false;
+    }
+    const c = orientedCapsule3DToCapsule(cap);
+    return (
+      Collision3D.frustumContainsSphere(f, { center: c.start, radius: c.radius }) &&
+      Collision3D.frustumContainsSphere(f, { center: c.end, radius: c.radius })
+    );
+  }
+
+  //////// OrientedCapsule3D intersections
+
+  /** Returns `true` if `a` and `b` intersect. */
+  static orientedCapsuleIntersectsOrientedCapsule(
+    a: ReadonlyOrientedCapsule3D,
+    b: ReadonlyOrientedCapsule3D,
+  ): boolean {
+    return OrientedCapsule3D.intersects(a, b);
+  }
+
+  /** Returns `true` if `oc` intersects capsule `cap`. */
+  static orientedCapsuleIntersectsCapsule(
+    oc: ReadonlyOrientedCapsule3D,
+    cap: ReadonlyCapsule3D,
+  ): boolean {
+    if (OrientedCapsule3D.isEmpty(oc) || cap.radius < 0) {
+      return false;
+    }
+    return Collision3D.capsuleIntersectsCapsule(orientedCapsule3DToCapsule(oc), cap);
+  }
+
+  /** Returns `true` if `cap` intersects sphere `s`. */
+  static orientedCapsuleIntersectsSphere(
+    cap: ReadonlyOrientedCapsule3D,
+    s: ReadonlySphere,
+  ): boolean {
+    if (OrientedCapsule3D.isEmpty(cap) || s.radius < 0) {
+      return false;
+    }
+    return Collision3D.capsuleIntersectsSphere(orientedCapsule3DToCapsule(cap), s);
+  }
+
+  /** Returns `true` if `cap` intersects plane `p`. */
+  static orientedCapsuleIntersectsPlane(cap: ReadonlyOrientedCapsule3D, p: ReadonlyPlane): boolean {
+    if (OrientedCapsule3D.isEmpty(cap)) {
+      return false;
+    }
+    return Collision3D.capsuleIntersectsPlane(orientedCapsule3DToCapsule(cap), p);
+  }
+
+  /** Returns `true` if `cap` intersects line segment `seg`. */
+  static orientedCapsuleIntersectsSegment(
+    cap: ReadonlyOrientedCapsule3D,
+    seg: ReadonlySegment3D,
+  ): boolean {
+    if (OrientedCapsule3D.isEmpty(cap)) {
+      return false;
+    }
+    return Collision3D.capsuleIntersectsSegment(orientedCapsule3DToCapsule(cap), seg);
+  }
+
+  /** Returns `true` if `cap` intersects box `c`. */
+  static orientedCapsuleIntersectsBox(cap: ReadonlyOrientedCapsule3D, c: ReadonlyBox3D): boolean {
+    if (
+      OrientedCapsule3D.isEmpty(cap) ||
+      c.max.x < c.min.x ||
+      c.max.y < c.min.y ||
+      c.max.z < c.min.z
+    ) {
+      return false;
+    }
+    const seg = orientedCapsule3DToCapsule(cap);
+    return (
+      segmentToBoxDistanceSq3D({ start: seg.start, end: seg.end }, c) <= cap.radius * cap.radius
+    );
+  }
+
+  /** Returns `true` if `cap` intersects Bézier curve `b`. */
+  static orientedCapsuleIntersectsBezier(
+    cap: ReadonlyOrientedCapsule3D,
+    b: ReadonlyBezier3D,
+  ): boolean {
+    if (OrientedCapsule3D.isEmpty(cap)) {
+      return false;
+    }
+    return Collision3D.bezierIntersectsCapsule(b, orientedCapsule3DToCapsule(cap));
+  }
+
+  /** Returns `true` if frustum `f` (outward normals) intersects oriented capsule `cap`. */
+  static frustumIntersectsOrientedCapsule(
+    f: ReadonlyFrustum,
+    cap: ReadonlyOrientedCapsule3D,
+  ): boolean {
+    if (OrientedCapsule3D.isEmpty(cap)) {
+      return false;
+    }
+    return Collision3D.frustumIntersectsCapsule(f, orientedCapsule3DToCapsule(cap));
+  }
+
+  /** Returns `true` if `ray` intersects oriented capsule `cap`. */
+  static rayIntersectsOrientedCapsule(ray: ReadonlyRay3D, cap: ReadonlyOrientedCapsule3D): boolean {
+    if (OrientedCapsule3D.isEmpty(cap)) {
+      return false;
+    }
+    return Collision3D.rayIntersectsCapsule(ray, orientedCapsule3DToCapsule(cap));
+  }
+
+  /** Returns `true` if infinite line `l` intersects oriented capsule `cap`. */
+  static lineIntersectsOrientedCapsule(l: ReadonlyLine3D, cap: ReadonlyOrientedCapsule3D): boolean {
+    if (OrientedCapsule3D.isEmpty(cap)) {
+      return false;
+    }
+    return Collision3D.lineIntersectsCapsule(l, orientedCapsule3DToCapsule(cap));
+  }
+
+  /**
+   * Computes the closest intersection point of `ray` against oriented capsule `cap` into `out`,
+   * or `null` if disjoint.
+   */
+  static rayIntersectOrientedCapsule(
+    ray: ReadonlyRay3D,
+    cap: ReadonlyOrientedCapsule3D,
+    out = new Vec3(),
+  ): Vec3 | null {
+    if (OrientedCapsule3D.isEmpty(cap)) {
+      return null;
+    }
+    return Collision3D.rayIntersectCapsule(ray, orientedCapsule3DToCapsule(cap), out);
+  }
+
+  /**
+   * Computes the closest intersection point along segment `seg` against oriented capsule `cap` into `out`,
+   * or `null` if disjoint.
+   */
+  static segmentIntersectOrientedCapsule(
+    seg: ReadonlySegment3D,
+    cap: ReadonlyOrientedCapsule3D,
+    out = new Vec3(),
+  ): Vec3 | null {
+    if (OrientedCapsule3D.isEmpty(cap)) {
+      return null;
+    }
+    if (OrientedCapsule3D.containsPoint(cap, seg.start)) {
+      return out.set(seg.start.x, seg.start.y, seg.start.z);
+    }
+    const dx = seg.end.x - seg.start.x;
+    const dy = seg.end.y - seg.start.y;
+    const dz = seg.end.z - seg.start.z;
+    const lenSq = dx * dx + dy * dy + dz * dz;
+    if (lenSq <= EPSILON) {
+      return null;
+    }
+    const hit = Collision3D.rayIntersectCapsule(
+      { origin: seg.start, direction: { x: dx, y: dy, z: dz } },
+      orientedCapsule3DToCapsule(cap),
+      out,
+    );
+    if (hit === null) {
+      return null;
+    }
+    const u =
+      ((hit.x - seg.start.x) * dx + (hit.y - seg.start.y) * dy + (hit.z - seg.start.z) * dz) /
+      lenSq;
+    return u <= 1 + 1e-9 ? hit : null;
+  }
+
+  /**
+   * Computes the first intersection point along `l.direction` (minimum parameter `t`) of infinite line `l`
+   * against oriented capsule `cap` into `out`, or `null` if disjoint.
+   */
+  static lineIntersectOrientedCapsule(
+    l: ReadonlyLine3D,
+    cap: ReadonlyOrientedCapsule3D,
+    out = new Vec3(),
+  ): Vec3 | null {
+    if (OrientedCapsule3D.isEmpty(cap)) {
+      return null;
+    }
+    return Collision3D.lineIntersectCapsule(l, orientedCapsule3DToCapsule(cap), out);
+  }
+
+  //////// Bezier3D containment
+
+  /** Returns `true` if `p` lies on Bézier curve `b` within `epsilon`. */
+  static bezierContainsPoint(
+    b: ReadonlyBezier3D,
+    p: ReadonlyVec3,
+    epsilon = Bezier3D.EPSILON,
+  ): boolean {
+    if (epsilon < 0) {
+      return false;
+    }
+    return Bezier3D.distanceToPointSq(b, p) <= epsilon * epsilon;
+  }
+
+  /** Returns `true` if box `c` completely contains Bézier curve `b`. */
+  static boxContainsBezier(c: ReadonlyBox3D, b: ReadonlyBezier3D): boolean {
+    if (c.max.x < c.min.x || c.max.y < c.min.y || c.max.z < c.min.z) {
+      return false;
+    }
+    const bounds = Bezier3D.getBounds(b);
+    return Collision3D.boxContainsBox(c, bounds);
+  }
+
+  /** Returns `true` if sphere `s` completely contains Bézier curve `b`. */
+  static sphereContainsBezier(s: ReadonlySphere, b: ReadonlyBezier3D): boolean {
+    if (s.radius < 0) {
+      return false;
+    }
+    return convexContainsBezier3D(b, (p) => Collision3D.sphereContainsPoint(s, p));
+  }
+
+  /** Returns `true` if cylinder `cyl` completely contains Bézier curve `b`. */
+  static cylinderContainsBezier(cyl: ReadonlyCylinder, b: ReadonlyBezier3D): boolean {
+    if (cyl.radius < 0 || cyl.height < 0) {
+      return false;
+    }
+    return convexContainsBezier3D(b, (p) => Collision3D.cylinderContainsPoint(cyl, p));
+  }
+
+  /** Returns `true` if capsule `cap` completely contains Bézier curve `b`. */
+  static capsuleContainsBezier(cap: ReadonlyCapsule3D, b: ReadonlyBezier3D): boolean {
+    if (cap.radius < 0) {
+      return false;
+    }
+    return convexContainsBezier3D(b, (p) => Collision3D.capsuleContainsPoint(cap, p));
+  }
+
+  /** Returns `true` if cone `cone` completely contains Bézier curve `b`. */
+  static coneContainsBezier(cone: ReadonlyCone, b: ReadonlyBezier3D): boolean {
+    if (cone.radius < 0 || cone.height < 0) {
+      return false;
+    }
+    return convexContainsBezier3D(b, (p) => Collision3D.coneContainsPoint(cone, p));
+  }
+
+  /** Returns `true` if frustum `f` (outward normals) completely contains Bézier curve `b`. */
+  static frustumContainsBezier(f: ReadonlyFrustum, b: ReadonlyBezier3D): boolean {
+    return convexContainsBezier3D(b, (p) => Collision3D.frustumContainsPoint(f, p));
+  }
+
+  //////// Bezier3D intersections
+
+  /** Returns `true` if plane `p` intersects Bézier curve `b`. */
+  static planeIntersectsBezier(p: ReadonlyPlane, b: ReadonlyBezier3D): boolean {
+    return Collision3D.planeIntersectBezier(p, b) !== null;
+  }
+
+  /**
+   * Computes the first intersection point (minimum curve parameter `t in [0, 1]`) of plane `p`
+   * against Bézier curve `b` into `out`, or `null` if disjoint.
+   */
+  static planeIntersectBezier(
+    p: ReadonlyPlane,
+    b: ReadonlyBezier3D,
+    out = new Vec3(),
+  ): Vec3 | null {
+    const d0 = Plane.distanceToPoint(p, b.p0);
+    const d1 = Plane.distanceToPoint(p, b.p1);
+    const d2 = Plane.distanceToPoint(p, b.p2);
+    const d3 = Plane.distanceToPoint(p, b.p3);
+
+    if (
+      Math.abs(d0) <= 1e-9 &&
+      Math.abs(d1) <= 1e-9 &&
+      Math.abs(d2) <= 1e-9 &&
+      Math.abs(d3) <= 1e-9
+    ) {
+      return out.set(b.p0.x, b.p0.y, b.p0.z);
+    }
+
+    const roots = solveCubicInUnitInterval3D(
+      -d0 + 3 * d1 - 3 * d2 + d3,
+      3 * d0 - 6 * d1 + 3 * d2,
+      -3 * d0 + 3 * d1,
+      d0,
+    );
+    if (roots.length === 0) {
+      return null;
+    }
+    let bestT = roots[0];
+    for (let i = 1; i < roots.length; i++) {
+      if (roots[i] < bestT) {
+        bestT = roots[i];
+      }
+    }
+    return Bezier3D.at(b, bestT, out);
+  }
+
+  /** Returns `true` if Bézier curve `b` intersects sphere `s`. */
+  static bezierIntersectsSphere(b: ReadonlyBezier3D, s: ReadonlySphere): boolean {
+    if (s.radius < 0) {
+      return false;
+    }
+    return bezierIntersectsSphere3DRec(b, s, 0);
+  }
+
+  /** Returns `true` if Bézier curve `b` intersects box `c`. */
+  static bezierIntersectsBox(b: ReadonlyBezier3D, c: ReadonlyBox3D): boolean {
+    if (c.max.x < c.min.x || c.max.y < c.min.y || c.max.z < c.min.z) {
+      return false;
+    }
+    return bezierIntersectsBox3DRec(b, c, 0);
+  }
+
+  /** Returns `true` if Bézier curve `b` intersects capsule `cap`. */
+  static bezierIntersectsCapsule(b: ReadonlyBezier3D, cap: ReadonlyCapsule3D): boolean {
+    if (cap.radius < 0) {
+      return false;
+    }
+    return bezierIntersectsCapsule3DRec(b, cap, 0);
+  }
+
+  /** Returns `true` if Bézier curve `b` intersects cylinder `cyl`. */
+  static bezierIntersectsCylinder(b: ReadonlyBezier3D, cyl: ReadonlyCylinder): boolean {
+    if (cyl.radius < 0 || cyl.height < 0) {
+      return false;
+    }
+    return bezierIntersectsCylinder3DRec(b, cyl, 0);
+  }
+
+  /** Returns `true` if Bézier curve `b` intersects cone `cone`. */
+  static bezierIntersectsCone(b: ReadonlyBezier3D, cone: ReadonlyCone): boolean {
+    if (cone.radius < 0 || cone.height < 0) {
+      return false;
+    }
+    return bezierIntersectsCone3DRec(b, cone, 0);
+  }
+
+  /** Returns `true` if Bézier curve `b` intersects triangle `t`. */
+  static bezierIntersectsTriangle(b: ReadonlyBezier3D, t: ReadonlyTriangle3D): boolean {
+    return bezierIntersectsTriangle3DRec(b, t, 0);
+  }
+
+  /** Returns `true` if frustum `f` (outward normals) intersects Bézier curve `b`. */
+  static frustumIntersectsBezier(f: ReadonlyFrustum, b: ReadonlyBezier3D): boolean {
+    return frustumIntersectsBezier3DRec(f, b, 0);
+  }
+
+  /** Returns `true` if 3D Bézier curves `a` and `b` come within `epsilon` of each other. */
+  static bezierIntersectsBezier(
+    a: ReadonlyBezier3D,
+    b: ReadonlyBezier3D,
+    epsilon = Bezier3D.EPSILON,
+  ): boolean {
+    if (epsilon < 0) {
+      return false;
+    }
+    return bezierIntersectsBezier3DRec(a, b, epsilon, epsilon * epsilon, 0);
+  }
+
+  /** Returns `true` if `ray` comes within `epsilon` of Bézier curve `b`. */
+  static rayIntersectsBezier(
+    ray: ReadonlyRay3D,
+    b: ReadonlyBezier3D,
+    epsilon = Bezier3D.EPSILON,
+  ): boolean {
+    return Collision3D.rayIntersectBezier(ray, b, undefined, epsilon) !== null;
+  }
+
+  /** Returns `true` if segment `seg` comes within `epsilon` of Bézier curve `b`. */
+  static segmentIntersectsBezier(
+    seg: ReadonlySegment3D,
+    b: ReadonlyBezier3D,
+    epsilon = Bezier3D.EPSILON,
+  ): boolean {
+    return Collision3D.segmentIntersectBezier(seg, b, undefined, epsilon) !== null;
+  }
+
+  /** Returns `true` if infinite line `l` comes within `epsilon` of Bézier curve `b`. */
+  static lineIntersectsBezier(
+    l: ReadonlyLine3D,
+    b: ReadonlyBezier3D,
+    epsilon = Bezier3D.EPSILON,
+  ): boolean {
+    return Collision3D.lineIntersectBezier(l, b, undefined, epsilon) !== null;
+  }
+
+  /**
+   * Computes the closest intersection point along `ray` against Bézier curve `b` (within `epsilon`)
+   * into `out`, or `null` if disjoint.
+   */
+  static rayIntersectBezier(
+    ray: ReadonlyRay3D,
+    b: ReadonlyBezier3D,
+    out = new Vec3(),
+    epsilon = Bezier3D.EPSILON,
+  ): Vec3 | null {
+    return linearIntersectBezier3D(
+      ray.origin.x,
+      ray.origin.y,
+      ray.origin.z,
+      ray.direction.x,
+      ray.direction.y,
+      ray.direction.z,
+      b,
+      0,
+      Infinity,
+      epsilon,
+      out,
+    );
+  }
+
+  /**
+   * Computes the closest intersection point along segment `seg` against Bézier curve `b` (within `epsilon`)
+   * into `out`, or `null` if disjoint.
+   */
+  static segmentIntersectBezier(
+    seg: ReadonlySegment3D,
+    b: ReadonlyBezier3D,
+    out = new Vec3(),
+    epsilon = Bezier3D.EPSILON,
+  ): Vec3 | null {
+    return linearIntersectBezier3D(
+      seg.start.x,
+      seg.start.y,
+      seg.start.z,
+      seg.end.x - seg.start.x,
+      seg.end.y - seg.start.y,
+      seg.end.z - seg.start.z,
+      b,
+      0,
+      1,
+      epsilon,
+      out,
+    );
+  }
+
+  /**
+   * Computes the first intersection point along `l.direction` (minimum parameter `t`) of infinite line `l`
+   * against Bézier curve `b` (within `epsilon`) into `out`, or `null` if disjoint.
+   */
+  static lineIntersectBezier(
+    l: ReadonlyLine3D,
+    b: ReadonlyBezier3D,
+    out = new Vec3(),
+    epsilon = Bezier3D.EPSILON,
+  ): Vec3 | null {
+    return linearIntersectBezier3D(
+      l.origin.x,
+      l.origin.y,
+      l.origin.z,
+      l.direction.x,
+      l.direction.y,
+      l.direction.z,
+      b,
+      -Infinity,
+      Infinity,
+      epsilon,
       out,
     );
   }
