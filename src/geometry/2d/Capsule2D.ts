@@ -1,11 +1,11 @@
 import { maxSingularValue2x2 } from "../../_internal.js";
-import type { ReadonlyMat3 } from "../../matrix/Mat3.js";
+import type { ReadonlyMat3 } from "../../linear/Mat3.js";
 import type { ReadonlyTransform2D } from "../../transform/Transform2D.js";
-import type { MutableArrayLike } from "../../utils.js";
-import type { ReadonlyVec2, Vec2Like } from "../../vector/Vec2.js";
-import { Vec2 } from "../../vector/Vec2.js";
-import { Box2D } from "./Box2D.js";
-import { EPSILON } from "../../utils.js";
+import type { MutableArrayLike } from "../../types.js";
+import type { ReadonlyVec2, Vec2Like } from "../../linear/Vec2.js";
+import { Vec2 } from "../../linear/Vec2.js";
+import { AABB2D } from "./AABB2D.js";
+import { EPSILON } from "../../scalar.js";
 
 /** A mutable 2D capsule-like object defined by segment endpoints `start`, `end`, and `radius`. */
 export interface Capsule2DLike {
@@ -312,8 +312,8 @@ export class Capsule2D implements Capsule2DLike {
     return out.set(dx * inv, dy * inv);
   }
 
-  /** Writes the tight axis-aligned bounding `Box2D` of this capsule into `out`. */
-  getBounds(out = new Box2D()): Box2D {
+  /** Writes the tight axis-aligned bounding `AABB2D` of this capsule into `out`. */
+  getBounds(out = new AABB2D()): AABB2D {
     return Capsule2D.getBounds(this, out);
   }
 
@@ -601,8 +601,8 @@ export class Capsule2D implements Capsule2DLike {
     return out.set((c.start.x + c.end.x) * 0.5, (c.start.y + c.end.y) * 0.5);
   }
 
-  /** Writes the tight axis-aligned bounding `Box2D` of `c` into `out`. */
-  static getBounds(c: ReadonlyCapsule2D, out = new Box2D()): Box2D {
+  /** Writes the tight axis-aligned bounding `AABB2D` of `c` into `out`. */
+  static getBounds(c: ReadonlyCapsule2D, out = new AABB2D()): AABB2D {
     if (c.radius < 0) {
       return out.makeEmpty();
     }

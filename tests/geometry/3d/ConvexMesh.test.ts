@@ -1,26 +1,26 @@
 import { describe, expect, it } from "vitest";
 
-import { Box3D } from "../../../src/geometry/3d/Box3D.js";
+import { AABB3D } from "../../../src/geometry/3d/AABB3D.js";
 import { Cone } from "../../../src/geometry/3d/Cone.js";
 import { ConvexMesh } from "../../../src/geometry/3d/ConvexMesh.js";
 import { Cylinder } from "../../../src/geometry/3d/Cylinder.js";
 import { Frustum } from "../../../src/geometry/3d/Frustum.js";
-import { Mesh } from "../../../src/geometry/3d/Mesh.js";
+import { TriangleMesh } from "../../../src/geometry/3d/TriangleMesh.js";
 import { OBB3D } from "../../../src/geometry/3d/OBB3D.js";
 import { Sphere } from "../../../src/geometry/3d/Sphere.js";
-import { Mat4 } from "../../../src/matrix/Mat4.js";
-import { Quat } from "../../../src/transform/Quat.js";
+import { Mat4 } from "../../../src/linear/Mat4.js";
+import { Quat } from "../../../src/linear/Quat.js";
 import { Transform3D } from "../../../src/transform/Transform3D.js";
-import { Vec3 } from "../../../src/vector/Vec3.js";
+import { Vec3 } from "../../../src/linear/Vec3.js";
 
 describe("ConvexMesh", () => {
-  it("constructs empty defaults, copies, clones, and converts to Mesh", () => {
+  it("constructs empty defaults, copies, clones, and converts to TriangleMesh", () => {
     const cm = new ConvexMesh();
     expect(cm.isEmpty()).toBe(true);
     expect(cm.equals(ConvexMesh.EMPTY)).toBe(true);
     expect(Object.isFrozen(ConvexMesh.EMPTY)).toBe(true);
 
-    cm.fromBox(new Box3D({ x: -1, y: -1, z: -1 }, { x: 1, y: 1, z: 1 }));
+    cm.fromAABB(new AABB3D({ x: -1, y: -1, z: -1 }, { x: 1, y: 1, z: 1 }));
     expect(cm.vertexCount()).toBe(8);
     expect(cm.triangleCount()).toBe(12);
     expect(cm.isClosed()).toBe(true);
@@ -30,9 +30,9 @@ describe("ConvexMesh", () => {
 
     const cloned = cm.clone();
     expect(cloned.equals(cm)).toBe(true);
-    const asMesh = cm.toMesh();
+    const asMesh = cm.toTriangleMesh();
     expect(asMesh.equals(cm)).toBe(true);
-    expect(Mesh.volume(cm)).toBeCloseTo(8, 6); // structurally assignable to ReadonlyMesh
+    expect(TriangleMesh.volume(cm)).toBeCloseTo(8, 6); // structurally assignable to ReadonlyTriangleMesh
     expect(cm.toString()).toContain("ConvexMesh(");
   });
 
@@ -98,7 +98,7 @@ describe("ConvexMesh", () => {
   });
 
   it("computes getSupport, getFacePlanes, half-space containment, SDF, and clampPoint", () => {
-    const box = ConvexMesh.fromBox(new Box3D({ x: -1, y: -2, z: -3 }, { x: 1, y: 2, z: 3 }));
+    const box = ConvexMesh.fromAABB(new AABB3D({ x: -1, y: -2, z: -3 }, { x: 1, y: 2, z: 3 }));
 
     // Support point
     expect(box.getSupport({ x: 1, y: 1, z: 1 }).approxEquals({ x: 1, y: 2, z: 3 })).toBe(true);
@@ -134,7 +134,7 @@ describe("ConvexMesh", () => {
   });
 
   it("preserves outward-CCW winding and convexity under negative-scale reflections", () => {
-    const box = ConvexMesh.fromBox(new Box3D({ x: -1, y: -1, z: -1 }, { x: 1, y: 1, z: 1 }));
+    const box = ConvexMesh.fromAABB(new AABB3D({ x: -1, y: -1, z: -1 }, { x: 1, y: 1, z: 1 }));
 
     const negUniform = ConvexMesh.scale(box, -2);
     expect(negUniform.signedVolume()).toBeCloseTo(64, 5);

@@ -1,5 +1,5 @@
-import type { ReadonlyVec3 } from "../../vector/Vec3.js";
-import type { ReadonlyBox3D } from "./Box3D.js";
+import type { ReadonlyVec3 } from "../../linear/Vec3.js";
+import type { ReadonlyAABB3D } from "./AABB3D.js";
 import type { ReadonlyCone } from "./Cone.js";
 import type { ReadonlyCylinder } from "./Cylinder.js";
 import type { ReadonlyFrustum } from "./Frustum.js";
@@ -555,10 +555,10 @@ export function computeConvexHull3DPositions(
 }
 
 /**
- * Builds an indexed outward-CCW triangle mesh for an axis-aligned `Box3D` (8 vertices, 12 triangles).
+ * Builds an indexed outward-CCW triangle mesh for an axis-aligned `AABB3D` (8 vertices, 12 triangles).
  * Returns an empty mesh if `box` is empty.
  */
-export function buildBoxMesh(box: ReadonlyBox3D): RawIndexedMesh {
+export function buildBoxMesh(box: ReadonlyAABB3D): RawIndexedMesh {
   const { min, max } = box;
   if (!(
     min.x <= max.x &&

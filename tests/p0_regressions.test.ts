@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { Collision2D } from "../src/collision/Collision2D.js";
-import { Collision3D } from "../src/collision/Collision3D.js";
-import { Bezier2D } from "../src/geometry/2d/Bezier2D.js";
-import { Box2D } from "../src/geometry/2d/Box2D.js";
+import { Collision2D } from "../src/collision/index.js";
+import { Collision3D } from "../src/collision/index.js";
+import { Bezier2D } from "../src/curves/Bezier2D.js";
+import { AABB2D } from "../src/geometry/2d/AABB2D.js";
 import { Capsule2D } from "../src/geometry/2d/Capsule2D.js";
 import { Circle } from "../src/geometry/2d/Circle.js";
 import { OBB2D } from "../src/geometry/2d/OBB2D.js";
@@ -11,14 +11,14 @@ import { OrientedCapsule2D } from "../src/geometry/2d/OrientedCapsule2D.js";
 import { Polygon } from "../src/geometry/2d/Polygon.js";
 import { Segment2D } from "../src/geometry/2d/Segment2D.js";
 import { Triangle2D } from "../src/geometry/2d/Triangle2D.js";
-import { Bezier3D } from "../src/geometry/3d/Bezier3D.js";
-import { Box3D } from "../src/geometry/3d/Box3D.js";
+import { Bezier3D } from "../src/curves/Bezier3D.js";
+import { AABB3D } from "../src/geometry/3d/AABB3D.js";
 import { Capsule3D } from "../src/geometry/3d/Capsule3D.js";
 import { Cone } from "../src/geometry/3d/Cone.js";
 import { ConvexMesh } from "../src/geometry/3d/ConvexMesh.js";
 import { Frustum } from "../src/geometry/3d/Frustum.js";
 import { Line3D } from "../src/geometry/3d/Line3D.js";
-import { Mesh } from "../src/geometry/3d/Mesh.js";
+import { TriangleMesh } from "../src/geometry/3d/TriangleMesh.js";
 import { OBB3D } from "../src/geometry/3d/OBB3D.js";
 import { OrientedCapsule3D } from "../src/geometry/3d/OrientedCapsule3D.js";
 import { Plane } from "../src/geometry/3d/Plane.js";
@@ -26,14 +26,14 @@ import { Ray3D } from "../src/geometry/3d/Ray3D.js";
 import { Segment3D } from "../src/geometry/3d/Segment3D.js";
 import { Sphere } from "../src/geometry/3d/Sphere.js";
 import { Triangle3D } from "../src/geometry/3d/Triangle3D.js";
-import { Mat3 } from "../src/matrix/Mat3.js";
-import { Mat4 } from "../src/matrix/Mat4.js";
-import { Quat } from "../src/transform/Quat.js";
+import { Mat3 } from "../src/linear/Mat3.js";
+import { Mat4 } from "../src/linear/Mat4.js";
+import { Quat } from "../src/linear/Quat.js";
 import { Transform2D } from "../src/transform/Transform2D.js";
 import { Transform3D } from "../src/transform/Transform3D.js";
-import { Vec2 } from "../src/vector/Vec2.js";
-import { Vec3 } from "../src/vector/Vec3.js";
-import { Vec4 } from "../src/vector/Vec4.js";
+import { Vec2 } from "../src/linear/Vec2.js";
+import { Vec3 } from "../src/linear/Vec3.js";
+import { Vec4 } from "../src/linear/Vec4.js";
 
 describe("P0 Regressions, Reversed-Z, Infinite Frustum, and TypedArray Meshes", () => {
   describe("Mat4 Reversed-Z & Frustum infinite far plane", () => {
@@ -111,17 +111,17 @@ describe("P0 Regressions, Reversed-Z, Infinite Frustum, and TypedArray Meshes", 
         expect(cappedBounds.min.z).toBeCloseTo(-100, 4);
         expect(cappedBounds.max.z).toBeCloseTo(-0.1, 4);
 
-        // ConvexMesh and Mesh frustum tests work with infinite far plane
-        const insideMesh = ConvexMesh.fromBox(
-          new Box3D({ x: -1, y: -1, z: -30 }, { x: 1, y: 1, z: -28 }),
+        // ConvexMesh and TriangleMesh frustum tests work with infinite far plane
+        const insideMesh = ConvexMesh.fromAABB(
+          new AABB3D({ x: -1, y: -1, z: -30 }, { x: 1, y: 1, z: -28 }),
         );
-        const behindMesh = ConvexMesh.fromBox(
-          new Box3D({ x: -1, y: -1, z: 5 }, { x: 1, y: 1, z: 7 }),
+        const behindMesh = ConvexMesh.fromAABB(
+          new AABB3D({ x: -1, y: -1, z: 5 }, { x: 1, y: 1, z: 7 }),
         );
         expect(Collision3D.convexMeshIntersectsFrustum(insideMesh, f)).toBe(true);
         expect(Collision3D.convexMeshIntersectsFrustum(behindMesh, f)).toBe(false);
-        expect(Collision3D.meshIntersectsFrustum(insideMesh, f)).toBe(true);
-        expect(Collision3D.meshIntersectsFrustum(behindMesh, f)).toBe(false);
+        expect(Collision3D.triangleMeshIntersectsFrustum(insideMesh, f)).toBe(true);
+        expect(Collision3D.triangleMeshIntersectsFrustum(behindMesh, f)).toBe(false);
       }
     });
   });
@@ -129,12 +129,12 @@ describe("P0 Regressions, Reversed-Z, Infinite Frustum, and TypedArray Meshes", 
   describe("Collision3D GJK scale-invariance and degeneracies", () => {
     it("does not report false positives on small separated shapes (~1 cm and ~0.1 mm)", () => {
       for (const s of [0.005, 1e-4, 1e4]) {
-        const a = ConvexMesh.fromBox(new Box3D({ x: 0, y: 0, z: 0 }, { x: s, y: s, z: s }));
-        const bSep = ConvexMesh.fromBox(
-          new Box3D({ x: s * 1.5, y: 0, z: 0 }, { x: s * 2.5, y: s, z: s }),
+        const a = ConvexMesh.fromAABB(new AABB3D({ x: 0, y: 0, z: 0 }, { x: s, y: s, z: s }));
+        const bSep = ConvexMesh.fromAABB(
+          new AABB3D({ x: s * 1.5, y: 0, z: 0 }, { x: s * 2.5, y: s, z: s }),
         );
-        const bHit = ConvexMesh.fromBox(
-          new Box3D({ x: s * 0.5, y: 0, z: 0 }, { x: s * 1.5, y: s, z: s }),
+        const bHit = ConvexMesh.fromAABB(
+          new AABB3D({ x: s * 0.5, y: 0, z: 0 }, { x: s * 1.5, y: s, z: s }),
         );
         expect(Collision3D.convexMeshIntersectsConvexMesh(a, bSep)).toBe(false);
         expect(Collision3D.convexMeshIntersectsConvexMesh(a, bHit)).toBe(true);
@@ -155,7 +155,7 @@ describe("P0 Regressions, Reversed-Z, Infinite Frustum, and TypedArray Meshes", 
     });
 
     it("handles collinear / degenerate triangles in GJK without false positives", () => {
-      const box = ConvexMesh.fromBox(new Box3D({ x: 0, y: 0, z: 0 }, { x: 1, y: 1, z: 1 }));
+      const box = ConvexMesh.fromAABB(new AABB3D({ x: 0, y: 0, z: 0 }, { x: 1, y: 1, z: 1 }));
       const collinearFar = new Triangle3D(
         { x: 5, y: 0, z: 0 },
         { x: 6, y: 0, z: 0 },
@@ -191,10 +191,10 @@ describe("P0 Regressions, Reversed-Z, Infinite Frustum, and TypedArray Meshes", 
         ),
       ).toBe(false);
       expect(
-        Collision3D.frustumContainsBox(unitFrustum, new Box3D(nanVec3, { x: 1, y: 1, z: 1 })),
+        Collision3D.frustumContainsAABB(unitFrustum, new AABB3D(nanVec3, { x: 1, y: 1, z: 1 })),
       ).toBe(false);
       expect(
-        Collision3D.frustumIntersectsBox(unitFrustum, new Box3D(nanVec3, { x: 1, y: 1, z: 1 })),
+        Collision3D.frustumIntersectsAABB(unitFrustum, new AABB3D(nanVec3, { x: 1, y: 1, z: 1 })),
       ).toBe(false);
       expect(
         Collision3D.frustumIntersectsCapsule(
@@ -222,9 +222,9 @@ describe("P0 Regressions, Reversed-Z, Infinite Frustum, and TypedArray Meshes", 
         ),
       ).toBe(false);
       expect(
-        Collision2D.segmentIntersectsBox(
+        Collision2D.segmentIntersectsAABB(
           new Segment2D(nanVec2, { x: 1, y: 1 }),
-          new Box2D({ x: 0, y: 0 }, { x: 2, y: 2 }),
+          new AABB2D({ x: 0, y: 0 }, { x: 2, y: 2 }),
         ),
       ).toBe(false);
     });
@@ -358,13 +358,13 @@ describe("P0 Regressions, Reversed-Z, Infinite Frustum, and TypedArray Meshes", 
       expect(cb.radius).toBeCloseTo(2, 6);
     });
 
-    it("handles member self-aliasing in Sphere, Box3D, Capsule3D, Plane, and Bezier3D", () => {
+    it("handles member self-aliasing in Sphere, AABB3D, Capsule3D, Plane, and Bezier3D", () => {
       const s = new Sphere({ x: 0, y: 0, z: 0 }, 1);
       s.fromDiameter(s.center, { x: 4, y: 0, z: 0 });
       expect(s.center.approxEquals({ x: 2, y: 0, z: 0 })).toBe(true);
       expect(s.radius).toBeCloseTo(2, 6);
 
-      const box = new Box3D({ x: 2, y: 3, z: 4 }, { x: 10, y: 10, z: 10 });
+      const box = new AABB3D({ x: 2, y: 3, z: 4 }, { x: 10, y: 10, z: 10 });
       box.fromPositionSize(box.min, box.min);
       expect(box.min.approxEquals({ x: 2, y: 3, z: 4 })).toBe(true);
       expect(box.max.approxEquals({ x: 4, y: 6, z: 8 })).toBe(true);
@@ -389,8 +389,8 @@ describe("P0 Regressions, Reversed-Z, Infinite Frustum, and TypedArray Meshes", 
     });
   });
 
-  describe("Mesh, ConvexMesh & Triangle3D P0 fixes", () => {
-    it("handles degenerate triangles (a === b !== c) without NaN in Triangle3D and Mesh", () => {
+  describe("TriangleMesh, ConvexMesh & Triangle3D P0 fixes", () => {
+    it("handles degenerate triangles (a === b !== c) without NaN in Triangle3D and TriangleMesh", () => {
       const degTri = new Triangle3D(
         { x: 0, y: 0, z: 0 },
         { x: 0, y: 0, z: 0 },
@@ -400,38 +400,38 @@ describe("P0 Regressions, Reversed-Z, Infinite Frustum, and TypedArray Meshes", 
       const cp = degTri.closestPointToPoint(p);
       expect(cp.approxEquals({ x: 0.5, y: 0, z: 0 })).toBe(true);
 
-      const degMesh = new Mesh([0, 0, 0, 0, 0, 0, 1, 0, 0], [0, 1, 2]);
+      const degMesh = new TriangleMesh([0, 0, 0, 0, 0, 0, 1, 0, 0], [0, 1, 2]);
       const mcp = degMesh.closestPointOnSurface(p);
       expect(mcp.isFinite()).toBe(true);
       expect(mcp.approxEquals({ x: 0.5, y: 0, z: 0 })).toBe(true);
     });
 
-    it("flips Mesh winding on negative-determinant transforms to preserve signedVolume and containsPoint", () => {
-      const box = Mesh.fromBox(new Box3D({ x: -1, y: -1, z: -1 }, { x: 1, y: 1, z: 1 }));
-      const s1 = Mesh.scale(box, -1);
+    it("flips TriangleMesh winding on negative-determinant transforms to preserve signedVolume and containsPoint", () => {
+      const box = TriangleMesh.fromAABB(new AABB3D({ x: -1, y: -1, z: -1 }, { x: 1, y: 1, z: 1 }));
+      const s1 = TriangleMesh.scale(box, -1);
       expect(s1.signedVolume()).toBeCloseTo(8, 5);
       expect(s1.containsPoint({ x: 0, y: 0, z: 0 })).toBe(true);
 
-      const s2 = Mesh.scaleBy(box, { x: -1, y: 1, z: 1 });
+      const s2 = TriangleMesh.scaleBy(box, { x: -1, y: 1, z: 1 });
       expect(s2.signedVolume()).toBeCloseTo(8, 5);
       expect(s2.containsPoint({ x: 0, y: 0, z: 0 })).toBe(true);
 
-      const s3 = Mesh.transformByTransform3D(
+      const s3 = TriangleMesh.transformByTransform3D(
         box,
         new Transform3D(Vec3.ZERO, Quat.IDENTITY, new Vec3(-1, 1, 1)),
       );
       expect(s3.signedVolume()).toBeCloseTo(8, 5);
       expect(s3.containsPoint({ x: 0, y: 0, z: 0 })).toBe(true);
 
-      const s4 = Mesh.transformByMat4(box, Mat4.fromScaling(-1, 1, 1));
+      const s4 = TriangleMesh.transformByMat4(box, Mat4.fromScaling(-1, 1, 1));
       expect(s4.signedVolume()).toBeCloseTo(8, 5);
       expect(s4.containsPoint({ x: 0, y: 0, z: 0 })).toBe(true);
     });
 
     it("preserves signedVolume and centroid accuracy far from origin", () => {
       const far = 1e5;
-      const box = Mesh.fromBox(
-        new Box3D({ x: far, y: far, z: far }, { x: far + 2, y: far + 2, z: far + 2 }),
+      const box = TriangleMesh.fromAABB(
+        new AABB3D({ x: far, y: far, z: far }, { x: far + 2, y: far + 2, z: far + 2 }),
       );
       expect(box.signedVolume()).toBeCloseTo(8, 3);
       expect(box.getCentroid().approxEquals({ x: far + 1, y: far + 1, z: far + 1 }, 1e-2)).toBe(
@@ -470,15 +470,15 @@ describe("P0 Regressions, Reversed-Z, Infinite Frustum, and TypedArray Meshes", 
         // Tet 2 (outward CCW)
         0, 4, 5, 0, 6, 4, 0, 5, 6, 4, 6, 5,
       ]);
-      const bowtie = new Mesh(positions, indices);
+      const bowtie = new TriangleMesh(positions, indices);
       expect(bowtie.isManifold()).toBe(false);
       expect(bowtie.isClosed()).toBe(false);
     });
 
-    it("returns empty meshes for empty Box3D/OBB3D and builds valid small-scale Quickhull", () => {
-      const emptyBox = new Box3D().makeEmpty();
-      expect(Mesh.fromBox(emptyBox).isEmpty()).toBe(true);
-      expect(Mesh.fromOBB(new OBB3D().makeEmpty()).isEmpty()).toBe(true);
+    it("returns empty meshes for empty AABB3D/OBB3D and builds valid small-scale Quickhull", () => {
+      const emptyBox = new AABB3D().makeEmpty();
+      expect(TriangleMesh.fromAABB(emptyBox).isEmpty()).toBe(true);
+      expect(TriangleMesh.fromOBB(new OBB3D().makeEmpty()).isEmpty()).toBe(true);
 
       // Small-scale 1e-4 cube must NOT collapse to an empty hull
       const s = 1e-4;
@@ -499,15 +499,19 @@ describe("P0 Regressions, Reversed-Z, Infinite Frustum, and TypedArray Meshes", 
       expect(smallHull.signedVolume()).toBeCloseTo(s * s * s, 14);
     });
 
-    it("detects multi-component mesh enclosure in Collision3D.meshIntersectsMesh", () => {
-      const outer = Mesh.fromBox(new Box3D({ x: 10, y: 10, z: 10 }, { x: 20, y: 20, z: 20 }));
+    it("detects multi-component mesh enclosure in Collision3D.triangleMeshIntersectsTriangleMesh", () => {
+      const outer = TriangleMesh.fromAABB(
+        new AABB3D({ x: 10, y: 10, z: 10 }, { x: 20, y: 20, z: 20 }),
+      );
       // Multi-component mesh: component 1 at origin (outside outer), component 2 at [14,16]^3 (strictly inside outer)
-      const comp1 = Mesh.fromBox(new Box3D({ x: 0, y: 0, z: 0 }, { x: 1, y: 1, z: 1 }));
-      const comp2 = Mesh.fromBox(new Box3D({ x: 14, y: 14, z: 14 }, { x: 16, y: 16, z: 16 }));
-      const multi = comp1.clone().appendMesh(comp2);
+      const comp1 = TriangleMesh.fromAABB(new AABB3D({ x: 0, y: 0, z: 0 }, { x: 1, y: 1, z: 1 }));
+      const comp2 = TriangleMesh.fromAABB(
+        new AABB3D({ x: 14, y: 14, z: 14 }, { x: 16, y: 16, z: 16 }),
+      );
+      const multi = comp1.clone().appendTriangleMesh(comp2);
 
-      expect(Collision3D.meshIntersectsMesh(outer, multi)).toBe(true);
-      expect(Collision3D.meshIntersectsMesh(multi, outer)).toBe(true);
+      expect(Collision3D.triangleMeshIntersectsTriangleMesh(outer, multi)).toBe(true);
+      expect(Collision3D.triangleMeshIntersectsTriangleMesh(multi, outer)).toBe(true);
     });
   });
 
@@ -567,18 +571,18 @@ describe("P0 Regressions, Reversed-Z, Infinite Frustum, and TypedArray Meshes", 
       expect(hit!.approxEquals({ x: 5, y: 0 })).toBe(true);
     });
 
-    it("handles empty Box2D/Box3D lerp without NaN", () => {
-      const empty2 = new Box2D().makeEmpty();
-      const unit2 = new Box2D({ x: 0, y: 0 }, { x: 1, y: 1 });
-      expect(Box2D.lerp(empty2, unit2, 0).isEmpty()).toBe(true);
-      expect(Box2D.lerp(empty2, unit2, 1).equals(unit2)).toBe(true);
-      expect(Box2D.lerp(empty2, unit2, 0.5).isEmpty()).toBe(true);
+    it("handles empty AABB2D/AABB3D lerp without NaN", () => {
+      const empty2 = new AABB2D().makeEmpty();
+      const unit2 = new AABB2D({ x: 0, y: 0 }, { x: 1, y: 1 });
+      expect(AABB2D.lerp(empty2, unit2, 0).isEmpty()).toBe(true);
+      expect(AABB2D.lerp(empty2, unit2, 1).equals(unit2)).toBe(true);
+      expect(AABB2D.lerp(empty2, unit2, 0.5).isEmpty()).toBe(true);
 
-      const empty3 = new Box3D().makeEmpty();
-      const unit3 = new Box3D({ x: 0, y: 0, z: 0 }, { x: 1, y: 1, z: 1 });
-      expect(Box3D.lerp(empty3, unit3, 0).isEmpty()).toBe(true);
-      expect(Box3D.lerp(empty3, unit3, 1).equals(unit3)).toBe(true);
-      expect(Box3D.lerp(empty3, unit3, 0.5).isEmpty()).toBe(true);
+      const empty3 = new AABB3D().makeEmpty();
+      const unit3 = new AABB3D({ x: 0, y: 0, z: 0 }, { x: 1, y: 1, z: 1 });
+      expect(AABB3D.lerp(empty3, unit3, 0).isEmpty()).toBe(true);
+      expect(AABB3D.lerp(empty3, unit3, 1).equals(unit3)).toBe(true);
+      expect(AABB3D.lerp(empty3, unit3, 0.5).isEmpty()).toBe(true);
     });
 
     it("handles Quat double-cover getAngle/getAxis and degenerate Mat3.ZERO", () => {
@@ -595,8 +599,8 @@ describe("P0 Regressions, Reversed-Z, Infinite Frustum, and TypedArray Meshes", 
     });
 
     it("fixes linearIntersectConvexMesh3D behind-ray hits, segmentIntersectOrientedCapsule out-mutation, and unnormalized planes", () => {
-      const cm = ConvexMesh.fromBox(new Box3D({ x: -1, y: -1, z: -1 }, { x: 1, y: 1, z: 1 }));
-      // Mesh ends at x = 1; ray starts at x = 1 + 5e-10 pointing +X (away from mesh)
+      const cm = ConvexMesh.fromAABB(new AABB3D({ x: -1, y: -1, z: -1 }, { x: 1, y: 1, z: 1 }));
+      // TriangleMesh ends at x = 1; ray starts at x = 1 + 5e-10 pointing +X (away from mesh)
       const rayAway = new Ray3D({ x: 1 + 5e-10, y: 0, z: 0 }, { x: 1, y: 0, z: 0 });
       expect(Collision3D.rayIntersectConvexMesh(rayAway, cm)).toBeNull();
 

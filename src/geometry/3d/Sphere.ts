@@ -1,11 +1,11 @@
 import { maxSingularValue3x3 } from "../../_internal.js";
-import type { ReadonlyMat4 } from "../../matrix/Mat4.js";
+import type { ReadonlyMat4 } from "../../linear/Mat4.js";
 import type { ReadonlyTransform3D } from "../../transform/Transform3D.js";
-import type { MutableArrayLike } from "../../utils.js";
-import type { ReadonlyVec3, Vec3Like } from "../../vector/Vec3.js";
-import { Vec3 } from "../../vector/Vec3.js";
-import { Box3D } from "./Box3D.js";
-import { EPSILON } from "../../utils.js";
+import type { MutableArrayLike } from "../../types.js";
+import type { ReadonlyVec3, Vec3Like } from "../../linear/Vec3.js";
+import { Vec3 } from "../../linear/Vec3.js";
+import { AABB3D } from "./AABB3D.js";
+import { EPSILON } from "../../scalar.js";
 
 /** A mutable 3D sphere-like object with `center` and `radius`. */
 export interface SphereLike {
@@ -496,8 +496,8 @@ export class Sphere implements SphereLike {
     return Sphere.getSupport(this, direction, out);
   }
 
-  /** Writes the tight axis-aligned bounding `Box3D` of this sphere into `out`. */
-  getBounds(out = new Box3D()): Box3D {
+  /** Writes the tight axis-aligned bounding `AABB3D` of this sphere into `out`. */
+  getBounds(out = new AABB3D()): AABB3D {
     return Sphere.getBounds(this, out);
   }
 
@@ -684,8 +684,8 @@ export class Sphere implements SphereLike {
     return out.set(s.center.x, s.center.y, s.center.z);
   }
 
-  /** Writes the tight axis-aligned bounding `Box3D` of `s` into `out`. */
-  static getBounds(s: ReadonlySphere, out = new Box3D()): Box3D {
+  /** Writes the tight axis-aligned bounding `AABB3D` of `s` into `out`. */
+  static getBounds(s: ReadonlySphere, out = new AABB3D()): AABB3D {
     if (s.radius < 0) {
       return out.makeEmpty();
     }

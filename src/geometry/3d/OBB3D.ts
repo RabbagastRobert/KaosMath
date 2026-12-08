@@ -1,16 +1,16 @@
 import { setQuatFromBasis } from "../../_internal.js";
-import type { ReadonlyMat3 } from "../../matrix/Mat3.js";
-import { Mat3 } from "../../matrix/Mat3.js";
-import type { ReadonlyMat4 } from "../../matrix/Mat4.js";
-import type { EulerOrder, QuatLike, ReadonlyQuat } from "../../transform/Quat.js";
-import { Quat } from "../../transform/Quat.js";
+import type { ReadonlyMat3 } from "../../linear/Mat3.js";
+import { Mat3 } from "../../linear/Mat3.js";
+import type { ReadonlyMat4 } from "../../linear/Mat4.js";
+import type { EulerOrder, QuatLike, ReadonlyQuat } from "../../linear/Quat.js";
+import { Quat } from "../../linear/Quat.js";
 import type { ReadonlyTransform3D } from "../../transform/Transform3D.js";
-import type { MutableArrayLike } from "../../utils.js";
-import type { ReadonlyVec3, Vec3Like } from "../../vector/Vec3.js";
-import { Vec3 } from "../../vector/Vec3.js";
-import type { ReadonlyBox3D } from "./Box3D.js";
-import { Box3D } from "./Box3D.js";
-import { EPSILON } from "../../utils.js";
+import type { MutableArrayLike } from "../../types.js";
+import type { ReadonlyVec3, Vec3Like } from "../../linear/Vec3.js";
+import { Vec3 } from "../../linear/Vec3.js";
+import type { ReadonlyAABB3D } from "./AABB3D.js";
+import { AABB3D } from "./AABB3D.js";
+import { EPSILON } from "../../scalar.js";
 
 /** A mutable 3D oriented bounding box-like object with `center`, `halfExtents`, and `rotation`. */
 export interface OBB3DLike {
@@ -287,10 +287,10 @@ export class OBB3D implements OBB3DLike {
   }
 
   /**
-   * Sets this OBB from an axis-aligned `Box3D` `b` with optional `rotation` around its center.
+   * Sets this OBB from an axis-aligned `AABB3D` `b` with optional `rotation` around its center.
    * Sets this box to empty if `b` is empty.
    */
-  fromBox(b: ReadonlyBox3D, rotation?: ReadonlyQuat): this {
+  fromAABB(b: ReadonlyAABB3D, rotation?: ReadonlyQuat): this {
     if (b.max.x < b.min.x || b.max.y < b.min.y || b.max.z < b.min.z) {
       return this.makeEmpty();
     }
@@ -505,8 +505,8 @@ export class OBB3D implements OBB3DLike {
     return OBB3D.getCorners(this, out);
   }
 
-  /** Writes the exact tight axis-aligned bounding `Box3D` of this OBB into `out`. */
-  getBounds(out = new Box3D()): Box3D {
+  /** Writes the exact tight axis-aligned bounding `AABB3D` of this OBB into `out`. */
+  getBounds(out = new AABB3D()): AABB3D {
     return OBB3D.getBounds(this, out);
   }
 
@@ -1180,9 +1180,9 @@ export class OBB3D implements OBB3DLike {
     return out.fromCenterSize(center, size, rotation);
   }
 
-  /** Creates an OBB from axis-aligned `Box3D` `b` and optional `rotation` into `out`. */
-  static fromBox(b: ReadonlyBox3D, rotation?: ReadonlyQuat, out = new OBB3D()): OBB3D {
-    return out.fromBox(b, rotation);
+  /** Creates an OBB from axis-aligned `AABB3D` `b` and optional `rotation` into `out`. */
+  static fromAABB(b: ReadonlyAABB3D, rotation?: ReadonlyQuat, out = new OBB3D()): OBB3D {
+    return out.fromAABB(b, rotation);
   }
 
   /** Fits a tight OBB with orientation `rotation` around `points` into `out`. */
@@ -1371,8 +1371,8 @@ export class OBB3D implements OBB3DLike {
     return out;
   }
 
-  /** Writes the exact tight axis-aligned bounding `Box3D` of `b` into `out`. */
-  static getBounds(b: ReadonlyOBB3D, out = new Box3D()): Box3D {
+  /** Writes the exact tight axis-aligned bounding `AABB3D` of `b` into `out`. */
+  static getBounds(b: ReadonlyOBB3D, out = new AABB3D()): AABB3D {
     if (b.halfExtents.x < 0 || b.halfExtents.y < 0 || b.halfExtents.z < 0) {
       return out.makeEmpty();
     }

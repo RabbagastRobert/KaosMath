@@ -1,10 +1,10 @@
-import type { ReadonlyMat4 } from "../../matrix/Mat4.js";
+import type { ReadonlyMat4 } from "../../linear/Mat4.js";
 import type { ReadonlyTransform3D } from "../../transform/Transform3D.js";
-import type { MutableArrayLike } from "../../utils.js";
-import type { ReadonlyVec3, Vec3Like } from "../../vector/Vec3.js";
-import { Vec3 } from "../../vector/Vec3.js";
-import { Box3D } from "./Box3D.js";
-import { EPSILON } from "../../utils.js";
+import type { MutableArrayLike } from "../../types.js";
+import type { ReadonlyVec3, Vec3Like } from "../../linear/Vec3.js";
+import { Vec3 } from "../../linear/Vec3.js";
+import { AABB3D } from "./AABB3D.js";
+import { EPSILON } from "../../scalar.js";
 
 /** A mutable 3D axis-aligned (Y-up) cylinder-like object with `center`, `radius`, and `height`. */
 export interface CylinderLike {
@@ -561,8 +561,8 @@ export class Cylinder implements CylinderLike {
     return Cylinder.getSupport(this, direction, out);
   }
 
-  /** Writes the tight axis-aligned bounding `Box3D` of this cylinder into `out`. */
-  getBounds(out = new Box3D()): Box3D {
+  /** Writes the tight axis-aligned bounding `AABB3D` of this cylinder into `out`. */
+  getBounds(out = new AABB3D()): AABB3D {
     return Cylinder.getBounds(this, out);
   }
 
@@ -744,8 +744,8 @@ export class Cylinder implements CylinderLike {
     return out.set(cyl.center.x, y, cyl.center.z);
   }
 
-  /** Writes the tight axis-aligned bounding `Box3D` of `c` into `out`. */
-  static getBounds(c: ReadonlyCylinder, out = new Box3D()): Box3D {
+  /** Writes the tight axis-aligned bounding `AABB3D` of `c` into `out`. */
+  static getBounds(c: ReadonlyCylinder, out = new AABB3D()): AABB3D {
     if (c.radius < 0 || c.height < 0) {
       return out.makeEmpty();
     }

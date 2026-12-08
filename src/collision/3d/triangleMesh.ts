@@ -1,0 +1,627 @@
+import type { ReadonlyAABB3D } from "../../geometry/3d/AABB3D.js";
+import type { ReadonlyCapsule3D } from "../../geometry/3d/Capsule3D.js";
+import type { ReadonlyCone } from "../../geometry/3d/Cone.js";
+import type { ReadonlyConvexMesh } from "../../geometry/3d/ConvexMesh.js";
+import type { ReadonlyCylinder } from "../../geometry/3d/Cylinder.js";
+import type { ReadonlyFrustum } from "../../geometry/3d/Frustum.js";
+import type { ReadonlyLine3D } from "../../geometry/3d/Line3D.js";
+import type { ReadonlyOBB3D } from "../../geometry/3d/OBB3D.js";
+import type { ReadonlyOrientedCapsule3D } from "../../geometry/3d/OrientedCapsule3D.js";
+import type { ReadonlyPlane } from "../../geometry/3d/Plane.js";
+import type { ReadonlyRay3D } from "../../geometry/3d/Ray3D.js";
+import type { ReadonlySegment3D } from "../../geometry/3d/Segment3D.js";
+import type { ReadonlySphere } from "../../geometry/3d/Sphere.js";
+import type { ReadonlyTriangle3D } from "../../geometry/3d/Triangle3D.js";
+import type { ReadonlyTriangleMesh } from "../../geometry/3d/TriangleMesh.js";
+import type { ReadonlyVec3 } from "../../linear/Vec3.js";
+import { ConvexMesh } from "../../geometry/3d/ConvexMesh.js";
+import { OBB3D } from "../../geometry/3d/OBB3D.js";
+import { Triangle3D } from "../../geometry/3d/Triangle3D.js";
+import { TriangleMesh } from "../../geometry/3d/TriangleMesh.js";
+import { Vec3 } from "../../linear/Vec3.js";
+import {
+  GJK_EPS,
+  discardVec3,
+  getFrustumCornersForBounds,
+  getMeshComponentRepresentatives,
+  gjkIntersects3D,
+  linearIntersectMesh3D,
+  makeCapsuleSupport,
+  makeConeSupport,
+  makeConvexMeshSupport,
+  makeCylinderSupport,
+  makePointCloudSupport,
+  makeTriangleSupport,
+  orientedCapsule3DToCapsule,
+} from "./_helpers.js";
+import { lineIntersectsAABB } from "./line.js";
+import { obbContainsPoint, obbIntersectsTriangle } from "./obb.js";
+import { orientedCapsuleContainsPoint } from "./orientedCapsule.js";
+import {
+  aabbContainsPoint,
+  aabbIntersectsAABB,
+  cylinderContainsPoint,
+  planeIntersectsTriangle,
+  rayIntersectsAABB,
+  segmentIntersectsAABB,
+  sphereContainsPoint,
+  sphereIntersectsAABB,
+  triangleIntersectsAABB,
+} from "./primitives.js";
+import { capsuleContainsPoint, coneContainsPoint, frustumContainsPoint } from "./shapes.js";
+
+/** Returns `true` if `p` is inside or on the surface of mesh `m`. */
+export function triangleMeshContainsPoint(m: ReadonlyTriangleMesh, p: ReadonlyVec3): boolean {
+  return TriangleMesh.containsPoint(m, p);
+}
+
+/** Returns `true` if all vertices of mesh `m` are inside box `c`. */
+export function aabbContainsTriangleMesh(c: ReadonlyAABB3D, m: ReadonlyTriangleMesh): boolean {
+  if (TriangleMesh.isEmpty(m) || c.min.x > c.max.x || c.min.y > c.max.y || c.min.z > c.max.z) {
+    return false;
+  }
+  const pos = m.positions;
+  const len = Math.floor(pos.length / 3) * 3;
+  const pt = { x: 0, y: 0, z: 0 };
+  for (let i = 0; i < len; i += 3) {
+    pt.x = pos[i];
+    pt.y = pos[i + 1];
+    pt.z = pos[i + 2];
+    if (!aabbContainsPoint(c, pt)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** Returns `true` if all vertices of mesh `m` are inside sphere `s`. */
+export function sphereContainsTriangleMesh(s: ReadonlySphere, m: ReadonlyTriangleMesh): boolean {
+  if (TriangleMesh.isEmpty(m) || s.radius < 0) {
+    return false;
+  }
+  const pos = m.positions;
+  const len = Math.floor(pos.length / 3) * 3;
+  const pt = { x: 0, y: 0, z: 0 };
+  for (let i = 0; i < len; i += 3) {
+    pt.x = pos[i];
+    pt.y = pos[i + 1];
+    pt.z = pos[i + 2];
+    if (!sphereContainsPoint(s, pt)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** Returns `true` if all vertices of mesh `m` are inside `obb`. */
+export function obbContainsTriangleMesh(obb: ReadonlyOBB3D, m: ReadonlyTriangleMesh): boolean {
+  if (
+    TriangleMesh.isEmpty(m) ||
+    obb.halfExtents.x < 0 ||
+    obb.halfExtents.y < 0 ||
+    obb.halfExtents.z < 0
+  ) {
+    return false;
+  }
+  const pos = m.positions;
+  const len = Math.floor(pos.length / 3) * 3;
+  const pt = { x: 0, y: 0, z: 0 };
+  for (let i = 0; i < len; i += 3) {
+    pt.x = pos[i];
+    pt.y = pos[i + 1];
+    pt.z = pos[i + 2];
+    if (!obbContainsPoint(obb, pt)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** Returns `true` if all vertices of mesh `m` are inside frustum `f`. */
+export function frustumContainsTriangleMesh(f: ReadonlyFrustum, m: ReadonlyTriangleMesh): boolean {
+  if (TriangleMesh.isEmpty(m)) {
+    return false;
+  }
+  const pos = m.positions;
+  const len = Math.floor(pos.length / 3) * 3;
+  const pt = { x: 0, y: 0, z: 0 };
+  for (let i = 0; i < len; i += 3) {
+    pt.x = pos[i];
+    pt.y = pos[i + 1];
+    pt.z = pos[i + 2];
+    if (!frustumContainsPoint(f, pt)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** Returns `true` if all vertices of mesh `m` are inside capsule `cap`. */
+export function capsuleContainsTriangleMesh(
+  cap: ReadonlyCapsule3D,
+  m: ReadonlyTriangleMesh,
+): boolean {
+  if (TriangleMesh.isEmpty(m) || cap.radius < 0) {
+    return false;
+  }
+  const pos = m.positions;
+  const len = Math.floor(pos.length / 3) * 3;
+  const pt = { x: 0, y: 0, z: 0 };
+  for (let i = 0; i < len; i += 3) {
+    pt.x = pos[i];
+    pt.y = pos[i + 1];
+    pt.z = pos[i + 2];
+    if (!capsuleContainsPoint(cap, pt)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** Returns `true` if all vertices of mesh `m` are inside oriented capsule `cap`. */
+export function orientedCapsuleContainsTriangleMesh(
+  cap: ReadonlyOrientedCapsule3D,
+  m: ReadonlyTriangleMesh,
+): boolean {
+  if (TriangleMesh.isEmpty(m) || cap.radius < 0 || cap.halfHeight < 0) {
+    return false;
+  }
+  const pos = m.positions;
+  const len = Math.floor(pos.length / 3) * 3;
+  const pt = { x: 0, y: 0, z: 0 };
+  for (let i = 0; i < len; i += 3) {
+    pt.x = pos[i];
+    pt.y = pos[i + 1];
+    pt.z = pos[i + 2];
+    if (!orientedCapsuleContainsPoint(cap, pt)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** Returns `true` if all vertices of mesh `m` are inside cylinder `cyl`. */
+export function cylinderContainsTriangleMesh(
+  cyl: ReadonlyCylinder,
+  m: ReadonlyTriangleMesh,
+): boolean {
+  if (TriangleMesh.isEmpty(m) || cyl.radius < 0 || cyl.height < 0) {
+    return false;
+  }
+  const pos = m.positions;
+  const len = Math.floor(pos.length / 3) * 3;
+  const pt = { x: 0, y: 0, z: 0 };
+  for (let i = 0; i < len; i += 3) {
+    pt.x = pos[i];
+    pt.y = pos[i + 1];
+    pt.z = pos[i + 2];
+    if (!cylinderContainsPoint(cyl, pt)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** Returns `true` if all vertices of mesh `m` are inside cone `cone`. */
+export function coneContainsTriangleMesh(cone: ReadonlyCone, m: ReadonlyTriangleMesh): boolean {
+  if (TriangleMesh.isEmpty(m) || cone.radius < 0 || cone.height < 0) {
+    return false;
+  }
+  const pos = m.positions;
+  const len = Math.floor(pos.length / 3) * 3;
+  const pt = { x: 0, y: 0, z: 0 };
+  for (let i = 0; i < len; i += 3) {
+    pt.x = pos[i];
+    pt.y = pos[i + 1];
+    pt.z = pos[i + 2];
+    if (!coneContainsPoint(cone, pt)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** Returns `true` if mesh `m` and sphere `s` intersect or touch. */
+export function triangleMeshIntersectsSphere(m: ReadonlyTriangleMesh, s: ReadonlySphere): boolean {
+  if (TriangleMesh.isEmpty(m) || s.radius < 0) {
+    return false;
+  }
+  const boxA = TriangleMesh.getBounds(m);
+  if (!sphereIntersectsAABB(s, boxA)) {
+    return false;
+  }
+  return TriangleMesh.distanceToPoint(m, s.center) <= s.radius + GJK_EPS;
+}
+
+/** Returns `true` if mesh `m` and axis-aligned box `c` intersect or touch. */
+export function triangleMeshIntersectsAABB(m: ReadonlyTriangleMesh, c: ReadonlyAABB3D): boolean {
+  if (TriangleMesh.isEmpty(m) || c.min.x > c.max.x || c.min.y > c.max.y || c.min.z > c.max.z) {
+    return false;
+  }
+  const boxA = TriangleMesh.getBounds(m);
+  if (!aabbIntersectsAABB(boxA, c)) {
+    return false;
+  }
+  const tri = new Triangle3D();
+  const triCount = Math.floor(m.indices.length / 3);
+  for (let i = 0; i < triCount; i++) {
+    TriangleMesh.getTriangle(m, i, tri);
+    if (triangleIntersectsAABB(tri, c)) {
+      return true;
+    }
+  }
+  return TriangleMesh.containsPoint(m, c.min);
+}
+
+/** Returns `true` if mesh `m` and `obb` intersect or touch. */
+export function triangleMeshIntersectsOBB(m: ReadonlyTriangleMesh, obb: ReadonlyOBB3D): boolean {
+  if (
+    TriangleMesh.isEmpty(m) ||
+    obb.halfExtents.x < 0 ||
+    obb.halfExtents.y < 0 ||
+    obb.halfExtents.z < 0
+  ) {
+    return false;
+  }
+  const boxA = TriangleMesh.getBounds(m);
+  const boxB = OBB3D.getBounds(obb);
+  if (!aabbIntersectsAABB(boxA, boxB)) {
+    return false;
+  }
+  const tri = new Triangle3D();
+  const triCount = Math.floor(m.indices.length / 3);
+  for (let i = 0; i < triCount; i++) {
+    TriangleMesh.getTriangle(m, i, tri);
+    if (obbIntersectsTriangle(obb, tri)) {
+      return true;
+    }
+  }
+  return TriangleMesh.containsPoint(m, obb.center);
+}
+
+/** Returns `true` if any triangle of mesh `m` intersects or touches plane `p`. */
+export function triangleMeshIntersectsPlane(m: ReadonlyTriangleMesh, p: ReadonlyPlane): boolean {
+  if (TriangleMesh.isEmpty(m)) {
+    return false;
+  }
+  const tri = new Triangle3D();
+  const triCount = Math.floor(m.indices.length / 3);
+  for (let i = 0; i < triCount; i++) {
+    TriangleMesh.getTriangle(m, i, tri);
+    if (planeIntersectsTriangle(p, tri)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Returns `true` if mesh `m` and triangle `tri` intersect or touch. */
+export function triangleMeshIntersectsTriangle(
+  m: ReadonlyTriangleMesh,
+  tri: ReadonlyTriangle3D,
+): boolean {
+  if (TriangleMesh.isEmpty(m)) {
+    return false;
+  }
+  const meshTriLocal = new Triangle3D();
+  const meshTriSup = makeTriangleSupport(meshTriLocal);
+  const targetSup = makeTriangleSupport(tri);
+  const triCount = Math.floor(m.indices.length / 3);
+  for (let i = 0; i < triCount; i++) {
+    TriangleMesh.getTriangle(m, i, meshTriLocal);
+    if (gjkIntersects3D(meshTriSup, targetSup)) {
+      return true;
+    }
+  }
+  return TriangleMesh.containsPoint(m, tri.a);
+}
+
+/** Returns `true` if mesh `m` and segment `seg` intersect or touch. */
+export function triangleMeshIntersectsSegment(
+  m: ReadonlyTriangleMesh,
+  seg: ReadonlySegment3D,
+): boolean {
+  if (TriangleMesh.isEmpty(m)) {
+    return false;
+  }
+  if (segmentIntersectTriangleMesh(seg, m, discardVec3) !== null) {
+    return true;
+  }
+  return TriangleMesh.containsPoint(m, seg.start);
+}
+
+/** Returns `true` if mesh `m` and capsule `cap` intersect or touch. */
+export function triangleMeshIntersectsCapsule(
+  m: ReadonlyTriangleMesh,
+  cap: ReadonlyCapsule3D,
+): boolean {
+  if (TriangleMesh.isEmpty(m) || cap.radius < 0) {
+    return false;
+  }
+  const capSup = makeCapsuleSupport(cap);
+  const meshTriLocal = new Triangle3D();
+  const meshTriSup = makeTriangleSupport(meshTriLocal);
+  const triCount = Math.floor(m.indices.length / 3);
+  for (let i = 0; i < triCount; i++) {
+    TriangleMesh.getTriangle(m, i, meshTriLocal);
+    if (gjkIntersects3D(meshTriSup, capSup)) {
+      return true;
+    }
+  }
+  return TriangleMesh.containsPoint(m, cap.start);
+}
+
+/** Returns `true` if mesh `m` and oriented capsule `cap` intersect or touch. */
+export function triangleMeshIntersectsOrientedCapsule(
+  m: ReadonlyTriangleMesh,
+  cap: ReadonlyOrientedCapsule3D,
+): boolean {
+  if (TriangleMesh.isEmpty(m) || cap.radius < 0 || cap.halfHeight < 0) {
+    return false;
+  }
+  return triangleMeshIntersectsCapsule(m, orientedCapsule3DToCapsule(cap));
+}
+
+/** Returns `true` if mesh `m` and cylinder `cyl` intersect or touch. */
+export function triangleMeshIntersectsCylinder(
+  m: ReadonlyTriangleMesh,
+  cyl: ReadonlyCylinder,
+): boolean {
+  if (TriangleMesh.isEmpty(m) || cyl.radius < 0 || cyl.height < 0) {
+    return false;
+  }
+  const cylSup = makeCylinderSupport(cyl);
+  const meshTriLocal = new Triangle3D();
+  const meshTriSup = makeTriangleSupport(meshTriLocal);
+  const triCount = Math.floor(m.indices.length / 3);
+  for (let i = 0; i < triCount; i++) {
+    TriangleMesh.getTriangle(m, i, meshTriLocal);
+    if (gjkIntersects3D(meshTriSup, cylSup)) {
+      return true;
+    }
+  }
+  return TriangleMesh.containsPoint(m, cyl.center);
+}
+
+/** Returns `true` if mesh `m` and cone `cone` intersect or touch. */
+export function triangleMeshIntersectsCone(m: ReadonlyTriangleMesh, cone: ReadonlyCone): boolean {
+  if (TriangleMesh.isEmpty(m) || cone.radius < 0 || cone.height < 0) {
+    return false;
+  }
+  const coneSup = makeConeSupport(cone);
+  const meshTriLocal = new Triangle3D();
+  const meshTriSup = makeTriangleSupport(meshTriLocal);
+  const triCount = Math.floor(m.indices.length / 3);
+  for (let i = 0; i < triCount; i++) {
+    TriangleMesh.getTriangle(m, i, meshTriLocal);
+    if (gjkIntersects3D(meshTriSup, coneSup)) {
+      return true;
+    }
+  }
+  return TriangleMesh.containsPoint(m, cone.apex);
+}
+
+/** Returns `true` if mesh `m` and frustum `f` intersect or touch. */
+export function triangleMeshIntersectsFrustum(
+  m: ReadonlyTriangleMesh,
+  f: ReadonlyFrustum,
+): boolean {
+  if (TriangleMesh.isEmpty(m)) {
+    return false;
+  }
+  const corners = getFrustumCornersForBounds(f, TriangleMesh.getBounds(m));
+  if (corners === null) {
+    return false;
+  }
+  const frustumSup = makePointCloudSupport(corners);
+  const meshTriLocal = new Triangle3D();
+  const meshTriSup = makeTriangleSupport(meshTriLocal);
+  const triCount = Math.floor(m.indices.length / 3);
+  for (let i = 0; i < triCount; i++) {
+    TriangleMesh.getTriangle(m, i, meshTriLocal);
+    if (gjkIntersects3D(meshTriSup, frustumSup)) {
+      return true;
+    }
+  }
+  return TriangleMesh.containsPoint(m, corners[0]);
+}
+
+/** Returns `true` if general mesh `m` and convex mesh `cm` intersect or touch. */
+export function triangleMeshIntersectsConvexMesh(
+  m: ReadonlyTriangleMesh,
+  cm: ReadonlyConvexMesh,
+): boolean {
+  if (TriangleMesh.isEmpty(m) || TriangleMesh.isEmpty(cm)) {
+    return false;
+  }
+  const boxA = TriangleMesh.getBounds(m);
+  const boxB = TriangleMesh.getBounds(cm);
+  if (!aabbIntersectsAABB(boxA, boxB)) {
+    return false;
+  }
+  const cmSup = makeConvexMeshSupport(cm);
+  const meshTriLocal = new Triangle3D();
+  const meshTriSup = makeTriangleSupport(meshTriLocal);
+  const triCount = Math.floor(m.indices.length / 3);
+  for (let i = 0; i < triCount; i++) {
+    TriangleMesh.getTriangle(m, i, meshTriLocal);
+    if (gjkIntersects3D(meshTriSup, cmSup)) {
+      return true;
+    }
+  }
+  // Check full enclosure in both directions (cm inside m, or any component of m inside cm)
+  const pt = new Vec3();
+  TriangleMesh.getVertex(cm, cm.indices[0], pt);
+  if (TriangleMesh.containsPoint(m, pt)) {
+    return true;
+  }
+  const repsM = getMeshComponentRepresentatives(m);
+  for (let i = 0; i < repsM.length; i++) {
+    TriangleMesh.getVertex(m, repsM[i], pt);
+    if (ConvexMesh.containsPoint(cm, pt)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Returns `true` if general meshes `a` and `b` intersect or touch. */
+export function triangleMeshIntersectsTriangleMesh(
+  a: ReadonlyTriangleMesh,
+  b: ReadonlyTriangleMesh,
+): boolean {
+  if (TriangleMesh.isEmpty(a) || TriangleMesh.isEmpty(b)) {
+    return false;
+  }
+  const boxA = TriangleMesh.getBounds(a);
+  const boxB = TriangleMesh.getBounds(b);
+  if (!aabbIntersectsAABB(boxA, boxB)) {
+    return false;
+  }
+  const triA = new Triangle3D();
+  const triB = new Triangle3D();
+  const supA = makeTriangleSupport(triA);
+  const supB = makeTriangleSupport(triB);
+  const triCountA = Math.floor(a.indices.length / 3);
+  const triCountB = Math.floor(b.indices.length / 3);
+  for (let i = 0; i < triCountA; i++) {
+    TriangleMesh.getTriangle(a, i, triA);
+    for (let j = 0; j < triCountB; j++) {
+      TriangleMesh.getTriangle(b, j, triB);
+      if (gjkIntersects3D(supA, supB)) {
+        return true;
+      }
+    }
+  }
+  // Check enclosure per connected component in both directions
+  const pt = new Vec3();
+  const repsB = getMeshComponentRepresentatives(b);
+  for (let i = 0; i < repsB.length; i++) {
+    TriangleMesh.getVertex(b, repsB[i], pt);
+    if (TriangleMesh.containsPoint(a, pt)) {
+      return true;
+    }
+  }
+  const repsA = getMeshComponentRepresentatives(a);
+  for (let i = 0; i < repsA.length; i++) {
+    TriangleMesh.getVertex(a, repsA[i], pt);
+    if (TriangleMesh.containsPoint(b, pt)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Returns `true` if `ray` intersects any triangle of mesh `m`. */
+export function rayIntersectsTriangleMesh(ray: ReadonlyRay3D, m: ReadonlyTriangleMesh): boolean {
+  return rayIntersectTriangleMesh(ray, m, discardVec3) !== null;
+}
+
+/** Returns `true` if segment `seg` intersects or lies inside mesh `m`. */
+export function segmentIntersectsTriangleMesh(
+  seg: ReadonlySegment3D,
+  m: ReadonlyTriangleMesh,
+): boolean {
+  return triangleMeshIntersectsSegment(m, seg);
+}
+
+/** Returns `true` if infinite line `l` intersects any triangle of mesh `m`. */
+export function lineIntersectsTriangleMesh(l: ReadonlyLine3D, m: ReadonlyTriangleMesh): boolean {
+  return lineIntersectTriangleMesh(l, m, discardVec3) !== null;
+}
+
+/**
+ * Computes the closest intersection point along `ray` against mesh `m` into `out`,
+ * or `null` if disjoint.
+ */
+export function rayIntersectTriangleMesh(
+  ray: ReadonlyRay3D,
+  m: ReadonlyTriangleMesh,
+  out = new Vec3(),
+): Vec3 | null {
+  if (TriangleMesh.isEmpty(m)) {
+    return null;
+  }
+  const box = TriangleMesh.getBounds(m);
+  if (!rayIntersectsAABB(ray, box)) {
+    return null;
+  }
+  if (TriangleMesh.containsPoint(m, ray.origin)) {
+    return out.set(ray.origin.x, ray.origin.y, ray.origin.z);
+  }
+  return linearIntersectMesh3D(
+    ray.origin.x,
+    ray.origin.y,
+    ray.origin.z,
+    ray.direction.x,
+    ray.direction.y,
+    ray.direction.z,
+    m,
+    0,
+    Infinity,
+    out,
+  );
+}
+
+/**
+ * Computes the closest intersection point along segment `seg` against mesh `m` into `out`,
+ * or `null` if disjoint.
+ */
+export function segmentIntersectTriangleMesh(
+  seg: ReadonlySegment3D,
+  m: ReadonlyTriangleMesh,
+  out = new Vec3(),
+): Vec3 | null {
+  if (TriangleMesh.isEmpty(m)) {
+    return null;
+  }
+  const box = TriangleMesh.getBounds(m);
+  if (!segmentIntersectsAABB(seg, box)) {
+    return null;
+  }
+  if (TriangleMesh.containsPoint(m, seg.start)) {
+    return out.set(seg.start.x, seg.start.y, seg.start.z);
+  }
+  return linearIntersectMesh3D(
+    seg.start.x,
+    seg.start.y,
+    seg.start.z,
+    seg.end.x - seg.start.x,
+    seg.end.y - seg.start.y,
+    seg.end.z - seg.start.z,
+    m,
+    0,
+    1,
+    out,
+  );
+}
+
+/**
+ * Computes the first intersection point along `l.direction` of infinite line `l` against
+ * mesh `m` into `out`, or `null` if disjoint.
+ */
+export function lineIntersectTriangleMesh(
+  l: ReadonlyLine3D,
+  m: ReadonlyTriangleMesh,
+  out = new Vec3(),
+): Vec3 | null {
+  if (TriangleMesh.isEmpty(m)) {
+    return null;
+  }
+  const box = TriangleMesh.getBounds(m);
+  if (!lineIntersectsAABB(l, box)) {
+    return null;
+  }
+  return linearIntersectMesh3D(
+    l.origin.x,
+    l.origin.y,
+    l.origin.z,
+    l.direction.x,
+    l.direction.y,
+    l.direction.z,
+    m,
+    -Infinity,
+    Infinity,
+    out,
+  );
+}

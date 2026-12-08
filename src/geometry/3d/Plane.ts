@@ -1,9 +1,9 @@
-import type { ReadonlyMat4 } from "../../matrix/Mat4.js";
+import type { ReadonlyMat4 } from "../../linear/Mat4.js";
 import type { ReadonlyTransform3D } from "../../transform/Transform3D.js";
-import type { MutableArrayLike } from "../../utils.js";
-import type { ReadonlyVec3, Vec3Like } from "../../vector/Vec3.js";
-import { Vec3 } from "../../vector/Vec3.js";
-import { EPSILON } from "../../utils.js";
+import type { MutableArrayLike } from "../../types.js";
+import type { ReadonlyVec3, Vec3Like } from "../../linear/Vec3.js";
+import { Vec3 } from "../../linear/Vec3.js";
+import { EPSILON } from "../../scalar.js";
 
 /** A mutable 3D plane-like object with `normal` and `constant` (`normal · p + constant = 0`). */
 export interface PlaneLike {

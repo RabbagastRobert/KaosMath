@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import { Circle } from "../../../src/geometry/2d/Circle.js";
-import { Mat3 } from "../../../src/matrix/Mat3.js";
+import { Mat3 } from "../../../src/linear/Mat3.js";
 import { Transform2D } from "../../../src/transform/Transform2D.js";
-import { Vec2 } from "../../../src/vector/Vec2.js";
+import { Vec2 } from "../../../src/linear/Vec2.js";
 
 describe("Circle", () => {
   describe("construction and constants", () => {

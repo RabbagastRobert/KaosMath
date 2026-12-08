@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import { Collision3D } from "../../src/collision/Collision3D.js";
-import { Bezier3D } from "../../src/geometry/3d/Bezier3D.js";
-import { Box3D } from "../../src/geometry/3d/Box3D.js";
+import { Collision3D } from "../../src/collision/index.js";
+import { Bezier3D } from "../../src/curves/Bezier3D.js";
+import { AABB3D } from "../../src/geometry/3d/AABB3D.js";
 import { Capsule3D } from "../../src/geometry/3d/Capsule3D.js";
 import { Cone } from "../../src/geometry/3d/Cone.js";
 import { ConvexMesh } from "../../src/geometry/3d/ConvexMesh.js";
 import { Cylinder } from "../../src/geometry/3d/Cylinder.js";
 import { Frustum } from "../../src/geometry/3d/Frustum.js";
 import { Line3D } from "../../src/geometry/3d/Line3D.js";
-import { Mesh } from "../../src/geometry/3d/Mesh.js";
+import { TriangleMesh } from "../../src/geometry/3d/TriangleMesh.js";
 import { OBB3D } from "../../src/geometry/3d/OBB3D.js";
 import { OrientedCapsule3D } from "../../src/geometry/3d/OrientedCapsule3D.js";
 import { Plane } from "../../src/geometry/3d/Plane.js";
@@ -17,9 +17,9 @@ import { Ray3D } from "../../src/geometry/3d/Ray3D.js";
 import { Segment3D } from "../../src/geometry/3d/Segment3D.js";
 import { Sphere } from "../../src/geometry/3d/Sphere.js";
 import { Triangle3D } from "../../src/geometry/3d/Triangle3D.js";
-import { Mat4 } from "../../src/matrix/Mat4.js";
-import { Quat } from "../../src/transform/Quat.js";
-import { Vec3 } from "../../src/vector/Vec3.js";
+import { Mat4 } from "../../src/linear/Mat4.js";
+import { Quat } from "../../src/linear/Quat.js";
+import { Vec3 } from "../../src/linear/Vec3.js";
 
 describe("Collision3D", () => {
   describe("containment", () => {
@@ -65,116 +65,128 @@ describe("Collision3D", () => {
       expect(Collision3D.sphereContainsSphere(s, empty)).toBe(false);
     });
 
-    it("tests sphereContainsBox", () => {
+    it("tests sphereContainsAABB", () => {
       const s = new Sphere({ x: 0, y: 0, z: 0 }, 7);
 
       // Strictly inside
       expect(
-        Collision3D.sphereContainsBox(s, new Box3D({ x: -2, y: -2, z: -2 }, { x: 2, y: 2, z: 2 })),
+        Collision3D.sphereContainsAABB(
+          s,
+          new AABB3D({ x: -2, y: -2, z: -2 }, { x: 2, y: 2, z: 2 }),
+        ),
       ).toBe(true);
       // All 8 corners on surface (2^2 + 3^2 + 6^2 = 4 + 9 + 36 = 49 = 7^2)
       expect(
-        Collision3D.sphereContainsBox(s, new Box3D({ x: -2, y: -3, z: -6 }, { x: 2, y: 3, z: 6 })),
+        Collision3D.sphereContainsAABB(
+          s,
+          new AABB3D({ x: -2, y: -3, z: -6 }, { x: 2, y: 3, z: 6 }),
+        ),
       ).toBe(true);
       // Off-center box with farthest corner on surface
       expect(
-        Collision3D.sphereContainsBox(s, new Box3D({ x: 1, y: 1, z: 1 }, { x: 2, y: 3, z: 6 })),
+        Collision3D.sphereContainsAABB(s, new AABB3D({ x: 1, y: 1, z: 1 }, { x: 2, y: 3, z: 6 })),
       ).toBe(true);
       // One corner protrudes outside
       expect(
-        Collision3D.sphereContainsBox(
+        Collision3D.sphereContainsAABB(
           s,
-          new Box3D({ x: -2, y: -3, z: -6 }, { x: 2, y: 3, z: 6.01 }),
+          new AABB3D({ x: -2, y: -3, z: -6 }, { x: 2, y: 3, z: 6.01 }),
         ),
       ).toBe(false);
       expect(
-        Collision3D.sphereContainsBox(s, new Box3D({ x: -3, y: -3, z: -6 }, { x: 2, y: 3, z: 6 })),
+        Collision3D.sphereContainsAABB(
+          s,
+          new AABB3D({ x: -3, y: -3, z: -6 }, { x: 2, y: 3, z: 6 }),
+        ),
       ).toBe(false);
       // Zero-volume box (point) inside and outside
       expect(
-        Collision3D.sphereContainsBox(s, new Box3D({ x: 0, y: 0, z: 7 }, { x: 0, y: 0, z: 7 })),
+        Collision3D.sphereContainsAABB(s, new AABB3D({ x: 0, y: 0, z: 7 }, { x: 0, y: 0, z: 7 })),
       ).toBe(true);
       expect(
-        Collision3D.sphereContainsBox(s, new Box3D({ x: 0, y: 0, z: 7.1 }, { x: 0, y: 0, z: 7.1 })),
+        Collision3D.sphereContainsAABB(
+          s,
+          new AABB3D({ x: 0, y: 0, z: 7.1 }, { x: 0, y: 0, z: 7.1 }),
+        ),
       ).toBe(false);
 
       // Structural inputs
       expect(
-        Collision3D.sphereContainsBox(
+        Collision3D.sphereContainsAABB(
           { center: { x: 10, y: 10, z: 10 }, radius: 7 },
           { min: { x: 8, y: 7, z: 4 }, max: { x: 12, y: 13, z: 16 } },
         ),
       ).toBe(true);
 
       const emptySphere = new Sphere().makeEmpty();
-      const emptyCuboid = new Box3D().makeEmpty();
-      expect(Collision3D.sphereContainsBox(emptySphere, Box3D.UNIT)).toBe(false);
-      expect(Collision3D.sphereContainsBox(s, emptyCuboid)).toBe(false);
+      const emptyCuboid = new AABB3D().makeEmpty();
+      expect(Collision3D.sphereContainsAABB(emptySphere, AABB3D.UNIT)).toBe(false);
+      expect(Collision3D.sphereContainsAABB(s, emptyCuboid)).toBe(false);
     });
 
-    it("tests boxContainsPoint", () => {
-      const c = new Box3D({ x: 0, y: 0, z: 0 }, { x: 10, y: 10, z: 10 });
+    it("tests aabbContainsPoint", () => {
+      const c = new AABB3D({ x: 0, y: 0, z: 0 }, { x: 10, y: 10, z: 10 });
 
-      expect(Collision3D.boxContainsPoint(c, { x: 5, y: 5, z: 5 })).toBe(true);
-      expect(Collision3D.boxContainsPoint(c, { x: 10, y: 10, z: 10 })).toBe(true);
-      expect(Collision3D.boxContainsPoint(c, { x: 10.1, y: 5, z: 5 })).toBe(false);
-      expect(Collision3D.boxContainsPoint(c, { x: 5, y: 5, z: -0.1 })).toBe(false);
+      expect(Collision3D.aabbContainsPoint(c, { x: 5, y: 5, z: 5 })).toBe(true);
+      expect(Collision3D.aabbContainsPoint(c, { x: 10, y: 10, z: 10 })).toBe(true);
+      expect(Collision3D.aabbContainsPoint(c, { x: 10.1, y: 5, z: 5 })).toBe(false);
+      expect(Collision3D.aabbContainsPoint(c, { x: 5, y: 5, z: -0.1 })).toBe(false);
 
       expect(
-        Collision3D.boxContainsPoint(
+        Collision3D.aabbContainsPoint(
           { min: { x: 0, y: 0, z: 0 }, max: { x: 4, y: 4, z: 4 } },
           { x: 2, y: 2, z: 2 },
         ),
       ).toBe(true);
 
-      const empty = new Box3D().makeEmpty();
-      expect(Collision3D.boxContainsPoint(empty, { x: 0, y: 0, z: 0 })).toBe(false);
+      const empty = new AABB3D().makeEmpty();
+      expect(Collision3D.aabbContainsPoint(empty, { x: 0, y: 0, z: 0 })).toBe(false);
     });
 
-    it("tests boxContainsBox", () => {
-      const c = new Box3D({ x: 0, y: 0, z: 0 }, { x: 10, y: 10, z: 10 });
+    it("tests aabbContainsAABB", () => {
+      const c = new AABB3D({ x: 0, y: 0, z: 0 }, { x: 10, y: 10, z: 10 });
 
       expect(
-        Collision3D.boxContainsBox(c, new Box3D({ x: 1, y: 1, z: 1 }, { x: 9, y: 9, z: 9 })),
+        Collision3D.aabbContainsAABB(c, new AABB3D({ x: 1, y: 1, z: 1 }, { x: 9, y: 9, z: 9 })),
       ).toBe(true);
       expect(
-        Collision3D.boxContainsBox(c, new Box3D({ x: 0, y: 0, z: 0 }, { x: 10, y: 10, z: 10 })),
+        Collision3D.aabbContainsAABB(c, new AABB3D({ x: 0, y: 0, z: 0 }, { x: 10, y: 10, z: 10 })),
       ).toBe(true);
       expect(
-        Collision3D.boxContainsBox(c, new Box3D({ x: -1, y: 0, z: 0 }, { x: 5, y: 5, z: 5 })),
+        Collision3D.aabbContainsAABB(c, new AABB3D({ x: -1, y: 0, z: 0 }, { x: 5, y: 5, z: 5 })),
       ).toBe(false);
       expect(
-        Collision3D.boxContainsBox(c, new Box3D({ x: 0, y: 0, z: 0 }, { x: 5, y: 5, z: 10.1 })),
+        Collision3D.aabbContainsAABB(c, new AABB3D({ x: 0, y: 0, z: 0 }, { x: 5, y: 5, z: 10.1 })),
       ).toBe(false);
       expect(
-        Collision3D.boxContainsBox(
+        Collision3D.aabbContainsAABB(
           { min: { x: 0, y: 0, z: 0 }, max: { x: 4, y: 4, z: 4 } },
           { min: { x: 1, y: 1, z: 1 }, max: { x: 3, y: 3, z: 3 } },
         ),
       ).toBe(true);
 
-      const empty = new Box3D().makeEmpty();
-      expect(Collision3D.boxContainsBox(empty, c)).toBe(false);
-      expect(Collision3D.boxContainsBox(c, empty)).toBe(false);
+      const empty = new AABB3D().makeEmpty();
+      expect(Collision3D.aabbContainsAABB(empty, c)).toBe(false);
+      expect(Collision3D.aabbContainsAABB(c, empty)).toBe(false);
     });
 
-    it("tests boxContainsSphere", () => {
-      const c = new Box3D({ x: 0, y: 0, z: 0 }, { x: 10, y: 10, z: 10 });
+    it("tests aabbContainsSphere", () => {
+      const c = new AABB3D({ x: 0, y: 0, z: 0 }, { x: 10, y: 10, z: 10 });
 
-      expect(Collision3D.boxContainsSphere(c, new Sphere({ x: 5, y: 5, z: 5 }, 5))).toBe(true);
-      expect(Collision3D.boxContainsSphere(c, new Sphere({ x: 5, y: 5, z: 5 }, 5.1))).toBe(false);
-      expect(Collision3D.boxContainsSphere(c, new Sphere({ x: 5, y: 5, z: 6 }, 5))).toBe(false);
+      expect(Collision3D.aabbContainsSphere(c, new Sphere({ x: 5, y: 5, z: 5 }, 5))).toBe(true);
+      expect(Collision3D.aabbContainsSphere(c, new Sphere({ x: 5, y: 5, z: 5 }, 5.1))).toBe(false);
+      expect(Collision3D.aabbContainsSphere(c, new Sphere({ x: 5, y: 5, z: 6 }, 5))).toBe(false);
       expect(
-        Collision3D.boxContainsSphere(
+        Collision3D.aabbContainsSphere(
           { min: { x: 0, y: 0, z: 0 }, max: { x: 4, y: 4, z: 4 } },
           { center: { x: 2, y: 2, z: 2 }, radius: 2 },
         ),
       ).toBe(true);
 
-      const emptyCuboid = new Box3D().makeEmpty();
+      const emptyCuboid = new AABB3D().makeEmpty();
       const emptySphere = new Sphere().makeEmpty();
-      expect(Collision3D.boxContainsSphere(emptyCuboid, Sphere.UNIT)).toBe(false);
-      expect(Collision3D.boxContainsSphere(c, emptySphere)).toBe(false);
+      expect(Collision3D.aabbContainsSphere(emptyCuboid, Sphere.UNIT)).toBe(false);
+      expect(Collision3D.aabbContainsSphere(c, emptySphere)).toBe(false);
     });
   });
 
@@ -202,66 +214,68 @@ describe("Collision3D", () => {
       expect(Collision3D.sphereIntersectsSphere(s, empty)).toBe(false);
     });
 
-    it("tests sphereIntersectsBox", () => {
-      const c = new Box3D({ x: 0, y: 0, z: 0 }, { x: 10, y: 10, z: 10 });
+    it("tests sphereIntersectsAABB", () => {
+      const c = new AABB3D({ x: 0, y: 0, z: 0 }, { x: 10, y: 10, z: 10 });
 
-      expect(Collision3D.sphereIntersectsBox(new Sphere({ x: 13, y: 5, z: 5 }, 3), c)).toBe(true); // tangent on +X face
-      expect(Collision3D.sphereIntersectsBox(new Sphere({ x: 13, y: 5, z: 5 }, 2.9), c)).toBe(
+      expect(Collision3D.sphereIntersectsAABB(new Sphere({ x: 13, y: 5, z: 5 }, 3), c)).toBe(true); // tangent on +X face
+      expect(Collision3D.sphereIntersectsAABB(new Sphere({ x: 13, y: 5, z: 5 }, 2.9), c)).toBe(
         false,
       );
-      expect(Collision3D.sphereIntersectsBox(new Sphere({ x: 12, y: 13, z: 16 }, 7), c)).toBe(true); // tangent at corner (10,10,10) (2^2 + 3^2 + 6^2 = 7^2)
-      expect(Collision3D.sphereIntersectsBox(new Sphere({ x: 12, y: 13, z: 16 }, 6.9), c)).toBe(
+      expect(Collision3D.sphereIntersectsAABB(new Sphere({ x: 12, y: 13, z: 16 }, 7), c)).toBe(
+        true,
+      ); // tangent at corner (10,10,10) (2^2 + 3^2 + 6^2 = 7^2)
+      expect(Collision3D.sphereIntersectsAABB(new Sphere({ x: 12, y: 13, z: 16 }, 6.9), c)).toBe(
         false,
       );
       expect(
-        Collision3D.sphereIntersectsBox(
+        Collision3D.sphereIntersectsAABB(
           { center: { x: 5, y: 2, z: 2 }, radius: 1 },
           { min: { x: 0, y: 0, z: 0 }, max: { x: 4, y: 4, z: 4 } },
         ),
       ).toBe(true);
 
-      const emptyCuboid = new Box3D().makeEmpty();
+      const emptyCuboid = new AABB3D().makeEmpty();
       const emptySphere = new Sphere().makeEmpty();
-      expect(Collision3D.sphereIntersectsBox(Sphere.UNIT, emptyCuboid)).toBe(false);
-      expect(Collision3D.sphereIntersectsBox(emptySphere, c)).toBe(false);
+      expect(Collision3D.sphereIntersectsAABB(Sphere.UNIT, emptyCuboid)).toBe(false);
+      expect(Collision3D.sphereIntersectsAABB(emptySphere, c)).toBe(false);
     });
 
-    it("tests boxIntersectsBox", () => {
-      const c = new Box3D({ x: 0, y: 0, z: 0 }, { x: 10, y: 10, z: 10 });
+    it("tests aabbIntersectsAABB", () => {
+      const c = new AABB3D({ x: 0, y: 0, z: 0 }, { x: 10, y: 10, z: 10 });
 
       expect(
-        Collision3D.boxIntersectsBox(
+        Collision3D.aabbIntersectsAABB(
           c,
-          new Box3D({ x: 10, y: 10, z: 10 }, { x: 12, y: 12, z: 12 }),
+          new AABB3D({ x: 10, y: 10, z: 10 }, { x: 12, y: 12, z: 12 }),
         ),
       ).toBe(true); // touching at corner
       expect(
-        Collision3D.boxIntersectsBox(
+        Collision3D.aabbIntersectsAABB(
           c,
-          new Box3D({ x: 10.1, y: 0, z: 0 }, { x: 12, y: 10, z: 10 }),
+          new AABB3D({ x: 10.1, y: 0, z: 0 }, { x: 12, y: 10, z: 10 }),
         ),
       ).toBe(false);
       expect(
-        Collision3D.boxIntersectsBox(
+        Collision3D.aabbIntersectsAABB(
           c,
-          new Box3D({ x: 0, y: 0, z: 10.1 }, { x: 10, y: 10, z: 12 }),
+          new AABB3D({ x: 0, y: 0, z: 10.1 }, { x: 10, y: 10, z: 12 }),
         ),
       ).toBe(false);
       expect(
-        Collision3D.boxIntersectsBox(
+        Collision3D.aabbIntersectsAABB(
           { min: { x: 0, y: 0, z: 0 }, max: { x: 4, y: 4, z: 4 } },
           { min: { x: 2, y: 2, z: 2 }, max: { x: 6, y: 6, z: 6 } },
         ),
       ).toBe(true);
 
-      const empty = new Box3D().makeEmpty();
-      expect(Collision3D.boxIntersectsBox(empty, c)).toBe(false);
-      expect(Collision3D.boxIntersectsBox(c, empty)).toBe(false);
+      const empty = new AABB3D().makeEmpty();
+      expect(Collision3D.aabbIntersectsAABB(empty, c)).toBe(false);
+      expect(Collision3D.aabbIntersectsAABB(c, empty)).toBe(false);
     });
 
     it("tests cylinder, line, and triangle containment", () => {
       const s = new Sphere({ x: 0, y: 0, z: 0 }, 5);
-      const c = new Box3D({ x: -5, y: -5, z: -5 }, { x: 5, y: 5, z: 5 });
+      const c = new AABB3D({ x: -5, y: -5, z: -5 }, { x: 5, y: 5, z: 5 });
       const cyl = new Cylinder({ x: 0, y: 0, z: 0 }, 4, 8);
 
       // Sphere contains cylinder (r=3, hh=4 -> 3^2 + 4^2 = 25 = 5^2)
@@ -272,10 +286,10 @@ describe("Collision3D", () => {
         Collision3D.sphereContainsCylinder(s, new Cylinder({ x: 0, y: 0, z: 0 }, 3.1, 8)),
       ).toBe(false);
 
-      expect(Collision3D.boxContainsCylinder(c, new Cylinder({ x: 0, y: 0, z: 0 }, 5, 10))).toBe(
+      expect(Collision3D.aabbContainsCylinder(c, new Cylinder({ x: 0, y: 0, z: 0 }, 5, 10))).toBe(
         true,
       );
-      expect(Collision3D.boxContainsCylinder(c, new Cylinder({ x: 0, y: 0, z: 0 }, 5.1, 10))).toBe(
+      expect(Collision3D.aabbContainsCylinder(c, new Cylinder({ x: 0, y: 0, z: 0 }, 5.1, 10))).toBe(
         false,
       );
 
@@ -290,9 +304,9 @@ describe("Collision3D", () => {
         true,
       );
       expect(
-        Collision3D.cylinderContainsBox(
+        Collision3D.cylinderContainsAABB(
           cyl,
-          new Box3D({ x: -2, y: -4, z: -2 }, { x: 2, y: 4, z: 2 }),
+          new AABB3D({ x: -2, y: -4, z: -2 }, { x: 2, y: 4, z: 2 }),
         ),
       ).toBe(true);
       expect(
@@ -315,7 +329,7 @@ describe("Collision3D", () => {
         ),
       ).toBe(true);
       expect(
-        Collision3D.boxContainsTriangle(
+        Collision3D.aabbContainsTriangle(
           c,
           new Triangle3D({ x: 0, y: 0, z: 0 }, { x: 5, y: 0, z: 0 }, { x: 0, y: 5, z: 0 }),
         ),
@@ -324,7 +338,7 @@ describe("Collision3D", () => {
 
     it("tests cylinder, plane, line, triangle, and ray intersections and hit points", () => {
       const s = new Sphere({ x: 0, y: 0, z: -5 }, 2);
-      const c = new Box3D({ x: -2, y: -2, z: -7 }, { x: 2, y: 2, z: -3 });
+      const c = new AABB3D({ x: -2, y: -2, z: -7 }, { x: 2, y: 2, z: -3 });
       const cyl = new Cylinder({ x: 0, y: 0, z: -5 }, 2, 4);
       const plane = new Plane({ x: 0, y: 0, z: 1 }, 5); // z = -5
       const tri = new Triangle3D(
@@ -341,14 +355,14 @@ describe("Collision3D", () => {
         Collision3D.cylinderIntersectsCylinder(cyl, new Cylinder({ x: 4.1, y: 0, z: -5 }, 2, 4)),
       ).toBe(false);
       expect(Collision3D.cylinderIntersectsSphere(cyl, s)).toBe(true);
-      expect(Collision3D.cylinderIntersectsBox(cyl, c)).toBe(true);
+      expect(Collision3D.cylinderIntersectsAABB(cyl, c)).toBe(true);
 
       // Plane intersections
       expect(Collision3D.planeIntersectsSphere(plane, s)).toBe(true);
       expect(Collision3D.planeIntersectsSphere(plane, new Sphere({ x: 0, y: 0, z: 0 }, 2))).toBe(
         false,
       );
-      expect(Collision3D.planeIntersectsBox(plane, c)).toBe(true);
+      expect(Collision3D.planeIntersectsAABB(plane, c)).toBe(true);
       expect(Collision3D.planeIntersectsCylinder(plane, cyl)).toBe(true);
       expect(
         Collision3D.planeIntersectsSegment(
@@ -373,11 +387,11 @@ describe("Collision3D", () => {
 
       // Triangle intersections
       expect(Collision3D.triangleIntersectsSphere(tri, s)).toBe(true);
-      expect(Collision3D.triangleIntersectsBox(tri, c)).toBe(true);
+      expect(Collision3D.triangleIntersectsAABB(tri, c)).toBe(true);
       expect(
-        Collision3D.triangleIntersectsBox(
+        Collision3D.triangleIntersectsAABB(
           tri,
-          new Box3D({ x: 10, y: 10, z: 10 }, { x: 12, y: 12, z: 12 }),
+          new AABB3D({ x: 10, y: 10, z: 10 }, { x: 12, y: 12, z: 12 }),
         ),
       ).toBe(false);
 
@@ -394,8 +408,8 @@ describe("Collision3D", () => {
         true,
       );
 
-      expect(Collision3D.rayIntersectsBox(ray, c)).toBe(true);
-      expect(Collision3D.rayIntersectBox(ray, c)?.approxEquals({ x: 0, y: 0, z: -3 })).toBe(true);
+      expect(Collision3D.rayIntersectsAABB(ray, c)).toBe(true);
+      expect(Collision3D.rayIntersectAABB(ray, c)?.approxEquals({ x: 0, y: 0, z: -3 })).toBe(true);
 
       expect(Collision3D.rayIntersectsCylinder(ray, cyl)).toBe(true);
       expect(Collision3D.rayIntersectCylinder(ray, cyl)?.approxEquals({ x: 0, y: 0, z: -3 })).toBe(
@@ -427,8 +441,8 @@ describe("Collision3D", () => {
       expect(Collision3D.segmentIntersectSphere(seg, s)?.approxEquals({ x: 0, y: 0, z: -3 })).toBe(
         true,
       );
-      expect(Collision3D.segmentIntersectsBox(seg, c)).toBe(true);
-      expect(Collision3D.segmentIntersectBox(seg, c)?.approxEquals({ x: 0, y: 0, z: -3 })).toBe(
+      expect(Collision3D.segmentIntersectsAABB(seg, c)).toBe(true);
+      expect(Collision3D.segmentIntersectAABB(seg, c)?.approxEquals({ x: 0, y: 0, z: -3 })).toBe(
         true,
       );
       expect(Collision3D.segmentIntersectsCylinder(seg, cyl)).toBe(true);
@@ -456,8 +470,8 @@ describe("Collision3D", () => {
         true,
       );
       expect(
-        Collision3D.boxContainsCapsule(
-          new Box3D({ x: -2, y: -4, z: -2 }, { x: 2, y: 4, z: 2 }),
+        Collision3D.aabbContainsCapsule(
+          new AABB3D({ x: -2, y: -4, z: -2 }, { x: 2, y: 4, z: 2 }),
           cap,
         ),
       ).toBe(true);
@@ -544,21 +558,21 @@ describe("Collision3D", () => {
         Collision3D.frustumIntersectsSphere(frustum, new Sphere({ x: 0, y: 0, z: 2 }, 1)),
       ).toBe(false);
       expect(
-        Collision3D.frustumContainsBox(
+        Collision3D.frustumContainsAABB(
           frustum,
-          new Box3D({ x: -1, y: -1, z: -6 }, { x: 1, y: 1, z: -4 }),
+          new AABB3D({ x: -1, y: -1, z: -6 }, { x: 1, y: 1, z: -4 }),
         ),
       ).toBe(true);
       expect(
-        Collision3D.frustumIntersectsBox(
+        Collision3D.frustumIntersectsAABB(
           frustum,
-          new Box3D({ x: -1, y: -1, z: -2 }, { x: 1, y: 1, z: 2 }),
+          new AABB3D({ x: -1, y: -1, z: -2 }, { x: 1, y: 1, z: 2 }),
         ),
       ).toBe(true);
       expect(
-        Collision3D.frustumIntersectsBox(
+        Collision3D.frustumIntersectsAABB(
           frustum,
-          new Box3D({ x: 20, y: 20, z: -5 }, { x: 25, y: 25, z: -3 }),
+          new AABB3D({ x: 20, y: 20, z: -5 }, { x: 25, y: 25, z: -3 }),
         ),
       ).toBe(false);
       expect(
@@ -573,7 +587,7 @@ describe("Collision3D", () => {
       // Origin at z = -10 pointing along -Z: targets at z = -5 are at negative t!
       const line = new Line3D({ x: 0, y: 0, z: -10 }, { x: 0, y: 0, z: -1 });
       const s = new Sphere({ x: 0, y: 0, z: -5 }, 2);
-      const c = new Box3D({ x: -2, y: -2, z: -7 }, { x: 2, y: 2, z: -3 });
+      const c = new AABB3D({ x: -2, y: -2, z: -7 }, { x: 2, y: 2, z: -3 });
       const cyl = new Cylinder({ x: 0, y: 0, z: -5 }, 2, 4);
       const plane = new Plane({ x: 0, y: 0, z: 1 }, 5); // z = -5
       const tri = new Triangle3D(
@@ -606,11 +620,13 @@ describe("Collision3D", () => {
         ),
       ).toBe(false);
 
-      // Box3D
-      expect(Collision3D.lineIntersectsBox(line, c)).toBe(true);
-      expect(Collision3D.lineIntersectBox(line, c)?.approxEquals({ x: 0, y: 0, z: -3 })).toBe(true);
+      // AABB3D
+      expect(Collision3D.lineIntersectsAABB(line, c)).toBe(true);
+      expect(Collision3D.lineIntersectAABB(line, c)?.approxEquals({ x: 0, y: 0, z: -3 })).toBe(
+        true,
+      );
       expect(
-        Collision3D.lineIntersectsBox(new Line3D({ x: 5, y: 0, z: 0 }, { x: 0, y: 0, z: -1 }), c),
+        Collision3D.lineIntersectsAABB(new Line3D({ x: 5, y: 0, z: 0 }, { x: 0, y: 0, z: -1 }), c),
       ).toBe(false);
 
       // Cylinder
@@ -718,7 +734,7 @@ describe("Collision3D", () => {
         Collision3D.obbContainsOBB(obb, new OBB3D({ x: 0, y: 0, z: 0 }, { x: 5, y: 1, z: 1 }, q45)),
       ).toBe(false);
       expect(
-        Collision3D.obbContainsBox(obb, new Box3D({ x: -1, y: -1, z: -1 }, { x: 1, y: 1, z: 1 })),
+        Collision3D.obbContainsAABB(obb, new AABB3D({ x: -1, y: -1, z: -1 }, { x: 1, y: 1, z: 1 })),
       ).toBe(true);
       expect(Collision3D.obbContainsSphere(obb, new Sphere({ x: 0, y: 0, z: 0 }, 1.5))).toBe(true);
       expect(Collision3D.obbContainsSphere(obb, new Sphere({ x: 0, y: 0, z: 0 }, 2.5))).toBe(false);
@@ -750,8 +766,8 @@ describe("Collision3D", () => {
       // Reverse containment
       const smallObb = new OBB3D({ x: 0, y: 0, z: -5 }, { x: 0.5, y: 0.5, z: 0.5 }, q45);
       expect(
-        Collision3D.boxContainsOBB(
-          new Box3D({ x: -2, y: -2, z: -7 }, { x: 2, y: 2, z: -3 }),
+        Collision3D.aabbContainsOBB(
+          new AABB3D({ x: -2, y: -2, z: -7 }, { x: 2, y: 2, z: -3 }),
           smallObb,
         ),
       ).toBe(true);
@@ -790,7 +806,10 @@ describe("Collision3D", () => {
         Collision3D.obbIntersectsOBB(obb, new OBB3D({ x: 10, y: 0, z: 0 }, { x: 1, y: 1, z: 1 })),
       ).toBe(false);
       expect(
-        Collision3D.obbIntersectsBox(obb, new Box3D({ x: 1, y: -1, z: -3 }, { x: 3, y: 1, z: -1 })),
+        Collision3D.obbIntersectsAABB(
+          obb,
+          new AABB3D({ x: 1, y: -1, z: -3 }, { x: 3, y: 1, z: -1 }),
+        ),
       ).toBe(true);
       expect(Collision3D.obbIntersectsSphere(obb, new Sphere({ x: 3, y: 0, z: -3 }, 1))).toBe(true);
       expect(Collision3D.obbIntersectsSphere(obb, new Sphere({ x: 10, y: 0, z: 0 }, 1))).toBe(
@@ -882,9 +901,9 @@ describe("Collision3D", () => {
         Collision3D.orientedCapsuleContainsSphere(cap, new Sphere({ x: 0, y: 0, z: -5 }, 0.5)),
       ).toBe(true);
       expect(
-        Collision3D.orientedCapsuleContainsBox(
+        Collision3D.orientedCapsuleContainsAABB(
           cap,
-          new Box3D({ x: -0.5, y: -1, z: -5.5 }, { x: 0.5, y: 1, z: -4.5 }),
+          new AABB3D({ x: -0.5, y: -1, z: -5.5 }, { x: 0.5, y: 1, z: -4.5 }),
         ),
       ).toBe(true);
       expect(
@@ -921,8 +940,8 @@ describe("Collision3D", () => {
         Collision3D.sphereContainsOrientedCapsule(new Sphere({ x: 0, y: 0, z: -5 }, 4), cap),
       ).toBe(true);
       expect(
-        Collision3D.boxContainsOrientedCapsule(
-          new Box3D({ x: -2, y: -4, z: -7 }, { x: 2, y: 4, z: -3 }),
+        Collision3D.aabbContainsOrientedCapsule(
+          new AABB3D({ x: -2, y: -4, z: -7 }, { x: 2, y: 4, z: -3 }),
           cap,
         ),
       ).toBe(true);
@@ -964,15 +983,15 @@ describe("Collision3D", () => {
         ),
       ).toBe(true);
       expect(
-        Collision3D.orientedCapsuleIntersectsBox(
+        Collision3D.orientedCapsuleIntersectsAABB(
           cap,
-          new Box3D({ x: 0.5, y: -1, z: -6 }, { x: 3, y: 1, z: -4 }),
+          new AABB3D({ x: 0.5, y: -1, z: -6 }, { x: 3, y: 1, z: -4 }),
         ),
       ).toBe(true);
       expect(
-        Collision3D.orientedCapsuleIntersectsBox(
+        Collision3D.orientedCapsuleIntersectsAABB(
           cap,
-          new Box3D({ x: 3, y: -1, z: -6 }, { x: 5, y: 1, z: -4 }),
+          new AABB3D({ x: 3, y: -1, z: -6 }, { x: 5, y: 1, z: -4 }),
         ),
       ).toBe(false);
       expect(Collision3D.frustumIntersectsOrientedCapsule(frustum, cap)).toBe(true);
@@ -1024,14 +1043,14 @@ describe("Collision3D", () => {
       expect(Collision3D.bezierContainsPoint(curve, { x: 0, y: 3, z: -5 })).toBe(false);
 
       expect(
-        Collision3D.boxContainsBezier(
-          new Box3D({ x: -2, y: 0, z: -6 }, { x: 2, y: 1.6, z: -4 }),
+        Collision3D.aabbContainsBezier(
+          new AABB3D({ x: -2, y: 0, z: -6 }, { x: 2, y: 1.6, z: -4 }),
           curve,
         ),
       ).toBe(true);
       expect(
-        Collision3D.boxContainsBezier(
-          new Box3D({ x: -2, y: 0, z: -6 }, { x: 2, y: 1, z: -4 }),
+        Collision3D.aabbContainsBezier(
+          new AABB3D({ x: -2, y: 0, z: -6 }, { x: 2, y: 1, z: -4 }),
           curve,
         ),
       ).toBe(false);
@@ -1088,9 +1107,9 @@ describe("Collision3D", () => {
         Collision3D.bezierIntersectsSphere(curve, new Sphere({ x: 0, y: 5, z: -5 }, 0.5)),
       ).toBe(false);
       expect(
-        Collision3D.bezierIntersectsBox(
+        Collision3D.bezierIntersectsAABB(
           curve,
-          new Box3D({ x: -0.5, y: 1, z: -6 }, { x: 0.5, y: 2, z: -4 }),
+          new AABB3D({ x: -0.5, y: 1, z: -6 }, { x: 0.5, y: 2, z: -4 }),
         ),
       ).toBe(true);
       expect(
@@ -1189,7 +1208,7 @@ describe("Collision3D", () => {
   });
 
   describe("ConvexMesh", () => {
-    const unitCube = ConvexMesh.fromBox(new Box3D({ x: -1, y: -1, z: -1 }, { x: 1, y: 1, z: 1 }));
+    const unitCube = ConvexMesh.fromAABB(new AABB3D({ x: -1, y: -1, z: -1 }, { x: 1, y: 1, z: 1 }));
 
     it("tests containment queries", () => {
       expect(Collision3D.convexMeshContainsPoint(unitCube, { x: 0, y: 0, z: 0 })).toBe(true);
@@ -1204,27 +1223,27 @@ describe("Collision3D", () => {
       ).toBe(false);
 
       expect(
-        Collision3D.convexMeshContainsBox(
+        Collision3D.convexMeshContainsAABB(
           unitCube,
-          new Box3D({ x: -0.5, y: -0.5, z: -0.5 }, { x: 0.5, y: 0.5, z: 0.5 }),
+          new AABB3D({ x: -0.5, y: -0.5, z: -0.5 }, { x: 0.5, y: 0.5, z: 0.5 }),
         ),
       ).toBe(true);
       expect(
-        Collision3D.convexMeshContainsBox(
+        Collision3D.convexMeshContainsAABB(
           unitCube,
-          new Box3D({ x: -0.5, y: -0.5, z: -0.5 }, { x: 1.5, y: 0.5, z: 0.5 }),
+          new AABB3D({ x: -0.5, y: -0.5, z: -0.5 }, { x: 1.5, y: 0.5, z: 0.5 }),
         ),
       ).toBe(false);
 
-      const smallCube = ConvexMesh.fromBox(
-        new Box3D({ x: -0.5, y: -0.5, z: -0.5 }, { x: 0.5, y: 0.5, z: 0.5 }),
+      const smallCube = ConvexMesh.fromAABB(
+        new AABB3D({ x: -0.5, y: -0.5, z: -0.5 }, { x: 0.5, y: 0.5, z: 0.5 }),
       );
       expect(Collision3D.convexMeshContainsConvexMesh(unitCube, smallCube)).toBe(true);
       expect(Collision3D.convexMeshContainsConvexMesh(smallCube, unitCube)).toBe(false);
 
       expect(
-        Collision3D.boxContainsConvexMesh(
-          new Box3D({ x: -2, y: -2, z: -2 }, { x: 2, y: 2, z: 2 }),
+        Collision3D.aabbContainsConvexMesh(
+          new AABB3D({ x: -2, y: -2, z: -2 }, { x: 2, y: 2, z: 2 }),
           unitCube,
         ),
       ).toBe(true);
@@ -1256,9 +1275,9 @@ describe("Collision3D", () => {
         Collision3D.convexMeshIntersectsSphere(rotated, new Sphere({ x: 3, y: 0, z: 0 }, 0.5)),
       ).toBe(false);
       expect(
-        Collision3D.convexMeshIntersectsBox(
+        Collision3D.convexMeshIntersectsAABB(
           rotated,
-          new Box3D({ x: 1, y: -0.5, z: -0.5 }, { x: 2, y: 0.5, z: 0.5 }),
+          new AABB3D({ x: 1, y: -0.5, z: -0.5 }, { x: 2, y: 0.5, z: 0.5 }),
         ),
       ).toBe(true);
       expect(
@@ -1350,7 +1369,7 @@ describe("Collision3D", () => {
     });
   });
 
-  describe("Mesh", () => {
+  describe("TriangleMesh", () => {
     // Closed concave L-shaped mesh in [0,2]x[0,2]x[0,1] with notch at (1,2)x(1,2)
     const verts = [
       new Vec3(0, 0, 0),
@@ -1371,79 +1390,88 @@ describe("Collision3D", () => {
       1, 2, 8, 1, 8, 7, 2, 3, 9, 2, 9, 8, 3, 4, 10, 3, 10, 9, 4, 5, 11, 4, 11, 10, 5, 0, 6, 5, 6,
       11,
     ];
-    const lMesh = Mesh.fromVertices(verts, indices);
+    const lMesh = TriangleMesh.fromVertices(verts, indices);
 
     it("tests containment and intersections including concave notch", () => {
-      expect(Collision3D.meshContainsPoint(lMesh, { x: 0.5, y: 0.5, z: 0.5 })).toBe(true);
-      expect(Collision3D.meshContainsPoint(lMesh, { x: 1.5, y: 1.5, z: 0.5 })).toBe(false);
+      expect(Collision3D.triangleMeshContainsPoint(lMesh, { x: 0.5, y: 0.5, z: 0.5 })).toBe(true);
+      expect(Collision3D.triangleMeshContainsPoint(lMesh, { x: 1.5, y: 1.5, z: 0.5 })).toBe(false);
 
       expect(
-        Collision3D.boxContainsMesh(new Box3D({ x: 0, y: 0, z: 0 }, { x: 2, y: 2, z: 1 }), lMesh),
+        Collision3D.aabbContainsTriangleMesh(
+          new AABB3D({ x: 0, y: 0, z: 0 }, { x: 2, y: 2, z: 1 }),
+          lMesh,
+        ),
       ).toBe(true);
 
       // Sphere sitting inside the concave notch (radius 0.4 at (1.5, 1.5, 0.5)) does NOT intersect L!
       expect(
-        Collision3D.meshIntersectsSphere(lMesh, new Sphere({ x: 1.5, y: 1.5, z: 0.5 }, 0.4)),
+        Collision3D.triangleMeshIntersectsSphere(
+          lMesh,
+          new Sphere({ x: 1.5, y: 1.5, z: 0.5 }, 0.4),
+        ),
       ).toBe(false);
       // Larger sphere in the notch (radius 0.6) DOES intersect L!
       expect(
-        Collision3D.meshIntersectsSphere(lMesh, new Sphere({ x: 1.5, y: 1.5, z: 0.5 }, 0.6)),
+        Collision3D.triangleMeshIntersectsSphere(
+          lMesh,
+          new Sphere({ x: 1.5, y: 1.5, z: 0.5 }, 0.6),
+        ),
       ).toBe(true);
 
       // Box inside the notch does not intersect L
       expect(
-        Collision3D.meshIntersectsBox(
+        Collision3D.triangleMeshIntersectsAABB(
           lMesh,
-          new Box3D({ x: 1.2, y: 1.2, z: 0.2 }, { x: 1.8, y: 1.8, z: 0.8 }),
+          new AABB3D({ x: 1.2, y: 1.2, z: 0.2 }, { x: 1.8, y: 1.8, z: 0.8 }),
         ),
       ).toBe(false);
       // Box inside bottom arm intersects L (via containment fallback)
       expect(
-        Collision3D.meshIntersectsBox(
+        Collision3D.triangleMeshIntersectsAABB(
           lMesh,
-          new Box3D({ x: 0.2, y: 0.2, z: 0.2 }, { x: 0.4, y: 0.4, z: 0.4 }),
+          new AABB3D({ x: 0.2, y: 0.2, z: 0.2 }, { x: 0.4, y: 0.4, z: 0.4 }),
         ),
       ).toBe(true);
 
       // ConvexMesh in notch vs overlapping arm
-      const notchCube = ConvexMesh.fromBox(
-        new Box3D({ x: 1.2, y: 1.2, z: 0.2 }, { x: 1.8, y: 1.8, z: 0.8 }),
+      const notchCube = ConvexMesh.fromAABB(
+        new AABB3D({ x: 1.2, y: 1.2, z: 0.2 }, { x: 1.8, y: 1.8, z: 0.8 }),
       );
-      const armCube = ConvexMesh.fromBox(
-        new Box3D({ x: 0.2, y: 0.2, z: 0.2 }, { x: 0.8, y: 0.8, z: 0.8 }),
+      const armCube = ConvexMesh.fromAABB(
+        new AABB3D({ x: 0.2, y: 0.2, z: 0.2 }, { x: 0.8, y: 0.8, z: 0.8 }),
       );
-      expect(Collision3D.meshIntersectsConvexMesh(lMesh, notchCube)).toBe(false);
-      expect(Collision3D.meshIntersectsConvexMesh(lMesh, armCube)).toBe(true);
+      expect(Collision3D.triangleMeshIntersectsConvexMesh(lMesh, notchCube)).toBe(false);
+      expect(Collision3D.triangleMeshIntersectsConvexMesh(lMesh, armCube)).toBe(true);
 
-      // Mesh vs Mesh
-      const shiftedL = Mesh.translate(lMesh, { x: 1.5, y: 1.5, z: 0 });
-      expect(Collision3D.meshIntersectsMesh(lMesh, shiftedL)).toBe(false);
-      const overlapL = Mesh.translate(lMesh, { x: 0.5, y: 0.5, z: 0 });
-      expect(Collision3D.meshIntersectsMesh(lMesh, overlapL)).toBe(true);
+      // TriangleMesh vs TriangleMesh
+      const shiftedL = TriangleMesh.translate(lMesh, { x: 1.5, y: 1.5, z: 0 });
+      expect(Collision3D.triangleMeshIntersectsTriangleMesh(lMesh, shiftedL)).toBe(false);
+      const overlapL = TriangleMesh.translate(lMesh, { x: 0.5, y: 0.5, z: 0 });
+      expect(Collision3D.triangleMeshIntersectsTriangleMesh(lMesh, overlapL)).toBe(true);
 
       // Ray / Segment / Line hits
-      const rayHit = Collision3D.rayIntersectMesh(
+      const rayHit = Collision3D.rayIntersectTriangleMesh(
         new Ray3D({ x: 3, y: 1.5, z: 0.5 }, { x: -1, y: 0, z: 0 }),
         lMesh,
       );
       // Passes through the empty notch and hits the inner vertical wall at x = 1
       expect(rayHit?.approxEquals({ x: 1, y: 1.5, z: 0.5 })).toBe(true);
 
-      const segHit = Collision3D.segmentIntersectMesh(
+      const segHit = Collision3D.segmentIntersectTriangleMesh(
         new Segment3D({ x: 1.5, y: 1.5, z: 0.5 }, { x: 0.5, y: 1.5, z: 0.5 }),
         lMesh,
       );
       expect(segHit?.approxEquals({ x: 1, y: 1.5, z: 0.5 })).toBe(true);
 
-      // Segment completely inside bottom arm still returns true for segmentIntersectsMesh
+      // Segment completely inside bottom arm still returns true for segmentIntersectsTriangleMesh
       expect(
-        Collision3D.segmentIntersectsMesh(
+        Collision3D.segmentIntersectsTriangleMesh(
           new Segment3D({ x: 0.2, y: 0.2, z: 0.5 }, { x: 0.8, y: 0.2, z: 0.5 }),
           lMesh,
         ),
       ).toBe(true);
 
-      const lineHit = Collision3D.lineIntersectMesh(
+      const lineHit = Collision3D.lineIntersectTriangleMesh(
         new Line3D({ x: 3, y: 1.5, z: 0.5 }, { x: -1, y: 0, z: 0 }),
         lMesh,
       );

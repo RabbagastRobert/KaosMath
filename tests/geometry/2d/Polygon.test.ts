@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { Polygon } from "../../../src/geometry/2d/Polygon.js";
-import { Box2D } from "../../../src/geometry/2d/Box2D.js";
-import { Mat3 } from "../../../src/matrix/Mat3.js";
+import { AABB2D } from "../../../src/geometry/2d/AABB2D.js";
+import { Mat3 } from "../../../src/linear/Mat3.js";
 import { Transform2D } from "../../../src/transform/Transform2D.js";
 
 describe("Polygon", () => {
@@ -15,7 +15,7 @@ describe("Polygon", () => {
     expect(empty.perimeter()).toBe(0);
     expect(empty.signedDistanceToPoint({ x: 0, y: 0 })).toBe(Infinity);
 
-    const rectPoly = Polygon.fromBox(new Box2D({ x: 0, y: 0 }, { x: 4, y: 2 }));
+    const rectPoly = Polygon.fromAABB(new AABB2D({ x: 0, y: 0 }, { x: 4, y: 2 }));
     expect(rectPoly.vertexCount()).toBe(4);
     expect(rectPoly.isCounterClockwise()).toBe(true);
     expect(rectPoly.isClockwise()).toBe(false);
@@ -88,7 +88,7 @@ describe("Polygon", () => {
 
     // Transforms
     const moved = Polygon.transformByTransform2D(
-      Polygon.fromBox(new Box2D({ x: 0, y: 0 }, { x: 2, y: 2 })),
+      Polygon.fromAABB(new AABB2D({ x: 0, y: 0 }, { x: 2, y: 2 })),
       new Transform2D({ x: 10, y: 5 }, 0, { x: 2, y: 2 }),
     );
     expect(moved.area()).toBeCloseTo(16);

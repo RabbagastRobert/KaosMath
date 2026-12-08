@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import { Sphere } from "../../../src/geometry/3d/Sphere.js";
-import { Mat4 } from "../../../src/matrix/Mat4.js";
-import { Quat } from "../../../src/transform/Quat.js";
+import { Mat4 } from "../../../src/linear/Mat4.js";
+import { Quat } from "../../../src/linear/Quat.js";
 import { Transform3D } from "../../../src/transform/Transform3D.js";
-import { Vec3 } from "../../../src/vector/Vec3.js";
+import { Vec3 } from "../../../src/linear/Vec3.js";
 
 describe("Sphere", () => {
   describe("construction and constants", () => {

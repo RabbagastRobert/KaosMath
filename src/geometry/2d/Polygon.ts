@@ -1,12 +1,12 @@
-import type { ReadonlyMat3 } from "../../matrix/Mat3.js";
+import type { ReadonlyMat3 } from "../../linear/Mat3.js";
 import type { ReadonlyTransform2D } from "../../transform/Transform2D.js";
-import type { MutableArrayLike } from "../../utils.js";
-import type { ReadonlyVec2, Vec2Like } from "../../vector/Vec2.js";
-import { Vec2 } from "../../vector/Vec2.js";
-import type { ReadonlyBox2D } from "./Box2D.js";
-import { Box2D } from "./Box2D.js";
+import type { MutableArrayLike } from "../../types.js";
+import type { ReadonlyVec2, Vec2Like } from "../../linear/Vec2.js";
+import { Vec2 } from "../../linear/Vec2.js";
+import type { ReadonlyAABB2D } from "./AABB2D.js";
+import { AABB2D } from "./AABB2D.js";
 import { Triangle2D } from "./Triangle2D.js";
-import { EPSILON } from "../../utils.js";
+import { EPSILON } from "../../scalar.js";
 
 /** A mutable 2D polygon-like object with an ordered array of `vertices`. */
 export interface PolygonLike {
@@ -278,8 +278,8 @@ export class Polygon implements PolygonLike {
     return this;
   }
 
-  /** Sets this polygon to the CCW 4-vertex representation of `Box2D` `r` (empty if `r` is empty). */
-  fromBox(r: ReadonlyBox2D): this {
+  /** Sets this polygon to the CCW 4-vertex representation of `AABB2D` `r` (empty if `r` is empty). */
+  fromAABB(r: ReadonlyAABB2D): this {
     if (r.max.x < r.min.x || r.max.y < r.min.y) {
       return this.makeEmpty();
     }
@@ -388,8 +388,8 @@ export class Polygon implements PolygonLike {
     return Polygon.getCentroid(this, out);
   }
 
-  /** Writes the tight axis-aligned bounding `Box2D` of this polygon into `out`. */
-  getBounds(out = new Box2D()): Box2D {
+  /** Writes the tight axis-aligned bounding `AABB2D` of this polygon into `out`. */
+  getBounds(out = new AABB2D()): AABB2D {
     return Polygon.getBounds(this, out);
   }
 
@@ -615,9 +615,9 @@ export class Polygon implements PolygonLike {
     return out.fromRegular(center, radius, sides, startAngle);
   }
 
-  /** Creates a CCW 4-vertex polygon from `Box2D` `r` into `out`. */
-  static fromBox(r: ReadonlyBox2D, out = new Polygon()): Polygon {
-    return out.fromBox(r);
+  /** Creates a CCW 4-vertex polygon from `AABB2D` `r` into `out`. */
+  static fromAABB(r: ReadonlyAABB2D, out = new Polygon()): Polygon {
+    return out.fromAABB(r);
   }
 
   /** Computes the CCW convex hull of `points` into `out`. */
@@ -717,8 +717,8 @@ export class Polygon implements PolygonLike {
     return out.set(cx * inv, cy * inv);
   }
 
-  /** Writes the tight axis-aligned bounding `Box2D` of `p` into `out`. */
-  static getBounds(p: ReadonlyPolygon, out = new Box2D()): Box2D {
+  /** Writes the tight axis-aligned bounding `AABB2D` of `p` into `out`. */
+  static getBounds(p: ReadonlyPolygon, out = new AABB2D()): AABB2D {
     return out.fromPoints(p.vertices);
   }
 

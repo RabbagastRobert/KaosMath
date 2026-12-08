@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { Frustum } from "../../../src/geometry/3d/Frustum.js";
-import { Mat4 } from "../../../src/matrix/Mat4.js";
+import { Mat4 } from "../../../src/linear/Mat4.js";
 
 describe("Frustum", () => {
   it("constructs default unit frustum, freezes UNIT, and supports buffer interop", () => {

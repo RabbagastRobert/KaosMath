@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { Collision2D } from "../../src/collision/Collision2D.js";
-import { Bezier2D } from "../../src/geometry/2d/Bezier2D.js";
-import { Box2D } from "../../src/geometry/2d/Box2D.js";
+import { Collision2D } from "../../src/collision/index.js";
+import { Bezier2D } from "../../src/curves/Bezier2D.js";
+import { AABB2D } from "../../src/geometry/2d/AABB2D.js";
 import { Capsule2D } from "../../src/geometry/2d/Capsule2D.js";
 import { Circle } from "../../src/geometry/2d/Circle.js";
 import { Ellipse } from "../../src/geometry/2d/Ellipse.js";
@@ -13,7 +13,7 @@ import { Polygon } from "../../src/geometry/2d/Polygon.js";
 import { Ray2D } from "../../src/geometry/2d/Ray2D.js";
 import { Segment2D } from "../../src/geometry/2d/Segment2D.js";
 import { Triangle2D } from "../../src/geometry/2d/Triangle2D.js";
-import { Vec2 } from "../../src/vector/Vec2.js";
+import { Vec2 } from "../../src/linear/Vec2.js";
 
 describe("Collision2D", () => {
   describe("containment", () => {
@@ -51,99 +51,105 @@ describe("Collision2D", () => {
       expect(Collision2D.circleContainsCircle(c, empty)).toBe(false);
     });
 
-    it("tests circleContainsBox", () => {
+    it("tests circleContainsAABB", () => {
       const c = new Circle({ x: 0, y: 0 }, 5);
 
       // Strictly inside
-      expect(Collision2D.circleContainsBox(c, new Box2D({ x: -2, y: -2 }, { x: 2, y: 2 }))).toBe(
+      expect(Collision2D.circleContainsAABB(c, new AABB2D({ x: -2, y: -2 }, { x: 2, y: 2 }))).toBe(
         true,
       );
       // All 4 corners on perimeter (3^2 + 4^2 = 5^2)
-      expect(Collision2D.circleContainsBox(c, new Box2D({ x: -3, y: -4 }, { x: 3, y: 4 }))).toBe(
+      expect(Collision2D.circleContainsAABB(c, new AABB2D({ x: -3, y: -4 }, { x: 3, y: 4 }))).toBe(
         true,
       );
       // Off-center rect with farthest corner on perimeter
-      expect(Collision2D.circleContainsBox(c, new Box2D({ x: 1, y: 1 }, { x: 3, y: 4 }))).toBe(
+      expect(Collision2D.circleContainsAABB(c, new AABB2D({ x: 1, y: 1 }, { x: 3, y: 4 }))).toBe(
         true,
       );
       // One corner protrudes outside
-      expect(Collision2D.circleContainsBox(c, new Box2D({ x: -3, y: -4 }, { x: 3.01, y: 4 }))).toBe(
-        false,
-      );
-      expect(Collision2D.circleContainsBox(c, new Box2D({ x: -4, y: -4 }, { x: 3, y: 4 }))).toBe(
+      expect(
+        Collision2D.circleContainsAABB(c, new AABB2D({ x: -3, y: -4 }, { x: 3.01, y: 4 })),
+      ).toBe(false);
+      expect(Collision2D.circleContainsAABB(c, new AABB2D({ x: -4, y: -4 }, { x: 3, y: 4 }))).toBe(
         false,
       );
       // Zero-area rect (point) inside and outside
-      expect(Collision2D.circleContainsBox(c, new Box2D({ x: 5, y: 0 }, { x: 5, y: 0 }))).toBe(
+      expect(Collision2D.circleContainsAABB(c, new AABB2D({ x: 5, y: 0 }, { x: 5, y: 0 }))).toBe(
         true,
       );
-      expect(Collision2D.circleContainsBox(c, new Box2D({ x: 5.1, y: 0 }, { x: 5.1, y: 0 }))).toBe(
-        false,
-      );
+      expect(
+        Collision2D.circleContainsAABB(c, new AABB2D({ x: 5.1, y: 0 }, { x: 5.1, y: 0 })),
+      ).toBe(false);
 
       // Structural inputs
       expect(
-        Collision2D.circleContainsBox(
+        Collision2D.circleContainsAABB(
           { center: { x: 10, y: 10 }, radius: 5 },
           { min: { x: 7, y: 6 }, max: { x: 13, y: 14 } },
         ),
       ).toBe(true);
 
       const emptyCircle = new Circle().makeEmpty();
-      const emptyRect = new Box2D().makeEmpty();
-      expect(Collision2D.circleContainsBox(emptyCircle, Box2D.UNIT)).toBe(false);
-      expect(Collision2D.circleContainsBox(c, emptyRect)).toBe(false);
+      const emptyRect = new AABB2D().makeEmpty();
+      expect(Collision2D.circleContainsAABB(emptyCircle, AABB2D.UNIT)).toBe(false);
+      expect(Collision2D.circleContainsAABB(c, emptyRect)).toBe(false);
     });
 
-    it("tests boxContainsPoint", () => {
-      const r = new Box2D({ x: 0, y: 0 }, { x: 10, y: 10 });
+    it("tests aabbContainsPoint", () => {
+      const r = new AABB2D({ x: 0, y: 0 }, { x: 10, y: 10 });
 
-      expect(Collision2D.boxContainsPoint(r, { x: 5, y: 5 })).toBe(true);
-      expect(Collision2D.boxContainsPoint(r, { x: 10, y: 10 })).toBe(true);
-      expect(Collision2D.boxContainsPoint(r, { x: 10.1, y: 5 })).toBe(false);
+      expect(Collision2D.aabbContainsPoint(r, { x: 5, y: 5 })).toBe(true);
+      expect(Collision2D.aabbContainsPoint(r, { x: 10, y: 10 })).toBe(true);
+      expect(Collision2D.aabbContainsPoint(r, { x: 10.1, y: 5 })).toBe(false);
 
       expect(
-        Collision2D.boxContainsPoint({ min: { x: 0, y: 0 }, max: { x: 4, y: 4 } }, { x: 2, y: 2 }),
+        Collision2D.aabbContainsPoint({ min: { x: 0, y: 0 }, max: { x: 4, y: 4 } }, { x: 2, y: 2 }),
       ).toBe(true);
 
-      const empty = new Box2D().makeEmpty();
-      expect(Collision2D.boxContainsPoint(empty, { x: 0, y: 0 })).toBe(false);
+      const empty = new AABB2D().makeEmpty();
+      expect(Collision2D.aabbContainsPoint(empty, { x: 0, y: 0 })).toBe(false);
     });
 
-    it("tests boxContainsBox", () => {
-      const r = new Box2D({ x: 0, y: 0 }, { x: 10, y: 10 });
+    it("tests aabbContainsAABB", () => {
+      const r = new AABB2D({ x: 0, y: 0 }, { x: 10, y: 10 });
 
-      expect(Collision2D.boxContainsBox(r, new Box2D({ x: 1, y: 1 }, { x: 9, y: 9 }))).toBe(true);
-      expect(Collision2D.boxContainsBox(r, new Box2D({ x: 0, y: 0 }, { x: 10, y: 10 }))).toBe(true);
-      expect(Collision2D.boxContainsBox(r, new Box2D({ x: -1, y: 0 }, { x: 5, y: 5 }))).toBe(false);
+      expect(Collision2D.aabbContainsAABB(r, new AABB2D({ x: 1, y: 1 }, { x: 9, y: 9 }))).toBe(
+        true,
+      );
+      expect(Collision2D.aabbContainsAABB(r, new AABB2D({ x: 0, y: 0 }, { x: 10, y: 10 }))).toBe(
+        true,
+      );
+      expect(Collision2D.aabbContainsAABB(r, new AABB2D({ x: -1, y: 0 }, { x: 5, y: 5 }))).toBe(
+        false,
+      );
       expect(
-        Collision2D.boxContainsBox(
+        Collision2D.aabbContainsAABB(
           { min: { x: 0, y: 0 }, max: { x: 4, y: 4 } },
           { min: { x: 1, y: 1 }, max: { x: 3, y: 3 } },
         ),
       ).toBe(true);
 
-      const empty = new Box2D().makeEmpty();
-      expect(Collision2D.boxContainsBox(empty, r)).toBe(false);
-      expect(Collision2D.boxContainsBox(r, empty)).toBe(false);
+      const empty = new AABB2D().makeEmpty();
+      expect(Collision2D.aabbContainsAABB(empty, r)).toBe(false);
+      expect(Collision2D.aabbContainsAABB(r, empty)).toBe(false);
     });
 
-    it("tests boxContainsCircle", () => {
-      const r = new Box2D({ x: 0, y: 0 }, { x: 10, y: 10 });
+    it("tests aabbContainsCircle", () => {
+      const r = new AABB2D({ x: 0, y: 0 }, { x: 10, y: 10 });
 
-      expect(Collision2D.boxContainsCircle(r, new Circle({ x: 5, y: 5 }, 5))).toBe(true);
-      expect(Collision2D.boxContainsCircle(r, new Circle({ x: 5, y: 5 }, 5.1))).toBe(false);
+      expect(Collision2D.aabbContainsCircle(r, new Circle({ x: 5, y: 5 }, 5))).toBe(true);
+      expect(Collision2D.aabbContainsCircle(r, new Circle({ x: 5, y: 5 }, 5.1))).toBe(false);
       expect(
-        Collision2D.boxContainsCircle(
+        Collision2D.aabbContainsCircle(
           { min: { x: 0, y: 0 }, max: { x: 4, y: 4 } },
           { center: { x: 2, y: 2 }, radius: 2 },
         ),
       ).toBe(true);
 
-      const emptyRect = new Box2D().makeEmpty();
+      const emptyRect = new AABB2D().makeEmpty();
       const emptyCircle = new Circle().makeEmpty();
-      expect(Collision2D.boxContainsCircle(emptyRect, Circle.UNIT)).toBe(false);
-      expect(Collision2D.boxContainsCircle(r, emptyCircle)).toBe(false);
+      expect(Collision2D.aabbContainsCircle(emptyRect, Circle.UNIT)).toBe(false);
+      expect(Collision2D.aabbContainsCircle(r, emptyCircle)).toBe(false);
     });
   });
 
@@ -166,50 +172,50 @@ describe("Collision2D", () => {
       expect(Collision2D.circleIntersectsCircle(c, empty)).toBe(false);
     });
 
-    it("tests circleIntersectsBox", () => {
-      const r = new Box2D({ x: 0, y: 0 }, { x: 10, y: 10 });
+    it("tests circleIntersectsAABB", () => {
+      const r = new AABB2D({ x: 0, y: 0 }, { x: 10, y: 10 });
 
-      expect(Collision2D.circleIntersectsBox(new Circle({ x: 13, y: 5 }, 3), r)).toBe(true); // tangent on right edge
-      expect(Collision2D.circleIntersectsBox(new Circle({ x: 13, y: 5 }, 2.9), r)).toBe(false);
-      expect(Collision2D.circleIntersectsBox(new Circle({ x: 13, y: 14 }, 5), r)).toBe(true); // tangent at corner (10,10)
-      expect(Collision2D.circleIntersectsBox(new Circle({ x: 13, y: 14 }, 4.9), r)).toBe(false);
+      expect(Collision2D.circleIntersectsAABB(new Circle({ x: 13, y: 5 }, 3), r)).toBe(true); // tangent on right edge
+      expect(Collision2D.circleIntersectsAABB(new Circle({ x: 13, y: 5 }, 2.9), r)).toBe(false);
+      expect(Collision2D.circleIntersectsAABB(new Circle({ x: 13, y: 14 }, 5), r)).toBe(true); // tangent at corner (10,10)
+      expect(Collision2D.circleIntersectsAABB(new Circle({ x: 13, y: 14 }, 4.9), r)).toBe(false);
       expect(
-        Collision2D.circleIntersectsBox(
+        Collision2D.circleIntersectsAABB(
           { center: { x: 5, y: 2 }, radius: 1 },
           { min: { x: 0, y: 0 }, max: { x: 4, y: 4 } },
         ),
       ).toBe(true);
 
-      const emptyRect = new Box2D().makeEmpty();
+      const emptyRect = new AABB2D().makeEmpty();
       const emptyCircle = new Circle().makeEmpty();
-      expect(Collision2D.circleIntersectsBox(Circle.UNIT, emptyRect)).toBe(false);
-      expect(Collision2D.circleIntersectsBox(emptyCircle, r)).toBe(false);
+      expect(Collision2D.circleIntersectsAABB(Circle.UNIT, emptyRect)).toBe(false);
+      expect(Collision2D.circleIntersectsAABB(emptyCircle, r)).toBe(false);
     });
 
-    it("tests boxIntersectsBox", () => {
-      const r = new Box2D({ x: 0, y: 0 }, { x: 10, y: 10 });
+    it("tests aabbIntersectsAABB", () => {
+      const r = new AABB2D({ x: 0, y: 0 }, { x: 10, y: 10 });
 
-      expect(Collision2D.boxIntersectsBox(r, new Box2D({ x: 10, y: 10 }, { x: 12, y: 12 }))).toBe(
-        true,
-      );
-      expect(Collision2D.boxIntersectsBox(r, new Box2D({ x: 10.1, y: 0 }, { x: 12, y: 10 }))).toBe(
-        false,
-      );
       expect(
-        Collision2D.boxIntersectsBox(
+        Collision2D.aabbIntersectsAABB(r, new AABB2D({ x: 10, y: 10 }, { x: 12, y: 12 })),
+      ).toBe(true);
+      expect(
+        Collision2D.aabbIntersectsAABB(r, new AABB2D({ x: 10.1, y: 0 }, { x: 12, y: 10 })),
+      ).toBe(false);
+      expect(
+        Collision2D.aabbIntersectsAABB(
           { min: { x: 0, y: 0 }, max: { x: 4, y: 4 } },
           { min: { x: 2, y: 2 }, max: { x: 6, y: 6 } },
         ),
       ).toBe(true);
 
-      const empty = new Box2D().makeEmpty();
-      expect(Collision2D.boxIntersectsBox(empty, r)).toBe(false);
-      expect(Collision2D.boxIntersectsBox(r, empty)).toBe(false);
+      const empty = new AABB2D().makeEmpty();
+      expect(Collision2D.aabbIntersectsAABB(empty, r)).toBe(false);
+      expect(Collision2D.aabbIntersectsAABB(r, empty)).toBe(false);
     });
 
     it("tests line, triangle, and ray containment", () => {
       const c = new Circle({ x: 0, y: 0 }, 5);
-      const r = new Box2D({ x: -5, y: -5 }, { x: 5, y: 5 });
+      const r = new AABB2D({ x: -5, y: -5 }, { x: 5, y: 5 });
       const tri = new Triangle2D({ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 0, y: 10 });
       const cwTri = tri.clone().flip();
 
@@ -227,10 +233,10 @@ describe("Collision2D", () => {
       ).toBe(true);
 
       expect(
-        Collision2D.boxContainsSegment(r, new Segment2D({ x: -5, y: 0 }, { x: 5, y: 5 })),
+        Collision2D.aabbContainsSegment(r, new Segment2D({ x: -5, y: 0 }, { x: 5, y: 5 })),
       ).toBe(true);
       expect(
-        Collision2D.boxContainsTriangle(
+        Collision2D.aabbContainsTriangle(
           r,
           new Triangle2D({ x: -1, y: -1 }, { x: 4, y: 0 }, { x: 0, y: 5 }),
         ),
@@ -252,12 +258,12 @@ describe("Collision2D", () => {
       ).toBe(true);
       expect(Collision2D.triangleContainsCircle(tri, new Circle({ x: 2, y: 2 }, 1))).toBe(true);
       expect(Collision2D.triangleContainsCircle(tri, new Circle({ x: 2, y: 2 }, 2.5))).toBe(false);
-      expect(Collision2D.triangleContainsBox(tri, new Box2D({ x: 1, y: 1 }, { x: 3, y: 3 }))).toBe(
-        true,
-      );
-      expect(Collision2D.triangleContainsBox(tri, new Box2D({ x: 1, y: 1 }, { x: 6, y: 6 }))).toBe(
-        false,
-      );
+      expect(
+        Collision2D.triangleContainsAABB(tri, new AABB2D({ x: 1, y: 1 }, { x: 3, y: 3 })),
+      ).toBe(true);
+      expect(
+        Collision2D.triangleContainsAABB(tri, new AABB2D({ x: 1, y: 1 }, { x: 6, y: 6 })),
+      ).toBe(false);
     });
 
     it("tests segment, triangle, and ray intersections and hit points", () => {
@@ -277,12 +283,12 @@ describe("Collision2D", () => {
         Collision2D.segmentIntersectsCircle(new Segment2D({ x: 0, y: 3 }, { x: 10, y: 3 }), c),
       ).toBe(false);
 
-      const r = new Box2D({ x: 2, y: -2 }, { x: 6, y: 2 });
+      const r = new AABB2D({ x: 2, y: -2 }, { x: 6, y: 2 });
       expect(
-        Collision2D.segmentIntersectsBox(new Segment2D({ x: 0, y: 0 }, { x: 3, y: 0 }), r),
+        Collision2D.segmentIntersectsAABB(new Segment2D({ x: 0, y: 0 }, { x: 3, y: 0 }), r),
       ).toBe(true);
       expect(
-        Collision2D.segmentIntersectsBox(new Segment2D({ x: 0, y: 3 }, { x: 10, y: 3 }), r),
+        Collision2D.segmentIntersectsAABB(new Segment2D({ x: 0, y: 3 }, { x: 10, y: 3 }), r),
       ).toBe(false);
 
       const tri = new Triangle2D({ x: 0, y: 0 }, { x: 4, y: 0 }, { x: 2, y: 4 });
@@ -292,7 +298,7 @@ describe("Collision2D", () => {
       expect(Collision2D.triangleIntersectsCircle(tri, new Circle({ x: 5, y: 0 }, 1))).toBe(true);
       expect(Collision2D.triangleIntersectsCircle(tri, new Circle({ x: 6, y: 0 }, 1))).toBe(false);
       expect(
-        Collision2D.triangleIntersectsBox(tri, new Box2D({ x: 1, y: 1 }, { x: 3, y: 3 })),
+        Collision2D.triangleIntersectsAABB(tri, new AABB2D({ x: 1, y: 1 }, { x: 3, y: 3 })),
       ).toBe(true);
       expect(
         Collision2D.triangleIntersectsTriangle(
@@ -322,8 +328,8 @@ describe("Collision2D", () => {
         }),
       ).toBe(true);
 
-      expect(Collision2D.rayIntersectsBox(ray, r)).toBe(true);
-      expect(Collision2D.rayIntersectBox(ray, r)?.approxEquals({ x: 2, y: 0 })).toBe(true);
+      expect(Collision2D.rayIntersectsAABB(ray, r)).toBe(true);
+      expect(Collision2D.rayIntersectAABB(ray, r)?.approxEquals({ x: 2, y: 0 })).toBe(true);
 
       expect(
         Collision2D.rayIntersectSegment(
@@ -361,9 +367,9 @@ describe("Collision2D", () => {
       expect(Collision2D.capsuleContainsCircle(cap, new Circle({ x: 2, y: 0 }, 0.5))).toBe(true);
       expect(Collision2D.capsuleContainsCircle(cap, new Circle({ x: 2, y: 0 }, 1.5))).toBe(false);
       expect(Collision2D.circleContainsCapsule(new Circle({ x: 2, y: 0 }, 4), cap)).toBe(true);
-      expect(Collision2D.boxContainsCapsule(new Box2D({ x: -2, y: -2 }, { x: 6, y: 2 }), cap)).toBe(
-        true,
-      );
+      expect(
+        Collision2D.aabbContainsCapsule(new AABB2D({ x: -2, y: -2 }, { x: 6, y: 2 }), cap),
+      ).toBe(true);
       expect(Collision2D.capsuleIntersectsCircle(cap, new Circle({ x: 6, y: 0 }, 1))).toBe(true);
       expect(Collision2D.capsuleIntersectsCircle(cap, new Circle({ x: 7, y: 0 }, 1))).toBe(false);
       expect(
@@ -376,7 +382,7 @@ describe("Collision2D", () => {
         Collision2D.capsuleIntersectsSegment(cap, new Segment2D({ x: 2, y: 0.5 }, { x: 2, y: 4 })),
       ).toBe(true);
       expect(
-        Collision2D.capsuleIntersectsBox(cap, new Box2D({ x: 4.5, y: -1 }, { x: 6, y: 1 })),
+        Collision2D.capsuleIntersectsAABB(cap, new AABB2D({ x: 4.5, y: -1 }, { x: 6, y: 1 })),
       ).toBe(true);
       expect(
         Collision2D.rayIntersectCapsule(
@@ -395,17 +401,17 @@ describe("Collision2D", () => {
       const ell = new Ellipse({ x: 0, y: 0 }, 4, 2, 0);
       expect(Collision2D.ellipseContainsPoint(ell, { x: 2, y: 1 })).toBe(true);
       expect(Collision2D.ellipseContainsPoint(ell, { x: 4, y: 1 })).toBe(false);
-      expect(Collision2D.boxContainsEllipse(new Box2D({ x: -4, y: -2 }, { x: 4, y: 2 }), ell)).toBe(
-        true,
-      );
+      expect(
+        Collision2D.aabbContainsEllipse(new AABB2D({ x: -4, y: -2 }, { x: 4, y: 2 }), ell),
+      ).toBe(true);
       expect(Collision2D.ellipseIntersectsCircle(ell, new Circle({ x: 5, y: 0 }, 1))).toBe(true);
       expect(Collision2D.ellipseIntersectsCircle(ell, new Circle({ x: 6, y: 0 }, 1))).toBe(false);
       expect(
         Collision2D.ellipseIntersectsSegment(ell, new Segment2D({ x: -5, y: 1 }, { x: 5, y: 1 })),
       ).toBe(true);
-      expect(Collision2D.ellipseIntersectsBox(ell, new Box2D({ x: 3, y: 0 }, { x: 6, y: 2 }))).toBe(
-        true,
-      );
+      expect(
+        Collision2D.ellipseIntersectsAABB(ell, new AABB2D({ x: 3, y: 0 }, { x: 6, y: 2 })),
+      ).toBe(true);
       expect(
         Collision2D.rayIntersectEllipse(
           new Ray2D({ x: -6, y: 0 }, { x: 1, y: 0 }),
@@ -414,12 +420,12 @@ describe("Collision2D", () => {
       ).toBe(true);
 
       // Polygon
-      const poly = Polygon.fromBox(new Box2D({ x: 0, y: 0 }, { x: 4, y: 4 }));
+      const poly = Polygon.fromAABB(new AABB2D({ x: 0, y: 0 }, { x: 4, y: 4 }));
       expect(Collision2D.polygonContainsPoint(poly, { x: 2, y: 2 })).toBe(true);
       expect(Collision2D.polygonContainsPoint(poly, { x: 5, y: 2 })).toBe(false);
       expect(Collision2D.polygonContainsCircle(poly, new Circle({ x: 2, y: 2 }, 1))).toBe(true);
       expect(
-        Collision2D.boxContainsPolygon(new Box2D({ x: -1, y: -1 }, { x: 5, y: 5 }), poly),
+        Collision2D.aabbContainsPolygon(new AABB2D({ x: -1, y: -1 }, { x: 5, y: 5 }), poly),
       ).toBe(true);
       expect(Collision2D.circleContainsPolygon(new Circle({ x: 2, y: 2 }, 4), poly)).toBe(true);
       expect(Collision2D.polygonIntersectsCircle(poly, new Circle({ x: 5, y: 2 }, 1))).toBe(true);
@@ -427,18 +433,18 @@ describe("Collision2D", () => {
         Collision2D.polygonIntersectsSegment(poly, new Segment2D({ x: -1, y: 2 }, { x: 5, y: 2 })),
       ).toBe(true);
       expect(
-        Collision2D.polygonIntersectsBox(poly, new Box2D({ x: 3, y: 3 }, { x: 6, y: 6 })),
+        Collision2D.polygonIntersectsAABB(poly, new AABB2D({ x: 3, y: 3 }, { x: 6, y: 6 })),
       ).toBe(true);
       expect(
         Collision2D.polygonIntersectsPolygon(
           poly,
-          Polygon.fromBox(new Box2D({ x: 3, y: 1 }, { x: 6, y: 3 })),
+          Polygon.fromAABB(new AABB2D({ x: 3, y: 1 }, { x: 6, y: 3 })),
         ),
       ).toBe(true);
       expect(
         Collision2D.polygonIntersectsPolygon(
           poly,
-          Polygon.fromBox(new Box2D({ x: 5, y: 1 }, { x: 6, y: 3 })),
+          Polygon.fromAABB(new AABB2D({ x: 5, y: 1 }, { x: 6, y: 3 })),
         ),
       ).toBe(false);
       expect(
@@ -492,10 +498,10 @@ describe("Collision2D", () => {
       );
 
       // Line vs Box (origin past box -> negative t still hits!)
-      const r = new Box2D({ x: 2, y: -2 }, { x: 6, y: 2 });
-      expect(Collision2D.lineIntersectsBox(lx, r)).toBe(true);
-      expect(Collision2D.lineIntersectBox(lx, r)?.approxEquals({ x: 2, y: 0 })).toBe(true);
-      expect(Collision2D.lineIntersectsBox(new Line2D({ x: 0, y: 3 }, { x: 1, y: 0 }), r)).toBe(
+      const r = new AABB2D({ x: 2, y: -2 }, { x: 6, y: 2 });
+      expect(Collision2D.lineIntersectsAABB(lx, r)).toBe(true);
+      expect(Collision2D.lineIntersectAABB(lx, r)?.approxEquals({ x: 2, y: 0 })).toBe(true);
+      expect(Collision2D.lineIntersectsAABB(new Line2D({ x: 0, y: 3 }, { x: 1, y: 0 }), r)).toBe(
         false,
       );
 
@@ -525,7 +531,7 @@ describe("Collision2D", () => {
       ).toBe(false);
 
       // Line vs Polygon
-      const poly = Polygon.fromBox(new Box2D({ x: 0, y: 0 }, { x: 4, y: 4 }));
+      const poly = Polygon.fromAABB(new AABB2D({ x: 0, y: 0 }, { x: 4, y: 4 }));
       const lPoly = new Line2D({ x: 10, y: 2 }, { x: 1, y: 0 });
       expect(Collision2D.lineIntersectsPolygon(lPoly, poly)).toBe(true);
       expect(Collision2D.lineIntersectPolygon(lPoly, poly)?.approxEquals({ x: 0, y: 2 })).toBe(
@@ -552,10 +558,10 @@ describe("Collision2D", () => {
       expect(
         Collision2D.obbContainsOBB(obb, new OBB2D({ x: 0, y: 0 }, { x: 5, y: 1 }, Math.PI / 4)),
       ).toBe(false);
-      expect(Collision2D.obbContainsBox(obb, new Box2D({ x: -1, y: -1 }, { x: 1, y: 1 }))).toBe(
+      expect(Collision2D.obbContainsAABB(obb, new AABB2D({ x: -1, y: -1 }, { x: 1, y: 1 }))).toBe(
         true,
       );
-      expect(Collision2D.obbContainsBox(obb, new Box2D({ x: -3, y: -3 }, { x: 3, y: 3 }))).toBe(
+      expect(Collision2D.obbContainsAABB(obb, new AABB2D({ x: -3, y: -3 }, { x: 3, y: 3 }))).toBe(
         false,
       );
       expect(Collision2D.obbContainsCircle(obb, new Circle({ x: 0, y: 0 }, 1.5))).toBe(true);
@@ -581,7 +587,7 @@ describe("Collision2D", () => {
       expect(
         Collision2D.obbContainsPolygon(
           obb,
-          Polygon.fromBox(new Box2D({ x: -0.5, y: -0.5 }, { x: 0.5, y: 0.5 })),
+          Polygon.fromAABB(new AABB2D({ x: -0.5, y: -0.5 }, { x: 0.5, y: 0.5 })),
         ),
       ).toBe(true);
       expect(
@@ -594,10 +600,10 @@ describe("Collision2D", () => {
       // Reverse containment
       const smallObb = new OBB2D({ x: 0, y: 0 }, { x: 1, y: 1 }, Math.PI / 4);
       expect(
-        Collision2D.boxContainsOBB(new Box2D({ x: -2, y: -2 }, { x: 2, y: 2 }), smallObb),
+        Collision2D.aabbContainsOBB(new AABB2D({ x: -2, y: -2 }, { x: 2, y: 2 }), smallObb),
       ).toBe(true);
       expect(
-        Collision2D.boxContainsOBB(new Box2D({ x: -1, y: -1 }, { x: 1, y: 1 }), smallObb),
+        Collision2D.aabbContainsOBB(new AABB2D({ x: -1, y: -1 }, { x: 1, y: 1 }), smallObb),
       ).toBe(false);
       expect(Collision2D.circleContainsOBB(new Circle({ x: 0, y: 0 }, 2), smallObb)).toBe(true);
       expect(
@@ -620,12 +626,12 @@ describe("Collision2D", () => {
       expect(Collision2D.obbIntersectsOBB(obb, new OBB2D({ x: 10, y: 0 }, { x: 1, y: 1 }, 0))).toBe(
         false,
       );
-      expect(Collision2D.obbIntersectsBox(obb, new Box2D({ x: 2, y: 2 }, { x: 4, y: 4 }))).toBe(
+      expect(Collision2D.obbIntersectsAABB(obb, new AABB2D({ x: 2, y: 2 }, { x: 4, y: 4 }))).toBe(
         true,
       );
-      expect(Collision2D.obbIntersectsBox(obb, new Box2D({ x: 10, y: 10 }, { x: 12, y: 12 }))).toBe(
-        false,
-      );
+      expect(
+        Collision2D.obbIntersectsAABB(obb, new AABB2D({ x: 10, y: 10 }, { x: 12, y: 12 })),
+      ).toBe(false);
       expect(Collision2D.obbIntersectsCircle(obb, new Circle({ x: 3, y: 3 }, 1))).toBe(true);
       expect(Collision2D.obbIntersectsCircle(obb, new Circle({ x: 10, y: 0 }, 1))).toBe(false);
       expect(
@@ -655,7 +661,7 @@ describe("Collision2D", () => {
       expect(
         Collision2D.obbIntersectsPolygon(
           obb,
-          Polygon.fromBox(new Box2D({ x: 2, y: 2 }, { x: 4, y: 4 })),
+          Polygon.fromAABB(new AABB2D({ x: 2, y: 2 }, { x: 4, y: 4 })),
         ),
       ).toBe(true);
 
@@ -696,9 +702,9 @@ describe("Collision2D", () => {
         true,
       );
       expect(
-        Collision2D.orientedCapsuleContainsBox(
+        Collision2D.orientedCapsuleContainsAABB(
           cap,
-          new Box2D({ x: -1, y: -0.5 }, { x: 1, y: 0.5 }),
+          new AABB2D({ x: -1, y: -0.5 }, { x: 1, y: 0.5 }),
         ),
       ).toBe(true);
       expect(
@@ -731,14 +737,14 @@ describe("Collision2D", () => {
       expect(
         Collision2D.orientedCapsuleContainsPolygon(
           cap,
-          Polygon.fromBox(new Box2D({ x: -1, y: -0.5 }, { x: 1, y: 0.5 })),
+          Polygon.fromAABB(new AABB2D({ x: -1, y: -0.5 }, { x: 1, y: 0.5 })),
         ),
       ).toBe(true);
       expect(Collision2D.circleContainsOrientedCapsule(new Circle({ x: 0, y: 0 }, 4), cap)).toBe(
         true,
       );
       expect(
-        Collision2D.boxContainsOrientedCapsule(new Box2D({ x: -4, y: -2 }, { x: 4, y: 2 }), cap),
+        Collision2D.aabbContainsOrientedCapsule(new AABB2D({ x: -4, y: -2 }, { x: 4, y: 2 }), cap),
       ).toBe(true);
       expect(
         Collision2D.capsuleContainsOrientedCapsule(
@@ -776,7 +782,10 @@ describe("Collision2D", () => {
         ),
       ).toBe(true);
       expect(
-        Collision2D.orientedCapsuleIntersectsBox(cap, new Box2D({ x: 2.5, y: -1 }, { x: 4, y: 1 })),
+        Collision2D.orientedCapsuleIntersectsAABB(
+          cap,
+          new AABB2D({ x: 2.5, y: -1 }, { x: 4, y: 1 }),
+        ),
       ).toBe(true);
       expect(
         Collision2D.orientedCapsuleIntersectsTriangle(
@@ -787,7 +796,7 @@ describe("Collision2D", () => {
       expect(
         Collision2D.orientedCapsuleIntersectsPolygon(
           cap,
-          Polygon.fromBox(new Box2D({ x: 2.5, y: -1 }, { x: 4, y: 1 })),
+          Polygon.fromAABB(new AABB2D({ x: 2.5, y: -1 }, { x: 4, y: 1 })),
         ),
       ).toBe(true);
 
@@ -820,11 +829,11 @@ describe("Collision2D", () => {
       expect(Collision2D.bezierContainsPoint(curve, { x: 2, y: 3 })).toBe(false);
 
       expect(
-        Collision2D.boxContainsBezier(new Box2D({ x: 0, y: 0 }, { x: 4, y: 1.6 }), curve),
+        Collision2D.aabbContainsBezier(new AABB2D({ x: 0, y: 0 }, { x: 4, y: 1.6 }), curve),
       ).toBe(true);
-      expect(Collision2D.boxContainsBezier(new Box2D({ x: 0, y: 0 }, { x: 4, y: 1 }), curve)).toBe(
-        false,
-      );
+      expect(
+        Collision2D.aabbContainsBezier(new AABB2D({ x: 0, y: 0 }, { x: 4, y: 1 }), curve),
+      ).toBe(false);
       expect(Collision2D.circleContainsBezier(new Circle({ x: 2, y: 0 }, 2.5), curve)).toBe(true);
       expect(Collision2D.circleContainsBezier(new Circle({ x: 2, y: 0 }, 1.5), curve)).toBe(false);
       expect(
@@ -850,13 +859,13 @@ describe("Collision2D", () => {
       );
       expect(
         Collision2D.polygonContainsBezier(
-          Polygon.fromBox(new Box2D({ x: -1, y: -1 }, { x: 5, y: 3 })),
+          Polygon.fromAABB(new AABB2D({ x: -1, y: -1 }, { x: 5, y: 3 })),
           curve,
         ),
       ).toBe(true);
       expect(
         Collision2D.polygonContainsBezier(
-          Polygon.fromBox(new Box2D({ x: 0, y: 0 }, { x: 4, y: 1 })),
+          Polygon.fromAABB(new AABB2D({ x: 0, y: 0 }, { x: 4, y: 1 })),
           curve,
         ),
       ).toBe(false);
@@ -889,10 +898,10 @@ describe("Collision2D", () => {
         false,
       );
       expect(
-        Collision2D.bezierIntersectsBox(curve, new Box2D({ x: 1.5, y: 1 }, { x: 2.5, y: 2 })),
+        Collision2D.bezierIntersectsAABB(curve, new AABB2D({ x: 1.5, y: 1 }, { x: 2.5, y: 2 })),
       ).toBe(true);
       expect(
-        Collision2D.bezierIntersectsBox(curve, new Box2D({ x: 1.5, y: 2 }, { x: 2.5, y: 3 })),
+        Collision2D.bezierIntersectsAABB(curve, new AABB2D({ x: 1.5, y: 2 }, { x: 2.5, y: 3 })),
       ).toBe(false);
       expect(
         Collision2D.obbIntersectsBezier(
@@ -924,7 +933,7 @@ describe("Collision2D", () => {
       expect(
         Collision2D.bezierIntersectsPolygon(
           curve,
-          Polygon.fromBox(new Box2D({ x: 1.5, y: 1 }, { x: 2.5, y: 2 })),
+          Polygon.fromAABB(new AABB2D({ x: 1.5, y: 1 }, { x: 2.5, y: 2 })),
         ),
       ).toBe(true);
 

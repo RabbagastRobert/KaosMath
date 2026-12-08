@@ -1,11 +1,11 @@
-import type { ReadonlyMat3 } from "../../matrix/Mat3.js";
+import type { ReadonlyMat3 } from "../../linear/Mat3.js";
 import type { ReadonlyTransform2D } from "../../transform/Transform2D.js";
-import type { MutableArrayLike } from "../../utils.js";
-import type { ReadonlyVec2, Vec2Like } from "../../vector/Vec2.js";
-import { Vec2 } from "../../vector/Vec2.js";
+import type { MutableArrayLike } from "../../types.js";
+import type { ReadonlyVec2, Vec2Like } from "../../linear/Vec2.js";
+import { Vec2 } from "../../linear/Vec2.js";
 import type { ReadonlySegment2D } from "./Segment2D.js";
 import { Segment2D } from "./Segment2D.js";
-import { EPSILON } from "../../utils.js";
+import { EPSILON } from "../../scalar.js";
 
 /** A mutable 2D infinite line-like object with `origin` and `direction`. */
 export interface Line2DLike {

@@ -1,11 +1,11 @@
-import type { ReadonlyMat3 } from "../../matrix/Mat3.js";
+import type { ReadonlyMat3 } from "../../linear/Mat3.js";
 import type { ReadonlyTransform2D } from "../../transform/Transform2D.js";
-import type { MutableArrayLike } from "../../utils.js";
-import type { ReadonlyVec2, Vec2Like } from "../../vector/Vec2.js";
-import { Vec2 } from "../../vector/Vec2.js";
-import type { ReadonlyBox2D } from "./Box2D.js";
-import { Box2D } from "./Box2D.js";
-import { EPSILON } from "../../utils.js";
+import type { MutableArrayLike } from "../../types.js";
+import type { ReadonlyVec2, Vec2Like } from "../../linear/Vec2.js";
+import { Vec2 } from "../../linear/Vec2.js";
+import type { ReadonlyAABB2D } from "./AABB2D.js";
+import { AABB2D } from "./AABB2D.js";
+import { EPSILON } from "../../scalar.js";
 
 /** A mutable 2D oriented bounding box-like object with `center`, `halfExtents`, and `rotation`. */
 export interface OBB2DLike {
@@ -210,10 +210,10 @@ export class OBB2D implements OBB2DLike {
   }
 
   /**
-   * Sets this OBB from an axis-aligned `Box2D` `b` with optional `rotation` around its center.
+   * Sets this OBB from an axis-aligned `AABB2D` `b` with optional `rotation` around its center.
    * Sets this box to empty if `b` is empty.
    */
-  fromBox(b: ReadonlyBox2D, rotation = 0): this {
+  fromAABB(b: ReadonlyAABB2D, rotation = 0): this {
     if (b.max.x < b.min.x || b.max.y < b.min.y) {
       return this.makeEmpty();
     }
@@ -319,8 +319,8 @@ export class OBB2D implements OBB2DLike {
     return OBB2D.getCorners(this, out);
   }
 
-  /** Writes the exact tight axis-aligned bounding `Box2D` of this OBB into `out`. */
-  getBounds(out = new Box2D()): Box2D {
+  /** Writes the exact tight axis-aligned bounding `AABB2D` of this OBB into `out`. */
+  getBounds(out = new AABB2D()): AABB2D {
     return OBB2D.getBounds(this, out);
   }
 
@@ -653,9 +653,9 @@ export class OBB2D implements OBB2DLike {
     return out.fromCenterSize(center, size, rotation);
   }
 
-  /** Creates an OBB from axis-aligned `Box2D` `b` and optional `rotation` into `out`. */
-  static fromBox(b: ReadonlyBox2D, rotation = 0, out = new OBB2D()): OBB2D {
-    return out.fromBox(b, rotation);
+  /** Creates an OBB from axis-aligned `AABB2D` `b` and optional `rotation` into `out`. */
+  static fromAABB(b: ReadonlyAABB2D, rotation = 0, out = new OBB2D()): OBB2D {
+    return out.fromAABB(b, rotation);
   }
 
   /** Fits a tight OBB with orientation `rotation` around `points` into `out`. */
@@ -783,8 +783,8 @@ export class OBB2D implements OBB2DLike {
     return out;
   }
 
-  /** Writes the exact tight axis-aligned bounding `Box2D` of `b` into `out`. */
-  static getBounds(b: ReadonlyOBB2D, out = new Box2D()): Box2D {
+  /** Writes the exact tight axis-aligned bounding `AABB2D` of `b` into `out`. */
+  static getBounds(b: ReadonlyOBB2D, out = new AABB2D()): AABB2D {
     if (b.halfExtents.x < 0 || b.halfExtents.y < 0) {
       return out.makeEmpty();
     }

@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { Circle } from "../../../src/geometry/2d/Circle.js";
 import { Ellipse } from "../../../src/geometry/2d/Ellipse.js";
-import { Box2D } from "../../../src/geometry/2d/Box2D.js";
-import { Mat3 } from "../../../src/matrix/Mat3.js";
+import { AABB2D } from "../../../src/geometry/2d/AABB2D.js";
+import { Mat3 } from "../../../src/linear/Mat3.js";
 import { Transform2D } from "../../../src/transform/Transform2D.js";
 
 describe("Ellipse", () => {
@@ -40,10 +40,10 @@ describe("Ellipse", () => {
     expect(Ellipse.fromArray(buf).equals(e)).toBe(true);
 
     expect(Ellipse.fromCircle(new Circle({ x: 2, y: 3 }, 4)).area()).toBeCloseTo(Math.PI * 16);
-    const fromBox = Ellipse.fromBox(new Box2D({ x: 0, y: 0 }, { x: 10, y: 4 }));
-    expect(fromBox.center).toEqual({ x: 5, y: 2 });
-    expect(fromBox.radiusX).toBe(5);
-    expect(fromBox.radiusY).toBe(2);
+    const fromAABB = Ellipse.fromAABB(new AABB2D({ x: 0, y: 0 }, { x: 10, y: 4 }));
+    expect(fromAABB.center).toEqual({ x: 5, y: 2 });
+    expect(fromAABB.radiusX).toBe(5);
+    expect(fromAABB.radiusY).toBe(2);
   });
 
   it("supports bounds, pointAtAngle, transforms, and exact distance/clamp queries", () => {

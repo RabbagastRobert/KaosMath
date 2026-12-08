@@ -1,11 +1,11 @@
-import type { ReadonlyMat3 } from "../../matrix/Mat3.js";
+import type { ReadonlyMat3 } from "../../linear/Mat3.js";
 import type { ReadonlyTransform2D } from "../../transform/Transform2D.js";
-import type { MutableArrayLike } from "../../utils.js";
-import type { ReadonlyVec2, Vec2Like } from "../../vector/Vec2.js";
-import { Vec2 } from "../../vector/Vec2.js";
-import { Vec3 } from "../../vector/Vec3.js";
-import { Box2D } from "./Box2D.js";
-import { EPSILON } from "../../utils.js";
+import type { MutableArrayLike } from "../../types.js";
+import type { ReadonlyVec2, Vec2Like } from "../../linear/Vec2.js";
+import { Vec2 } from "../../linear/Vec2.js";
+import { Vec3 } from "../../linear/Vec3.js";
+import { AABB2D } from "./AABB2D.js";
+import { EPSILON } from "../../scalar.js";
 
 /** A mutable 2D triangle-like object with vertices `a`, `b`, and `c`. */
 export interface Triangle2DLike {
@@ -357,8 +357,8 @@ export class Triangle2D implements Triangle2DLike {
     return Triangle2D.getSupport(this, direction, out);
   }
 
-  /** Writes the tight axis-aligned bounding `Box2D` of this triangle into `out`. */
-  getBounds(out = new Box2D()): Box2D {
+  /** Writes the tight axis-aligned bounding `AABB2D` of this triangle into `out`. */
+  getBounds(out = new AABB2D()): AABB2D {
     return Triangle2D.getBounds(this, out);
   }
 
@@ -595,8 +595,8 @@ export class Triangle2D implements Triangle2DLike {
     return out.set(tri.c.x, tri.c.y);
   }
 
-  /** Writes the tight axis-aligned bounding `Box2D` of `tri` into `out`. */
-  static getBounds(tri: ReadonlyTriangle2D, out = new Box2D()): Box2D {
+  /** Writes the tight axis-aligned bounding `AABB2D` of `tri` into `out`. */
+  static getBounds(tri: ReadonlyTriangle2D, out = new AABB2D()): AABB2D {
     out.min.set(Math.min(tri.a.x, tri.b.x, tri.c.x), Math.min(tri.a.y, tri.b.y, tri.c.y));
     out.max.set(Math.max(tri.a.x, tri.b.x, tri.c.x), Math.max(tri.a.y, tri.b.y, tri.c.y));
     return out;

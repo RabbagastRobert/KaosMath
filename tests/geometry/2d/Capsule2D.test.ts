@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { Capsule2D } from "../../../src/geometry/2d/Capsule2D.js";
-import { Mat3 } from "../../../src/matrix/Mat3.js";
+import { Mat3 } from "../../../src/linear/Mat3.js";
 import { Transform2D } from "../../../src/transform/Transform2D.js";
 
 describe("Capsule2D", () => {

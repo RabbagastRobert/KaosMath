@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { Box2D } from "../../../src/geometry/2d/Box2D.js";
+import { AABB2D } from "../../../src/geometry/2d/AABB2D.js";
 import { OBB2D } from "../../../src/geometry/2d/OBB2D.js";
-import { Mat3 } from "../../../src/matrix/Mat3.js";
+import { Mat3 } from "../../../src/linear/Mat3.js";
 import { Transform2D } from "../../../src/transform/Transform2D.js";
-import { Vec2 } from "../../../src/vector/Vec2.js";
+import { Vec2 } from "../../../src/linear/Vec2.js";
 
 describe("OBB2D", () => {
   describe("construction and constants", () => {
@@ -125,7 +125,7 @@ describe("OBB2D", () => {
   });
 
   describe("construction helpers and metrics", () => {
-    it("constructs from center+size, Box2D, and points", () => {
+    it("constructs from center+size, AABB2D, and points", () => {
       const b = new OBB2D();
 
       expect(b.fromCenterSize({ x: 2, y: 3 }, { x: 6, y: 10 }, Math.PI / 6)).toBe(b);
@@ -133,13 +133,13 @@ describe("OBB2D", () => {
       expect(b.halfExtents).toEqual({ x: 3, y: 5 });
       expect(b.rotation).toBeCloseTo(Math.PI / 6);
 
-      const aabb = new Box2D({ x: 1, y: 2 }, { x: 5, y: 8 });
-      expect(b.fromBox(aabb, 0.5)).toBe(b);
+      const aabb = new AABB2D({ x: 1, y: 2 }, { x: 5, y: 8 });
+      expect(b.fromAABB(aabb, 0.5)).toBe(b);
       expect(b.center).toEqual({ x: 3, y: 5 });
       expect(b.halfExtents).toEqual({ x: 2, y: 3 });
       expect(b.rotation).toBe(0.5);
 
-      expect(b.fromBox(new Box2D().makeEmpty()).isEmpty()).toBe(true);
+      expect(b.fromAABB(new AABB2D().makeEmpty()).isEmpty()).toBe(true);
 
       // Fit rotated points along 45 degrees
       const angle = Math.PI / 4;

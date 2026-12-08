@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { Mat3 } from "../../src/matrix/Mat3.js";
-import { Mat4 } from "../../src/matrix/Mat4.js";
+import { Mat3 } from "../../src/linear/Mat3.js";
+import { Mat4 } from "../../src/linear/Mat4.js";
 import { Transform2D } from "../../src/transform/Transform2D.js";
-import { Vec2 } from "../../src/vector/Vec2.js";
+import { Vec2 } from "../../src/linear/Vec2.js";
 
 describe("Transform2D", () => {
   describe("construction and constants", () => {

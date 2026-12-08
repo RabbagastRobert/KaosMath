@@ -1,12 +1,12 @@
-import type { ReadonlyMat3 } from "../../matrix/Mat3.js";
+import type { ReadonlyMat3 } from "../../linear/Mat3.js";
 import type { ReadonlyTransform2D } from "../../transform/Transform2D.js";
-import type { MutableArrayLike } from "../../utils.js";
-import type { ReadonlyVec2, Vec2Like } from "../../vector/Vec2.js";
-import { Vec2 } from "../../vector/Vec2.js";
+import type { MutableArrayLike } from "../../types.js";
+import type { ReadonlyVec2, Vec2Like } from "../../linear/Vec2.js";
+import { Vec2 } from "../../linear/Vec2.js";
 import type { ReadonlyCircle } from "./Circle.js";
-import type { ReadonlyBox2D } from "./Box2D.js";
-import { Box2D } from "./Box2D.js";
-import { EPSILON } from "../../utils.js";
+import type { ReadonlyAABB2D } from "./AABB2D.js";
+import { AABB2D } from "./AABB2D.js";
+import { EPSILON } from "../../scalar.js";
 
 /** A mutable 2D oriented ellipse-like object with `center`, `radiusX`, `radiusY`, and `rotation`. */
 export interface EllipseLike {
@@ -307,8 +307,8 @@ export class Ellipse implements EllipseLike {
     return this;
   }
 
-  /** Sets this ellipse to the ellipse inscribed in axis-aligned `Box2D` `b` (`rotation = 0`). */
-  fromBox(b: ReadonlyBox2D): this {
+  /** Sets this ellipse to the ellipse inscribed in axis-aligned `AABB2D` `b` (`rotation = 0`). */
+  fromAABB(b: ReadonlyAABB2D): this {
     if (b.max.x < b.min.x || b.max.y < b.min.y) {
       return this.makeEmpty();
     }
@@ -389,8 +389,8 @@ export class Ellipse implements EllipseLike {
     return Ellipse.pointAtAngle(this, radians, out);
   }
 
-  /** Writes the exact tight axis-aligned bounding `Box2D` of this ellipse into `out`. */
-  getBounds(out = new Box2D()): Box2D {
+  /** Writes the exact tight axis-aligned bounding `AABB2D` of this ellipse into `out`. */
+  getBounds(out = new AABB2D()): AABB2D {
     return Ellipse.getBounds(this, out);
   }
 
@@ -639,9 +639,9 @@ export class Ellipse implements EllipseLike {
     return out.fromCircle(c);
   }
 
-  /** Creates an ellipse inscribed in `Box2D` `b` into `out`. */
-  static fromBox(b: ReadonlyBox2D, out = new Ellipse()): Ellipse {
-    return out.fromBox(b);
+  /** Creates an ellipse inscribed in `AABB2D` `b` into `out`. */
+  static fromAABB(b: ReadonlyAABB2D, out = new Ellipse()): Ellipse {
+    return out.fromAABB(b);
   }
 
   /** Reads `[cx, cy, radiusX, radiusY, rotation]` from an interleaved array/TypedArray starting at `offset` into `out`. */
@@ -730,8 +730,8 @@ export class Ellipse implements EllipseLike {
     return out.set(e.center.x + lx * c - ly * s, e.center.y + lx * s + ly * c);
   }
 
-  /** Writes the tight axis-aligned bounding `Box2D` of `e` into `out`. */
-  static getBounds(e: ReadonlyEllipse, out = new Box2D()): Box2D {
+  /** Writes the tight axis-aligned bounding `AABB2D` of `e` into `out`. */
+  static getBounds(e: ReadonlyEllipse, out = new AABB2D()): AABB2D {
     if (e.radiusX < 0 || e.radiusY < 0) {
       return out.makeEmpty();
     }

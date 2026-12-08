@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import { Capsule3D } from "../../../src/geometry/3d/Capsule3D.js";
 import { OrientedCapsule3D } from "../../../src/geometry/3d/OrientedCapsule3D.js";
-import { Mat3 } from "../../../src/matrix/Mat3.js";
-import { Mat4 } from "../../../src/matrix/Mat4.js";
-import { Quat } from "../../../src/transform/Quat.js";
+import { Mat3 } from "../../../src/linear/Mat3.js";
+import { Mat4 } from "../../../src/linear/Mat4.js";
+import { Quat } from "../../../src/linear/Quat.js";
 import { Transform3D } from "../../../src/transform/Transform3D.js";
-import { Vec3 } from "../../../src/vector/Vec3.js";
+import { Vec3 } from "../../../src/linear/Vec3.js";
 
 describe("OrientedCapsule3D", () => {
   describe("construction and constants", () => {

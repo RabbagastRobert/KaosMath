@@ -15,6 +15,18 @@
       "types": "./dist/collision/index.d.ts",
       "import": "./dist/collision/index.js"
     },
+    "./collision/2d": {
+      "types": "./dist/collision/2d/index.d.ts",
+      "import": "./dist/collision/2d/index.js"
+    },
+    "./collision/3d": {
+      "types": "./dist/collision/3d/index.d.ts",
+      "import": "./dist/collision/3d/index.js"
+    },
+    "./curves": {
+      "types": "./dist/curves/index.d.ts",
+      "import": "./dist/curves/index.js"
+    },
     "./geometry/2d": {
       "types": "./dist/geometry/2d/index.d.ts",
       "import": "./dist/geometry/2d/index.js"
@@ -23,21 +35,17 @@
       "types": "./dist/geometry/3d/index.d.ts",
       "import": "./dist/geometry/3d/index.js"
     },
-    "./matrix": {
-      "types": "./dist/matrix/index.d.ts",
-      "import": "./dist/matrix/index.js"
+    "./linear": {
+      "types": "./dist/linear/index.d.ts",
+      "import": "./dist/linear/index.js"
+    },
+    "./scalar": {
+      "types": "./dist/scalar.d.ts",
+      "import": "./dist/scalar.js"
     },
     "./transform": {
       "types": "./dist/transform/index.d.ts",
       "import": "./dist/transform/index.js"
-    },
-    "./vector": {
-      "types": "./dist/vector/index.d.ts",
-      "import": "./dist/vector/index.js"
-    },
-    "./utils": {
-      "types": "./dist/utils.d.ts",
-      "import": "./dist/utils.js"
     }
   },
   "scripts": {

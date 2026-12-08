@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { Collision2D } from "../src/collision/Collision2D.js";
-import { Collision3D } from "../src/collision/Collision3D.js";
-import { Bezier2D } from "../src/geometry/2d/Bezier2D.js";
-import { Box2D } from "../src/geometry/2d/Box2D.js";
+import { Collision2D } from "../src/collision/index.js";
+import { Collision3D } from "../src/collision/index.js";
+import { Bezier2D } from "../src/curves/Bezier2D.js";
+import { AABB2D } from "../src/geometry/2d/AABB2D.js";
 import { Capsule2D } from "../src/geometry/2d/Capsule2D.js";
 import { Circle } from "../src/geometry/2d/Circle.js";
 import { Ellipse } from "../src/geometry/2d/Ellipse.js";
@@ -13,15 +13,15 @@ import { Polygon } from "../src/geometry/2d/Polygon.js";
 import { Ray2D } from "../src/geometry/2d/Ray2D.js";
 import { Segment2D } from "../src/geometry/2d/Segment2D.js";
 import { Triangle2D } from "../src/geometry/2d/Triangle2D.js";
-import { Bezier3D } from "../src/geometry/3d/Bezier3D.js";
-import { Box3D } from "../src/geometry/3d/Box3D.js";
+import { Bezier3D } from "../src/curves/Bezier3D.js";
+import { AABB3D } from "../src/geometry/3d/AABB3D.js";
 import { Capsule3D } from "../src/geometry/3d/Capsule3D.js";
 import { Cone } from "../src/geometry/3d/Cone.js";
 import { ConvexMesh } from "../src/geometry/3d/ConvexMesh.js";
 import { Cylinder } from "../src/geometry/3d/Cylinder.js";
 import { Frustum } from "../src/geometry/3d/Frustum.js";
 import { Line3D } from "../src/geometry/3d/Line3D.js";
-import { Mesh } from "../src/geometry/3d/Mesh.js";
+import { TriangleMesh } from "../src/geometry/3d/TriangleMesh.js";
 import { OBB3D } from "../src/geometry/3d/OBB3D.js";
 import { OrientedCapsule3D } from "../src/geometry/3d/OrientedCapsule3D.js";
 import { Plane } from "../src/geometry/3d/Plane.js";
@@ -29,15 +29,15 @@ import { Ray3D } from "../src/geometry/3d/Ray3D.js";
 import { Segment3D } from "../src/geometry/3d/Segment3D.js";
 import { Sphere } from "../src/geometry/3d/Sphere.js";
 import { Triangle3D } from "../src/geometry/3d/Triangle3D.js";
-import { Mat2 } from "../src/matrix/Mat2.js";
-import { Mat3 } from "../src/matrix/Mat3.js";
-import { Mat4 } from "../src/matrix/Mat4.js";
-import { Quat } from "../src/transform/Quat.js";
+import { Mat2 } from "../src/linear/Mat2.js";
+import { Mat3 } from "../src/linear/Mat3.js";
+import { Mat4 } from "../src/linear/Mat4.js";
+import { Quat } from "../src/linear/Quat.js";
 import { Transform2D } from "../src/transform/Transform2D.js";
 import { Transform3D } from "../src/transform/Transform3D.js";
-import { Vec2 } from "../src/vector/Vec2.js";
-import { Vec3 } from "../src/vector/Vec3.js";
-import { Vec4 } from "../src/vector/Vec4.js";
+import { Vec2 } from "../src/linear/Vec2.js";
+import { Vec3 } from "../src/linear/Vec3.js";
+import { Vec4 } from "../src/linear/Vec4.js";
 
 describe("P2 ECS Buffer Interop & Zero-Allocation Cleanup", () => {
   describe("STRIDE constants match toArray() lengths across all 34 fixed-size classes", () => {
@@ -52,7 +52,7 @@ describe("P2 ECS Buffer Interop & Zero-Allocation Cleanup", () => {
         [Quat.STRIDE, new Quat().toArray().length],
         [Transform2D.STRIDE, new Transform2D().toArray().length],
         [Transform3D.STRIDE, new Transform3D().toArray().length],
-        [Box2D.STRIDE, new Box2D().toArray().length],
+        [AABB2D.STRIDE, new AABB2D().toArray().length],
         [Circle.STRIDE, new Circle().toArray().length],
         [OBB2D.STRIDE, new OBB2D().toArray().length],
         [Capsule2D.STRIDE, new Capsule2D().toArray().length],
@@ -63,7 +63,7 @@ describe("P2 ECS Buffer Interop & Zero-Allocation Cleanup", () => {
         [Ray2D.STRIDE, new Ray2D().toArray().length],
         [Line2D.STRIDE, new Line2D().toArray().length],
         [Bezier2D.STRIDE, new Bezier2D().toArray().length],
-        [Box3D.STRIDE, new Box3D().toArray().length],
+        [AABB3D.STRIDE, new AABB3D().toArray().length],
         [Sphere.STRIDE, new Sphere().toArray().length],
         [OBB3D.STRIDE, new OBB3D().toArray().length],
         [Capsule3D.STRIDE, new Capsule3D().toArray().length],
@@ -130,31 +130,33 @@ describe("P2 ECS Buffer Interop & Zero-Allocation Cleanup", () => {
     });
   });
 
-  describe("Mesh & ConvexMesh lossless toArray/fromArray index round-trip", () => {
+  describe("TriangleMesh & ConvexMesh lossless toArray/fromArray index round-trip", () => {
     it("preserves both positions and non-trivial triangle indices across toArray/fromArray with offset", () => {
-      const boxMesh = Mesh.fromBox(new Box3D({ x: -1, y: -2, z: -3 }, { x: 4, y: 5, z: 6 }));
+      const boxMesh = TriangleMesh.fromAABB(
+        new AABB3D({ x: -1, y: -2, z: -3 }, { x: 4, y: 5, z: 6 }),
+      );
       const raw = boxMesh.toArray();
       expect(raw[0]).toBe(boxMesh.vertexCount());
       expect(raw[1]).toBe(boxMesh.indices.length);
       expect(raw.length).toBe(2 + boxMesh.positions.length + boxMesh.indices.length);
 
-      const restored = Mesh.fromArray(raw);
+      const restored = TriangleMesh.fromArray(raw);
       expect(restored.equals(boxMesh)).toBe(true);
 
       // Pack into Float32Array at non-zero offset
       const buf = new Float32Array(raw.length + 10);
       boxMesh.toArray(buf, 5);
-      const fromOffset = new Mesh().fromArray(buf, 5);
+      const fromOffset = new TriangleMesh().fromArray(buf, 5);
       expect(fromOffset.equals(boxMesh)).toBe(true);
 
       // ConvexMesh lossless round-trip
-      const hull = ConvexMesh.fromBox(new Box3D({ x: 0, y: 0, z: 0 }, { x: 2, y: 3, z: 4 }));
+      const hull = ConvexMesh.fromAABB(new AABB3D({ x: 0, y: 0, z: 0 }, { x: 2, y: 3, z: 4 }));
       const hullArr = hull.toArray();
       const restoredHull = ConvexMesh.fromArray(hullArr);
       expect(restoredHull.equals(hull)).toBe(true);
 
       // Truncated buffer safely clears without NaN
-      expect(Mesh.fromArray([1]).isEmpty()).toBe(true);
+      expect(TriangleMesh.fromArray([1]).isEmpty()).toBe(true);
       expect(ConvexMesh.fromArray([]).isEmpty()).toBe(true);
     });
   });
@@ -175,7 +177,7 @@ describe("P2 ECS Buffer Interop & Zero-Allocation Cleanup", () => {
       const infFrustum = Frustum.fromMat4ReversedZO(
         Mat4.perspectiveReversedZO(Math.PI / 2, 1, 1, Infinity),
       );
-      const capped = Frustum.getBounds(infFrustum, new Box3D(), 9);
+      const capped = Frustum.getBounds(infFrustum, new AABB3D(), 9);
       expect(capped.min.z).toBeCloseTo(-10, 5);
       expect(capped.max.z).toBeCloseTo(-1, 5);
 
@@ -239,30 +241,30 @@ describe("P2 ECS Buffer Interop & Zero-Allocation Cleanup", () => {
     });
 
     it("verifies Collision2D and Collision3D boolean wrappers and *ContainsOBB helpers", () => {
-      const box2 = new Box2D({ x: -1, y: -1 }, { x: 1, y: 1 });
+      const box2 = new AABB2D({ x: -1, y: -1 }, { x: 1, y: 1 });
       const cap2 = new Capsule2D({ x: 1.5, y: 0 }, { x: 1.5, y: 2 }, 0.6);
-      expect(Collision2D.capsuleIntersectsBox(cap2, box2)).toBe(true);
-      expect(Collision2D.rayIntersectsBox(new Ray2D({ x: -5, y: 0 }, { x: 1, y: 0 }), box2)).toBe(
+      expect(Collision2D.capsuleIntersectsAABB(cap2, box2)).toBe(true);
+      expect(Collision2D.rayIntersectsAABB(new Ray2D({ x: -5, y: 0 }, { x: 1, y: 0 }), box2)).toBe(
         true,
       );
-      expect(Collision2D.rayIntersectsBox(new Ray2D({ x: -5, y: 5 }, { x: 1, y: 0 }), box2)).toBe(
+      expect(Collision2D.rayIntersectsAABB(new Ray2D({ x: -5, y: 5 }, { x: 1, y: 0 }), box2)).toBe(
         false,
       );
 
-      const bigBox = new Box3D({ x: -5, y: -5, z: -5 }, { x: 5, y: 5, z: 5 });
+      const bigBox = new AABB3D({ x: -5, y: -5, z: -5 }, { x: 5, y: 5, z: 5 });
       const smallOBB = new OBB3D(
         { x: 0, y: 0, z: 0 },
         { x: 1, y: 1, z: 1 },
         Quat.fromAxisAngle(Vec3.UP, Math.PI / 4),
       );
       const farOBB = new OBB3D({ x: 10, y: 0, z: 0 }, { x: 1, y: 1, z: 1 });
-      expect(Collision3D.boxContainsOBB(bigBox, smallOBB)).toBe(true);
-      expect(Collision3D.boxContainsOBB(bigBox, farOBB)).toBe(false);
+      expect(Collision3D.aabbContainsOBB(bigBox, smallOBB)).toBe(true);
+      expect(Collision3D.aabbContainsOBB(bigBox, farOBB)).toBe(false);
       expect(Collision3D.sphereContainsOBB(new Sphere({ x: 0, y: 0, z: 0 }, 5), smallOBB)).toBe(
         true,
       );
       expect(
-        Collision3D.rayIntersectsBox(
+        Collision3D.rayIntersectsAABB(
           new Ray3D({ x: -10, y: 0, z: 0 }, { x: 1, y: 0, z: 0 }),
           bigBox,
         ),

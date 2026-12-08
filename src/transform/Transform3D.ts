@@ -1,12 +1,12 @@
 import { setQuatFromBasis } from "../_internal.js";
-import type { ReadonlyMat4 } from "../matrix/Mat4.js";
-import { Mat4 } from "../matrix/Mat4.js";
-import type { MutableArrayLike } from "../utils.js";
-import type { ReadonlyVec3, Vec3Like } from "../vector/Vec3.js";
-import { Vec3 } from "../vector/Vec3.js";
-import type { EulerOrder, QuatLike, ReadonlyQuat } from "./Quat.js";
-import { Quat } from "./Quat.js";
-import { EPSILON } from "../utils.js";
+import type { ReadonlyMat4 } from "../linear/Mat4.js";
+import { Mat4 } from "../linear/Mat4.js";
+import type { MutableArrayLike } from "../types.js";
+import type { ReadonlyVec3, Vec3Like } from "../linear/Vec3.js";
+import { Vec3 } from "../linear/Vec3.js";
+import type { EulerOrder, QuatLike, ReadonlyQuat } from "../linear/Quat.js";
+import { Quat } from "../linear/Quat.js";
+import { EPSILON } from "../scalar.js";
 
 /** A mutable 3D TRS transform-like object with `position`, `rotation`, and `scale`. */
 export interface Transform3DLike {

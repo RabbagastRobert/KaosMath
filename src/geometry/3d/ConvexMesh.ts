@@ -1,9 +1,9 @@
-import type { ReadonlyMat4 } from "../../matrix/Mat4.js";
-import type { ReadonlyQuat } from "../../transform/Quat.js";
+import type { ReadonlyMat4 } from "../../linear/Mat4.js";
+import type { ReadonlyQuat } from "../../linear/Quat.js";
 import type { ReadonlyTransform3D } from "../../transform/Transform3D.js";
-import type { MutableArrayLike } from "../../utils.js";
-import type { ReadonlyVec3 } from "../../vector/Vec3.js";
-import { Vec3 } from "../../vector/Vec3.js";
+import type { MutableArrayLike } from "../../types.js";
+import type { ReadonlyVec3 } from "../../linear/Vec3.js";
+import { Vec3 } from "../../linear/Vec3.js";
 import {
   buildBoxMesh,
   buildConeMesh,
@@ -14,19 +14,19 @@ import {
   computeConvexHull3D,
   computeConvexHull3DPositions,
 } from "./_meshBuilders.js";
-import type { ReadonlyBox3D } from "./Box3D.js";
-import { Box3D } from "./Box3D.js";
+import type { ReadonlyAABB3D } from "./AABB3D.js";
+import { AABB3D } from "./AABB3D.js";
 import type { ReadonlyCone } from "./Cone.js";
 import type { ReadonlyCylinder } from "./Cylinder.js";
 import type { ReadonlyFrustum } from "./Frustum.js";
-import type { ReadonlyMesh } from "./Mesh.js";
-import { Mesh } from "./Mesh.js";
+import type { ReadonlyTriangleMesh } from "./TriangleMesh.js";
+import { TriangleMesh } from "./TriangleMesh.js";
 import type { ReadonlyOBB3D } from "./OBB3D.js";
 import { Plane } from "./Plane.js";
 import type { ReadonlySphere } from "./Sphere.js";
 import type { ReadonlyTriangle3D } from "./Triangle3D.js";
 import { Triangle3D } from "./Triangle3D.js";
-import { EPSILON } from "../../utils.js";
+import { EPSILON } from "../../scalar.js";
 
 /**
  * A mutable 3D convex polyhedron-like object backed by tightly packed TypedArrays:
@@ -40,7 +40,7 @@ export interface ConvexMeshLike {
 /**
  * A read-only 3D convex polyhedron-like object backed by tightly packed TypedArrays:
  * flat vertex `positions` (`[x0, y0, z0, ...]`) and outward-CCW triangle `indices`.
- * Structurally assignable to `ReadonlyMesh`.
+ * Structurally assignable to `ReadonlyTriangleMesh`.
  */
 export interface ReadonlyConvexMesh {
   readonly positions: Float32Array;
@@ -64,8 +64,8 @@ function flipIndices(indices: Uint32Array): void {
  * `positions: Float32Array` (`[x0, y0, z0, ...]`) and outward-CCW `indices: Uint32Array`
  * (right-handed, Y-up).
  *
- * Ready for zero-copy GPU upload and structurally assignable to `ReadonlyMesh`, while providing
- * fast convex-only operations: 3D Quickhull construction (`fromPoints` / `fromMesh`),
+ * Ready for zero-copy GPU upload and structurally assignable to `ReadonlyTriangleMesh`, while providing
+ * fast convex-only operations: 3D Quickhull construction (`fromPoints` / `fromTriangleMesh`),
  * support-point queries (`getSupport`), deduplicated outward half-space planes (`getFacePlanes`),
  * fast half-space containment & SDF, and winding-preserving affine transforms.
  */
@@ -90,7 +90,7 @@ export class ConvexMesh implements ConvexMeshLike {
 
   /**
    * Creates a new `ConvexMesh` by copying flat `positions` and `indices` directly (no hull recomputation).
-   * Use `ConvexMesh.fromPoints()` or `ConvexMesh.fromMesh()` to compute a 3D convex hull.
+   * Use `ConvexMesh.fromPoints()` or `ConvexMesh.fromTriangleMesh()` to compute a 3D convex hull.
    */
   constructor(positions?: ArrayLike<number>, indices?: ArrayLike<number>) {
     if (!positions || positions.length < 3) {
@@ -161,7 +161,7 @@ export class ConvexMesh implements ConvexMeshLike {
 
   /** Writes the `index`-th vertex position into `out`. */
   getVertex(index: number, out = new Vec3()): Vec3 {
-    return Mesh.getVertex(this, index, out);
+    return TriangleMesh.getVertex(this, index, out);
   }
 
   /** Sets the `index`-th vertex position to `v`. */
@@ -197,8 +197,8 @@ export class ConvexMesh implements ConvexMeshLike {
     return new ConvexMesh(this.positions, this.indices);
   }
 
-  /** Copies this convex mesh into a general `Mesh` (`out`). */
-  toMesh(out = new Mesh()): Mesh {
+  /** Copies this convex mesh into a general `TriangleMesh` (`out`). */
+  toTriangleMesh(out = new TriangleMesh()): TriangleMesh {
     return out.set(this.positions, this.indices);
   }
 
@@ -214,7 +214,7 @@ export class ConvexMesh implements ConvexMeshLike {
   }
 
   /** Computes the 3D convex hull of `mesh`'s vertex positions. */
-  fromMesh(mesh: ReadonlyMesh): this {
+  fromTriangleMesh(mesh: ReadonlyTriangleMesh): this {
     const raw = computeConvexHull3DPositions(mesh.positions);
     this.positions = raw.positions;
     this.indices = raw.indices;
@@ -300,8 +300,8 @@ export class ConvexMesh implements ConvexMeshLike {
     return target;
   }
 
-  /** Sets this convex mesh to an axis-aligned `Box3D` (8 vertices, 12 outward-CCW triangles). */
-  fromBox(box: ReadonlyBox3D): this {
+  /** Sets this convex mesh to an axis-aligned `AABB3D` (8 vertices, 12 outward-CCW triangles). */
+  fromAABB(box: ReadonlyAABB3D): this {
     const raw = buildBoxMesh(box);
     this.positions = raw.positions;
     this.indices = raw.indices;
@@ -365,52 +365,52 @@ export class ConvexMesh implements ConvexMeshLike {
 
   /** Writes the `triangleIndex`-th triangle into `out`. */
   getTriangle(triangleIndex: number, out = new Triangle3D()): Triangle3D {
-    return Mesh.getTriangle(this, triangleIndex, out);
+    return TriangleMesh.getTriangle(this, triangleIndex, out);
   }
 
   /** Returns all triangles as a new `Triangle3D[]` array. */
   getTriangles(): Triangle3D[] {
-    return Mesh.getTriangles(this);
+    return TriangleMesh.getTriangles(this);
   }
 
   /** Writes the axis-aligned bounding box enclosing all vertices into `out`. */
-  getBounds(out = new Box3D()): Box3D {
-    return Mesh.getBounds(this, out);
+  getBounds(out = new AABB3D()): AABB3D {
+    return TriangleMesh.getBounds(this, out);
   }
 
   /** Returns the signed volume of this convex mesh (positive for outward-CCW meshes). */
   signedVolume(): number {
-    return Mesh.signedVolume(this);
+    return TriangleMesh.signedVolume(this);
   }
 
   /** Returns the unsigned volume of this convex mesh. */
   volume(): number {
-    return Mesh.volume(this);
+    return TriangleMesh.volume(this);
   }
 
   /** Returns the total surface area of all triangles. */
   surfaceArea(): number {
-    return Mesh.surfaceArea(this);
+    return TriangleMesh.surfaceArea(this);
   }
 
   /** Writes the volume-weighted centroid of this convex mesh into `out`. */
   getCentroid(out = new Vec3()): Vec3 {
-    return Mesh.getCentroid(this, out);
+    return TriangleMesh.getCentroid(this, out);
   }
 
   /** Writes the unit outward-CCW normal of the `triangleIndex`-th triangle into `out`. */
   getFaceNormal(triangleIndex: number, out = new Vec3()): Vec3 {
-    return Mesh.getFaceNormal(this, triangleIndex, out);
+    return TriangleMesh.getFaceNormal(this, triangleIndex, out);
   }
 
   /** Writes tightly packed unit face normals (`triangleCount() * 3` floats) into `out`. */
   getFaceNormals(out?: Float32Array): Float32Array {
-    return Mesh.getFaceNormals(this, out);
+    return TriangleMesh.getFaceNormals(this, out);
   }
 
   /** Writes tightly packed area-weighted smooth unit vertex normals (`vertexCount() * 3` floats) into `out`. */
   getVertexNormals(out?: Float32Array): Float32Array {
-    return Mesh.getVertexNormals(this, out);
+    return TriangleMesh.getVertexNormals(this, out);
   }
 
   /**
@@ -433,12 +433,12 @@ export class ConvexMesh implements ConvexMeshLike {
 
   /** Returns `true` if this mesh is a closed, watertight oriented 2-manifold surface. */
   isClosed(): boolean {
-    return Mesh.isClosed(this);
+    return TriangleMesh.isClosed(this);
   }
 
   /** Validates that this mesh is a closed, outward-CCW convex polyhedron within `epsilon`. */
   isConvex(epsilon = ConvexMesh.EPSILON): boolean {
-    return Mesh.isConvex(this, epsilon);
+    return TriangleMesh.isConvex(this, epsilon);
   }
 
   //////// Transforms (preserve outward-CCW winding on reflections)
@@ -599,7 +599,7 @@ export class ConvexMesh implements ConvexMeshLike {
 
   /** Writes the closest point on the surface of this convex mesh to `p` into `out`. */
   closestPointOnSurface(p: ReadonlyVec3, out = new Vec3()): Vec3 {
-    return Mesh.closestPointOnSurface(this, p, out);
+    return TriangleMesh.closestPointOnSurface(this, p, out);
   }
 
   /**
@@ -632,22 +632,22 @@ export class ConvexMesh implements ConvexMeshLike {
 
   /** Returns `true` if the convex mesh has no vertices or fewer than 3 indices. */
   isEmpty(): boolean {
-    return Mesh.isEmpty(this);
+    return TriangleMesh.isEmpty(this);
   }
 
   /** Returns `true` if `m` has identical positions and indices. */
   equals(m: ReadonlyConvexMesh): boolean {
-    return Mesh.equals(this, m);
+    return TriangleMesh.equals(this, m);
   }
 
   /** Returns `true` if `m` has identical indices and positions within `epsilon`. */
   approxEquals(m: ReadonlyConvexMesh, epsilon = ConvexMesh.EPSILON): boolean {
-    return Mesh.approxEquals(this, m, epsilon);
+    return TriangleMesh.approxEquals(this, m, epsilon);
   }
 
   /** Returns `true` if all vertex coordinates are finite and all indices are in bounds. */
   isFinite(): boolean {
-    return Mesh.isFinite(this);
+    return TriangleMesh.isFinite(this);
   }
 
   toString(): string {
@@ -676,8 +676,8 @@ export class ConvexMesh implements ConvexMeshLike {
   }
 
   /** Computes the 3D convex hull of `mesh`'s vertices into `out`. */
-  static fromMesh(mesh: ReadonlyMesh, out = new ConvexMesh()): ConvexMesh {
-    return out.fromMesh(mesh);
+  static fromTriangleMesh(mesh: ReadonlyTriangleMesh, out = new ConvexMesh()): ConvexMesh {
+    return out.fromTriangleMesh(mesh);
   }
 
   /** Computes the 3D convex hull of `triangles` into `out`. */
@@ -694,9 +694,9 @@ export class ConvexMesh implements ConvexMeshLike {
     return out.fromArray(array, offset);
   }
 
-  /** Builds a `ConvexMesh` from a `Box3D` into `out`. */
-  static fromBox(box: ReadonlyBox3D, out = new ConvexMesh()): ConvexMesh {
-    return out.fromBox(box);
+  /** Builds a `ConvexMesh` from a `AABB3D` into `out`. */
+  static fromAABB(box: ReadonlyAABB3D, out = new ConvexMesh()): ConvexMesh {
+    return out.fromAABB(box);
   }
 
   /** Builds a `ConvexMesh` from an `OBB3D` into `out`. */
@@ -796,17 +796,17 @@ export class ConvexMesh implements ConvexMeshLike {
 
   /** Returns the number of vertices in `m`. */
   static vertexCount(m: ReadonlyConvexMesh): number {
-    return Mesh.vertexCount(m);
+    return TriangleMesh.vertexCount(m);
   }
 
   /** Returns the number of triangles in `m`. */
   static triangleCount(m: ReadonlyConvexMesh): number {
-    return Mesh.triangleCount(m);
+    return TriangleMesh.triangleCount(m);
   }
 
   /** Writes the `index`-th vertex of `m` into `out`. */
   static getVertex(m: ReadonlyConvexMesh, index: number, out = new Vec3()): Vec3 {
-    return Mesh.getVertex(m, index, out);
+    return TriangleMesh.getVertex(m, index, out);
   }
 
   /** Writes the `triangleIndex`-th triangle of `m` into `out`. */
@@ -815,27 +815,27 @@ export class ConvexMesh implements ConvexMeshLike {
     triangleIndex: number,
     out = new Triangle3D(),
   ): Triangle3D {
-    return Mesh.getTriangle(m, triangleIndex, out);
+    return TriangleMesh.getTriangle(m, triangleIndex, out);
   }
 
   /** Returns all triangles of `m` as a new `Triangle3D[]` array. */
   static getTriangles(m: ReadonlyConvexMesh): Triangle3D[] {
-    return Mesh.getTriangles(m);
+    return TriangleMesh.getTriangles(m);
   }
 
   /** Writes the unit outward-CCW face normal of triangle `triangleIndex` into `out`. */
   static getFaceNormal(m: ReadonlyConvexMesh, triangleIndex: number, out = new Vec3()): Vec3 {
-    return Mesh.getFaceNormal(m, triangleIndex, out);
+    return TriangleMesh.getFaceNormal(m, triangleIndex, out);
   }
 
   /** Writes tightly packed unit face normals into `out`. */
   static getFaceNormals(m: ReadonlyConvexMesh, out?: Float32Array): Float32Array {
-    return Mesh.getFaceNormals(m, out);
+    return TriangleMesh.getFaceNormals(m, out);
   }
 
   /** Writes tightly packed smooth unit vertex normals into `out`. */
   static getVertexNormals(m: ReadonlyConvexMesh, out?: Float32Array): Float32Array {
-    return Mesh.getVertexNormals(m, out);
+    return TriangleMesh.getVertexNormals(m, out);
   }
 
   /** Returns the index of the farthest vertex of `m` in `direction` (`-1` if empty). */
@@ -990,13 +990,13 @@ export class ConvexMesh implements ConvexMeshLike {
 
   /** Clamps `p` to `m` into `out` (`p` unchanged if inside, otherwise closest surface point). */
   static clampPoint(m: ReadonlyConvexMesh, p: ReadonlyVec3, out = new Vec3()): Vec3 {
-    if (Mesh.isEmpty(m)) {
+    if (TriangleMesh.isEmpty(m)) {
       return out.set(0, 0, 0);
     }
     if (ConvexMesh.containsPoint(m, p, GEOM_EPS)) {
       return out.set(p.x, p.y, p.z);
     }
-    return Mesh.closestPointOnSurface(m, p, out);
+    return TriangleMesh.closestPointOnSurface(m, p, out);
   }
 
   /**
@@ -1060,7 +1060,7 @@ export class ConvexMesh implements ConvexMeshLike {
     }
     // Outside: exact Euclidean distance to closest point on triangle surface
     const closest = new Vec3();
-    Mesh.closestPointOnSurface(m, p, closest);
+    TriangleMesh.closestPointOnSurface(m, p, closest);
     return Math.hypot(px - closest.x, py - closest.y, pz - closest.z);
   }
 
@@ -1076,48 +1076,48 @@ export class ConvexMesh implements ConvexMeshLike {
   }
 
   /** Writes the axis-aligned bounding box of `m` into `out`. */
-  static getBounds(m: ReadonlyConvexMesh, out = new Box3D()): Box3D {
-    return Mesh.getBounds(m, out);
+  static getBounds(m: ReadonlyConvexMesh, out = new AABB3D()): AABB3D {
+    return TriangleMesh.getBounds(m, out);
   }
 
   /** Returns the signed volume of `m`. */
   static signedVolume(m: ReadonlyConvexMesh): number {
-    return Mesh.signedVolume(m);
+    return TriangleMesh.signedVolume(m);
   }
 
   /** Returns the unsigned volume of `m`. */
   static volume(m: ReadonlyConvexMesh): number {
-    return Mesh.volume(m);
+    return TriangleMesh.volume(m);
   }
 
   /** Returns the total surface area of `m`. */
   static surfaceArea(m: ReadonlyConvexMesh): number {
-    return Mesh.surfaceArea(m);
+    return TriangleMesh.surfaceArea(m);
   }
 
   /** Writes the centroid of `m` into `out`. */
   static getCentroid(m: ReadonlyConvexMesh, out = new Vec3()): Vec3 {
-    return Mesh.getCentroid(m, out);
+    return TriangleMesh.getCentroid(m, out);
   }
 
   /** Returns `true` if `m` is closed and watertight. */
   static isClosed(m: ReadonlyConvexMesh): boolean {
-    return Mesh.isClosed(m);
+    return TriangleMesh.isClosed(m);
   }
 
   /** Returns `true` if `m` is a closed, outward-CCW convex polyhedron within `epsilon`. */
   static isConvex(m: ReadonlyConvexMesh, epsilon = ConvexMesh.EPSILON): boolean {
-    return Mesh.isConvex(m, epsilon);
+    return TriangleMesh.isConvex(m, epsilon);
   }
 
   /** Returns `true` if `m` is empty. */
   static isEmpty(m: ReadonlyConvexMesh): boolean {
-    return Mesh.isEmpty(m);
+    return TriangleMesh.isEmpty(m);
   }
 
   /** Returns `true` if `a` and `b` are strictly equal. */
   static equals(a: ReadonlyConvexMesh, b: ReadonlyConvexMesh): boolean {
-    return Mesh.equals(a, b);
+    return TriangleMesh.equals(a, b);
   }
 
   /** Returns `true` if `a` and `b` are approximately equal within `epsilon`. */
@@ -1126,11 +1126,11 @@ export class ConvexMesh implements ConvexMeshLike {
     b: ReadonlyConvexMesh,
     epsilon = ConvexMesh.EPSILON,
   ): boolean {
-    return Mesh.approxEquals(a, b, epsilon);
+    return TriangleMesh.approxEquals(a, b, epsilon);
   }
 
   /** Returns `true` if all vertex coordinates are finite and all indices are in bounds. */
   static isFinite(m: ReadonlyConvexMesh): boolean {
-    return Mesh.isFinite(m);
+    return TriangleMesh.isFinite(m);
   }
 }

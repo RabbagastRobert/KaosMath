@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { Box3D } from "../../../src/geometry/3d/Box3D.js";
+import { AABB3D } from "../../../src/geometry/3d/AABB3D.js";
 import { OBB3D } from "../../../src/geometry/3d/OBB3D.js";
-import { Mat3 } from "../../../src/matrix/Mat3.js";
-import { Mat4 } from "../../../src/matrix/Mat4.js";
-import { Quat } from "../../../src/transform/Quat.js";
+import { Mat3 } from "../../../src/linear/Mat3.js";
+import { Mat4 } from "../../../src/linear/Mat4.js";
+import { Quat } from "../../../src/linear/Quat.js";
 import { Transform3D } from "../../../src/transform/Transform3D.js";
-import { Vec3 } from "../../../src/vector/Vec3.js";
+import { Vec3 } from "../../../src/linear/Vec3.js";
 
 describe("OBB3D", () => {
   describe("construction and constants", () => {
@@ -137,18 +137,18 @@ describe("OBB3D", () => {
   });
 
   describe("construction helpers and metrics", () => {
-    it("constructs from center+size, Box3D, and points", () => {
+    it("constructs from center+size, AABB3D, and points", () => {
       const q = Quat.fromEuler(0.3, 0.5, -0.2);
       const b = OBB3D.fromCenterSize({ x: 1, y: 2, z: 3 }, { x: 4, y: 6, z: 8 }, q);
       expect(b.center).toEqual({ x: 1, y: 2, z: 3 });
       expect(b.halfExtents).toEqual({ x: 2, y: 3, z: 4 });
       expect(b.rotation.approxEquals(q)).toBe(true);
 
-      const aabb = new Box3D({ x: 0, y: 2, z: 4 }, { x: 6, y: 10, z: 12 });
-      const fromBox = OBB3D.fromBox(aabb, q);
-      expect(fromBox.center).toEqual({ x: 3, y: 6, z: 8 });
-      expect(fromBox.halfExtents).toEqual({ x: 3, y: 4, z: 4 });
-      expect(OBB3D.fromBox(new Box3D().makeEmpty()).isEmpty()).toBe(true);
+      const aabb = new AABB3D({ x: 0, y: 2, z: 4 }, { x: 6, y: 10, z: 12 });
+      const fromAABB = OBB3D.fromAABB(aabb, q);
+      expect(fromAABB.center).toEqual({ x: 3, y: 6, z: 8 });
+      expect(fromAABB.halfExtents).toEqual({ x: 3, y: 4, z: 4 });
+      expect(OBB3D.fromAABB(new AABB3D().makeEmpty()).isEmpty()).toBe(true);
 
       // Fit points generated from rotated OBB corners
       const corners = b.getCorners();

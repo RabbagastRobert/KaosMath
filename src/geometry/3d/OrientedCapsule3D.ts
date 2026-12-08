@@ -1,17 +1,17 @@
 import { maxSingularValue3x3, setQuatFromBasis } from "../../_internal.js";
-import type { ReadonlyMat3 } from "../../matrix/Mat3.js";
-import { Mat3 } from "../../matrix/Mat3.js";
-import type { ReadonlyMat4 } from "../../matrix/Mat4.js";
-import type { EulerOrder, QuatLike, ReadonlyQuat } from "../../transform/Quat.js";
-import { Quat } from "../../transform/Quat.js";
+import type { ReadonlyMat3 } from "../../linear/Mat3.js";
+import { Mat3 } from "../../linear/Mat3.js";
+import type { ReadonlyMat4 } from "../../linear/Mat4.js";
+import type { EulerOrder, QuatLike, ReadonlyQuat } from "../../linear/Quat.js";
+import { Quat } from "../../linear/Quat.js";
 import type { ReadonlyTransform3D } from "../../transform/Transform3D.js";
-import type { MutableArrayLike } from "../../utils.js";
-import type { ReadonlyVec3, Vec3Like } from "../../vector/Vec3.js";
-import { Vec3 } from "../../vector/Vec3.js";
-import { Box3D } from "./Box3D.js";
+import type { MutableArrayLike } from "../../types.js";
+import type { ReadonlyVec3, Vec3Like } from "../../linear/Vec3.js";
+import { Vec3 } from "../../linear/Vec3.js";
+import { AABB3D } from "./AABB3D.js";
 import type { ReadonlyCapsule3D } from "./Capsule3D.js";
 import { Capsule3D } from "./Capsule3D.js";
-import { EPSILON } from "../../utils.js";
+import { EPSILON } from "../../scalar.js";
 
 /** A mutable 3D oriented capsule-like object with `center`, `halfHeight`, `radius`, and `rotation`. */
 export interface OrientedCapsule3DLike {
@@ -517,8 +517,8 @@ export class OrientedCapsule3D implements OrientedCapsule3DLike {
     return OrientedCapsule3D.getEndpoints(this, outStart, outEnd);
   }
 
-  /** Writes the exact tight axis-aligned bounding `Box3D` of this capsule into `out`. */
-  getBounds(out = new Box3D()): Box3D {
+  /** Writes the exact tight axis-aligned bounding `AABB3D` of this capsule into `out`. */
+  getBounds(out = new AABB3D()): AABB3D {
     return OrientedCapsule3D.getBounds(this, out);
   }
 
@@ -1184,8 +1184,8 @@ export class OrientedCapsule3D implements OrientedCapsule3DLike {
     return [outStart, outEnd];
   }
 
-  /** Writes the exact tight axis-aligned bounding `Box3D` of `c` into `out`. */
-  static getBounds(c: ReadonlyOrientedCapsule3D, out = new Box3D()): Box3D {
+  /** Writes the exact tight axis-aligned bounding `AABB3D` of `c` into `out`. */
+  static getBounds(c: ReadonlyOrientedCapsule3D, out = new AABB3D()): AABB3D {
     if (c.radius < 0 || c.halfHeight < 0) {
       return out.makeEmpty();
     }

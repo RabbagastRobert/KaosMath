@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { Line3D } from "../../../src/geometry/3d/Line3D.js";
 import { Segment3D } from "../../../src/geometry/3d/Segment3D.js";
-import { Mat4 } from "../../../src/matrix/Mat4.js";
-import { Quat } from "../../../src/transform/Quat.js";
+import { Mat4 } from "../../../src/linear/Mat4.js";
+import { Quat } from "../../../src/linear/Quat.js";
 import { Transform3D } from "../../../src/transform/Transform3D.js";
 
 describe("Line3D", () => {

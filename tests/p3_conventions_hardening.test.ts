@@ -9,7 +9,7 @@ const {
   Quat,
   Transform2D,
   Transform3D,
-  Box2D,
+  AABB2D,
   Circle,
   OBB2D,
   Capsule2D,
@@ -20,7 +20,7 @@ const {
   Segment2D,
   Ray2D,
   Bezier2D,
-  Box3D,
+  AABB3D,
   Sphere,
   OBB3D,
   Capsule3D,
@@ -33,7 +33,7 @@ const {
   Segment3D,
   Ray3D,
   Bezier3D,
-  Mesh,
+  TriangleMesh,
   ConvexMesh,
   Collision2D,
   Collision3D,
@@ -47,7 +47,7 @@ describe("P3 Convention Harmonization & Test Hardening", () => {
     expect(Quat.EPSILON).toBe(EPSILON);
     expect(Plane.EPSILON).toBe(EPSILON);
     expect(Frustum.EPSILON).toBe(EPSILON);
-    expect(Mesh.EPSILON).toBe(EPSILON);
+    expect(TriangleMesh.EPSILON).toBe(EPSILON);
   });
 
   it("harmonizes Mat4.transformVector vs normalized Mat4.transformDirection", () => {
@@ -122,7 +122,7 @@ describe("P3 Convention Harmonization & Test Hardening", () => {
       Collision2D.rayIntersectCircle(r2, new Circle({ x: 0, y: 0 }, 5))?.equals({ x: 0, y: 0 }),
     ).toBe(true);
     expect(
-      Collision2D.rayIntersectBox(r2, new Box2D({ x: -2, y: -2 }, { x: 2, y: 2 }))?.equals({
+      Collision2D.rayIntersectAABB(r2, new AABB2D({ x: -2, y: -2 }, { x: 2, y: 2 }))?.equals({
         x: 0,
         y: 0,
       }),
@@ -153,12 +153,12 @@ describe("P3 Convention Harmonization & Test Hardening", () => {
       true,
     );
 
-    const box = new Box3D({ x: -2, y: -2, z: -2 }, { x: 2, y: 2, z: 2 });
-    expect(Collision3D.rayIntersectBox(r3, box)?.equals({ x: 0, y: 0, z: 0 })).toBe(true);
-    expect(Collision3D.segmentIntersectBox(segInside, box)?.equals({ x: 0, y: 0, z: 0 })).toBe(
+    const box = new AABB3D({ x: -2, y: -2, z: -2 }, { x: 2, y: 2, z: 2 });
+    expect(Collision3D.rayIntersectAABB(r3, box)?.equals({ x: 0, y: 0, z: 0 })).toBe(true);
+    expect(Collision3D.segmentIntersectAABB(segInside, box)?.equals({ x: 0, y: 0, z: 0 })).toBe(
       true,
     );
-    expect(Collision3D.segmentIntersectBox(segExiting, box)?.equals({ x: 0, y: 0, z: 0 })).toBe(
+    expect(Collision3D.segmentIntersectAABB(segExiting, box)?.equals({ x: 0, y: 0, z: 0 })).toBe(
       true,
     );
 
@@ -177,66 +177,70 @@ describe("P3 Convention Harmonization & Test Hardening", () => {
       true,
     );
 
-    // Closed Mesh: fully enclosed segment now returns seg.start (consistent with segmentIntersectsMesh === true)
-    const boxMesh = Mesh.fromBox(box);
-    expect(Collision3D.segmentIntersectsMesh(segInside, boxMesh)).toBe(true);
-    expect(Collision3D.segmentIntersectMesh(segInside, boxMesh)?.equals({ x: 0, y: 0, z: 0 })).toBe(
+    // Closed TriangleMesh: fully enclosed segment now returns seg.start (consistent with segmentIntersectsTriangleMesh === true)
+    const boxMesh = TriangleMesh.fromAABB(box);
+    expect(Collision3D.segmentIntersectsTriangleMesh(segInside, boxMesh)).toBe(true);
+    expect(
+      Collision3D.segmentIntersectTriangleMesh(segInside, boxMesh)?.equals({ x: 0, y: 0, z: 0 }),
+    ).toBe(true);
+    expect(Collision3D.rayIntersectTriangleMesh(r3, boxMesh)?.equals({ x: 0, y: 0, z: 0 })).toBe(
       true,
     );
-    expect(Collision3D.rayIntersectMesh(r3, boxMesh)?.equals({ x: 0, y: 0, z: 0 })).toBe(true);
   });
 
   it("provides uniform getBounds and distanceToPointSq across all bounded and solid shapes", () => {
     // 2D getBounds
     expect(
-      new Circle({ x: 1, y: 2 }, 3).getBounds().equals(new Box2D({ x: -2, y: -1 }, { x: 4, y: 5 })),
+      new Circle({ x: 1, y: 2 }, 3)
+        .getBounds()
+        .equals(new AABB2D({ x: -2, y: -1 }, { x: 4, y: 5 })),
     ).toBe(true);
     expect(
-      new Box2D({ x: 1, y: 2 }, { x: 3, y: 4 })
+      new AABB2D({ x: 1, y: 2 }, { x: 3, y: 4 })
         .getBounds()
-        .equals(new Box2D({ x: 1, y: 2 }, { x: 3, y: 4 })),
+        .equals(new AABB2D({ x: 1, y: 2 }, { x: 3, y: 4 })),
     ).toBe(true);
     expect(
       new Triangle2D({ x: 0, y: 1 }, { x: 3, y: 0 }, { x: 1, y: 4 })
         .getBounds()
-        .equals(new Box2D({ x: 0, y: 0 }, { x: 3, y: 4 })),
+        .equals(new AABB2D({ x: 0, y: 0 }, { x: 3, y: 4 })),
     ).toBe(true);
     expect(
       new Segment2D({ x: 2, y: -1 }, { x: -3, y: 5 })
         .getBounds()
-        .equals(new Box2D({ x: -3, y: -1 }, { x: 2, y: 5 })),
+        .equals(new AABB2D({ x: -3, y: -1 }, { x: 2, y: 5 })),
     ).toBe(true);
 
     // 3D getBounds
     expect(
       new Sphere({ x: 1, y: 2, z: 3 }, 2)
         .getBounds()
-        .equals(new Box3D({ x: -1, y: 0, z: 1 }, { x: 3, y: 4, z: 5 })),
+        .equals(new AABB3D({ x: -1, y: 0, z: 1 }, { x: 3, y: 4, z: 5 })),
     ).toBe(true);
     expect(
-      new Box3D({ x: 0, y: 0, z: 0 }, { x: 1, y: 2, z: 3 })
+      new AABB3D({ x: 0, y: 0, z: 0 }, { x: 1, y: 2, z: 3 })
         .getBounds()
-        .equals(new Box3D({ x: 0, y: 0, z: 0 }, { x: 1, y: 2, z: 3 })),
+        .equals(new AABB3D({ x: 0, y: 0, z: 0 }, { x: 1, y: 2, z: 3 })),
     ).toBe(true);
     expect(
       new Cylinder({ x: 0, y: 0, z: 0 }, 2, 6)
         .getBounds()
-        .equals(new Box3D({ x: -2, y: -3, z: -2 }, { x: 2, y: 3, z: 2 })),
+        .equals(new AABB3D({ x: -2, y: -3, z: -2 }, { x: 2, y: 3, z: 2 })),
     ).toBe(true);
     expect(
       new Triangle3D({ x: 0, y: 1, z: -2 }, { x: 3, y: 0, z: 4 }, { x: -1, y: 5, z: 0 })
         .getBounds()
-        .equals(new Box3D({ x: -1, y: 0, z: -2 }, { x: 3, y: 5, z: 4 })),
+        .equals(new AABB3D({ x: -1, y: 0, z: -2 }, { x: 3, y: 5, z: 4 })),
     ).toBe(true);
     expect(
       new Segment3D({ x: 1, y: 2, z: 3 }, { x: -1, y: 5, z: 0 })
         .getBounds()
-        .equals(new Box3D({ x: -1, y: 2, z: 0 }, { x: 1, y: 5, z: 3 })),
+        .equals(new AABB3D({ x: -1, y: 2, z: 0 }, { x: 1, y: 5, z: 3 })),
     ).toBe(true);
 
     // distanceToPointSq consistency
     const p2 = new Vec2(5, 0);
-    expect(new Box2D({ x: -1, y: -1 }, { x: 1, y: 1 }).distanceToPointSq(p2)).toBeCloseTo(16, 6);
+    expect(new AABB2D({ x: -1, y: -1 }, { x: 1, y: 1 }).distanceToPointSq(p2)).toBeCloseTo(16, 6);
     expect(new Circle({ x: 0, y: 0 }, 2).distanceToPointSq(p2)).toBeCloseTo(9, 6);
     expect(new OBB2D({ x: 0, y: 0 }, { x: 1, y: 1 }).distanceToPointSq(p2)).toBeCloseTo(16, 6);
     expect(new Capsule2D({ x: 0, y: -1 }, { x: 0, y: 1 }, 1).distanceToPointSq(p2)).toBeCloseTo(
@@ -246,7 +250,7 @@ describe("P3 Convention Harmonization & Test Hardening", () => {
     expect(new OrientedCapsule2D({ x: 0, y: 0 }, 1, 1, 0).distanceToPointSq(p2)).toBeCloseTo(16, 6);
     expect(new Ellipse({ x: 0, y: 0 }, 2, 1, 0).distanceToPointSq(p2)).toBeCloseTo(9, 6);
     expect(
-      Polygon.fromBox(new Box2D({ x: -1, y: -1 }, { x: 1, y: 1 })).distanceToPointSq(p2),
+      Polygon.fromAABB(new AABB2D({ x: -1, y: -1 }, { x: 1, y: 1 })).distanceToPointSq(p2),
     ).toBeCloseTo(16, 6);
     expect(
       new Triangle2D({ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 1 }).distanceToPointSq(p2),
@@ -254,7 +258,7 @@ describe("P3 Convention Harmonization & Test Hardening", () => {
 
     const p3 = new Vec3(5, 0, 0);
     expect(
-      new Box3D({ x: -1, y: -1, z: -1 }, { x: 1, y: 1, z: 1 }).distanceToPointSq(p3),
+      new AABB3D({ x: -1, y: -1, z: -1 }, { x: 1, y: 1, z: 1 }).distanceToPointSq(p3),
     ).toBeCloseTo(16, 6);
     expect(new Sphere({ x: 0, y: 0, z: 0 }, 2).distanceToPointSq(p3)).toBeCloseTo(9, 6);
     expect(new OBB3D({ x: 0, y: 0, z: 0 }, { x: 1, y: 1, z: 1 }).distanceToPointSq(p3)).toBeCloseTo(
@@ -281,11 +285,13 @@ describe("P3 Convention Harmonization & Test Hardening", () => {
       ).distanceToPointSq(p3),
     ).toBeCloseTo(16, 6);
     expect(
-      Mesh.fromBox(new Box3D({ x: -1, y: -1, z: -1 }, { x: 1, y: 1, z: 1 })).distanceToPointSq(p3),
+      TriangleMesh.fromAABB(
+        new AABB3D({ x: -1, y: -1, z: -1 }, { x: 1, y: 1, z: 1 }),
+      ).distanceToPointSq(p3),
     ).toBeCloseTo(16, 6);
     expect(
-      ConvexMesh.fromBox(
-        new Box3D({ x: -1, y: -1, z: -1 }, { x: 1, y: 1, z: 1 }),
+      ConvexMesh.fromAABB(
+        new AABB3D({ x: -1, y: -1, z: -1 }, { x: 1, y: 1, z: 1 }),
       ).distanceToPointSq(p3),
     ).toBeCloseTo(16, 6);
   });
@@ -293,12 +299,12 @@ describe("P3 Convention Harmonization & Test Hardening", () => {
   it("hardens extreme scales (1e-4 to 1e5), degenerate hulls/triangles, and Float32 round-trips", () => {
     // Extreme small & large scales
     for (const s of [1e-4, 1e5]) {
-      const a = ConvexMesh.fromBox(new Box3D({ x: -s, y: -s, z: -s }, { x: s, y: s, z: s }));
-      const bHit = ConvexMesh.fromBox(
-        new Box3D({ x: 0.5 * s, y: -s, z: -s }, { x: 2.5 * s, y: s, z: s }),
+      const a = ConvexMesh.fromAABB(new AABB3D({ x: -s, y: -s, z: -s }, { x: s, y: s, z: s }));
+      const bHit = ConvexMesh.fromAABB(
+        new AABB3D({ x: 0.5 * s, y: -s, z: -s }, { x: 2.5 * s, y: s, z: s }),
       );
-      const bMiss = ConvexMesh.fromBox(
-        new Box3D({ x: 2 * s, y: -s, z: -s }, { x: 4 * s, y: s, z: s }),
+      const bMiss = ConvexMesh.fromAABB(
+        new AABB3D({ x: 2 * s, y: -s, z: -s }, { x: 4 * s, y: s, z: s }),
       );
       expect(Collision3D.convexMeshIntersectsConvexMesh(a, bHit)).toBe(true);
       expect(Collision3D.convexMeshIntersectsConvexMesh(a, bMiss)).toBe(false);

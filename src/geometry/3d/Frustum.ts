@@ -1,12 +1,12 @@
-import type { ReadonlyMat4 } from "../../matrix/Mat4.js";
+import type { ReadonlyMat4 } from "../../linear/Mat4.js";
 import type { ReadonlyTransform3D } from "../../transform/Transform3D.js";
-import type { MutableArrayLike } from "../../utils.js";
-import type { ReadonlyVec3 } from "../../vector/Vec3.js";
-import { Vec3 } from "../../vector/Vec3.js";
-import { Box3D } from "./Box3D.js";
+import type { MutableArrayLike } from "../../types.js";
+import type { ReadonlyVec3 } from "../../linear/Vec3.js";
+import { Vec3 } from "../../linear/Vec3.js";
+import { AABB3D } from "./AABB3D.js";
 import type { PlaneLike, ReadonlyPlane } from "./Plane.js";
 import { Plane } from "./Plane.js";
-import { EPSILON } from "../../utils.js";
+import { EPSILON } from "../../scalar.js";
 
 /** A mutable 3D view frustum-like object defined by 6 outward-facing bounding planes. */
 export interface FrustumLike {
@@ -139,7 +139,7 @@ function expandBoxByThreePlanes(
   n3y: number,
   n3z: number,
   c3: number,
-  out: Box3D,
+  out: AABB3D,
 ): void {
   const n1 = p1.normal;
   const n2 = p2.normal;
@@ -174,7 +174,7 @@ function expandBoxByInfiniteCorner(
   p1: ReadonlyPlane,
   p2: ReadonlyPlane,
   near: ReadonlyPlane,
-  out: Box3D,
+  out: AABB3D,
 ): void {
   const n1 = p1.normal;
   const n2 = p2.normal;
@@ -214,7 +214,7 @@ function expandBoxByInfiniteCorner(
  *
  * With outward normals, a point `p` is inside or on the frustum iff
  * `plane.signedDistanceToPoint(p) <= 0` for all 6 planes — matching the SDF sign convention
- * of `Sphere`, `Box3D`, `Cylinder`, `Capsule3D`, and `Cone`.
+ * of `Sphere`, `AABB3D`, `Cylinder`, `Capsule3D`, and `Cone`.
  */
 export class Frustum implements FrustumLike {
   //////// Constants
@@ -496,10 +496,10 @@ export class Frustum implements FrustumLike {
   }
 
   /**
-   * Writes the axis-aligned bounding `Box3D` enclosing all 8 frustum corners into `out`.
+   * Writes the axis-aligned bounding `AABB3D` enclosing all 8 frustum corners into `out`.
    * For infinite-far frustums, pass a finite `maxFarDistance` to cap the far plane depth.
    */
-  getBounds(out = new Box3D(), maxFarDistance?: number): Box3D {
+  getBounds(out = new AABB3D(), maxFarDistance?: number): AABB3D {
     return Frustum.getBounds(this, out, maxFarDistance);
   }
 
@@ -746,10 +746,10 @@ export class Frustum implements FrustumLike {
   }
 
   /**
-   * Writes the axis-aligned bounding `Box3D` of `f`'s 8 corners into `out`.
+   * Writes the axis-aligned bounding `AABB3D` of `f`'s 8 corners into `out`.
    * For infinite-far frustums, pass a finite `maxFarDistance` to cap the far plane depth.
    */
-  static getBounds(f: ReadonlyFrustum, out = new Box3D(), maxFarDistance?: number): Box3D {
+  static getBounds(f: ReadonlyFrustum, out = new AABB3D(), maxFarDistance?: number): AABB3D {
     out.makeEmpty();
     const near = f.near;
     const nnx = near.normal.x;

@@ -1,10 +1,10 @@
-import type { ReadonlyMat4 } from "../../matrix/Mat4.js";
+import type { ReadonlyMat4 } from "../../linear/Mat4.js";
 import type { ReadonlyTransform3D } from "../../transform/Transform3D.js";
-import type { MutableArrayLike } from "../../utils.js";
-import type { ReadonlyVec3, Vec3Like } from "../../vector/Vec3.js";
-import { Vec3 } from "../../vector/Vec3.js";
-import { Box3D } from "./Box3D.js";
-import { EPSILON } from "../../utils.js";
+import type { MutableArrayLike } from "../../types.js";
+import type { ReadonlyVec3, Vec3Like } from "../../linear/Vec3.js";
+import { Vec3 } from "../../linear/Vec3.js";
+import { AABB3D } from "./AABB3D.js";
+import { EPSILON } from "../../scalar.js";
 
 /** A mutable 3D line segment-like object with `start` and `end` endpoints. */
 export interface Segment3DLike {
@@ -372,8 +372,8 @@ export class Segment3D implements Segment3DLike {
     return Segment3D.getSupport(this, direction, out);
   }
 
-  /** Writes the tight axis-aligned bounding `Box3D` of this segment into `out`. */
-  getBounds(out = new Box3D()): Box3D {
+  /** Writes the tight axis-aligned bounding `AABB3D` of this segment into `out`. */
+  getBounds(out = new AABB3D()): AABB3D {
     return Segment3D.getBounds(this, out);
   }
 
@@ -550,8 +550,8 @@ export class Segment3D implements Segment3DLike {
     return out.set(seg.start.x, seg.start.y, seg.start.z);
   }
 
-  /** Writes the tight axis-aligned bounding `Box3D` of `s` into `out`. */
-  static getBounds(s: ReadonlySegment3D, out = new Box3D()): Box3D {
+  /** Writes the tight axis-aligned bounding `AABB3D` of `s` into `out`. */
+  static getBounds(s: ReadonlySegment3D, out = new AABB3D()): AABB3D {
     out.min.set(
       Math.min(s.start.x, s.end.x),
       Math.min(s.start.y, s.end.y),
