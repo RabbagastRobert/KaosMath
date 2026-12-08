@@ -4,6 +4,7 @@ export * from "./Capsule3D.js";
 export * from "./Cone.js";
 export * from "./Cylinder.js";
 export * from "./Frustum.js";
+export * from "./Line3D.js";
 export * from "./OBB3D.js";
 export * from "./OrientedCapsule3D.js";
 export * from "./Plane.js";
