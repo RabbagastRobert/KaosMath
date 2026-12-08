@@ -276,9 +276,12 @@ describe("Mat4", () => {
       expect(m.transformPoint({ x: 1, y: 1, z: 1 }).approxEquals({ x: 7, y: 22, z: 34 })).toBe(
         true,
       );
-      expect(m.transformDirection({ x: 1, y: 1, z: 1 }).approxEquals({ x: -3, y: 2, z: 4 })).toBe(
+      expect(m.transformVector({ x: 1, y: 1, z: 1 }).approxEquals({ x: -3, y: 2, z: 4 })).toBe(
         true,
       );
+      expect(
+        m.transformDirection({ x: 1, y: 1, z: 1 }).approxEquals(new Vec3(-3, 2, 4).normalize()),
+      ).toBe(true);
       expect(
         m.transformVec4({ x: 1, y: 1, z: 1, w: 1 }).approxEquals({ x: 7, y: 22, z: 34, w: 1 }),
       ).toBe(true);

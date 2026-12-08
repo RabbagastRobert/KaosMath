@@ -2016,13 +2016,41 @@ export class Mat4 implements Mat4Like {
   }
 
   /** Transforms a 3D direction vector `v` (implicit `w = 0`, ignoring translation) by this matrix into `out`. */
-  transformDirection(v: ReadonlyVec3, out = new Vec3()): Vec3 {
+  /**
+   * Transforms a 3D vector `v` by the upper-left 3x3 linear part of this matrix (includes scale and rotation, ignores translation) into `out`.
+   */
+  transformVector(v: ReadonlyVec3, out = new Vec3()): Vec3 {
     const x = v.x;
     const y = v.y;
     const z = v.z;
     out.x = this.m00 * x + this.m01 * y + this.m02 * z;
     out.y = this.m10 * x + this.m11 * y + this.m12 * z;
     out.z = this.m20 * x + this.m21 * y + this.m22 * z;
+    return out;
+  }
+
+  /**
+   * Transforms a 3D direction `v` by the upper-left 3x3 linear part of this matrix and normalizes the result into `out`.
+   * Produces `(0, 0, 0)` if the transformed direction has zero length.
+   */
+  transformDirection(v: ReadonlyVec3, out = new Vec3()): Vec3 {
+    const x = v.x;
+    const y = v.y;
+    const z = v.z;
+    const rx = this.m00 * x + this.m01 * y + this.m02 * z;
+    const ry = this.m10 * x + this.m11 * y + this.m12 * z;
+    const rz = this.m20 * x + this.m21 * y + this.m22 * z;
+    const len = Math.hypot(rx, ry, rz);
+    if (len > 0) {
+      const inv = 1 / len;
+      out.x = rx * inv;
+      out.y = ry * inv;
+      out.z = rz * inv;
+    } else {
+      out.x = 0;
+      out.y = 0;
+      out.z = 0;
+    }
     return out;
   }
 
@@ -2877,13 +2905,34 @@ export class Mat4 implements Mat4Like {
     return out;
   }
 
-  static transformDirection(m: ReadonlyMat4, v: ReadonlyVec3, out = new Vec3()): Vec3 {
+  static transformVector(m: ReadonlyMat4, v: ReadonlyVec3, out = new Vec3()): Vec3 {
     const x = v.x;
     const y = v.y;
     const z = v.z;
     out.x = m.m00 * x + m.m01 * y + m.m02 * z;
     out.y = m.m10 * x + m.m11 * y + m.m12 * z;
     out.z = m.m20 * x + m.m21 * y + m.m22 * z;
+    return out;
+  }
+
+  static transformDirection(m: ReadonlyMat4, v: ReadonlyVec3, out = new Vec3()): Vec3 {
+    const x = v.x;
+    const y = v.y;
+    const z = v.z;
+    const rx = m.m00 * x + m.m01 * y + m.m02 * z;
+    const ry = m.m10 * x + m.m11 * y + m.m12 * z;
+    const rz = m.m20 * x + m.m21 * y + m.m22 * z;
+    const len = Math.hypot(rx, ry, rz);
+    if (len > 0) {
+      const inv = 1 / len;
+      out.x = rx * inv;
+      out.y = ry * inv;
+      out.z = rz * inv;
+    } else {
+      out.x = 0;
+      out.y = 0;
+      out.z = 0;
+    }
     return out;
   }
 

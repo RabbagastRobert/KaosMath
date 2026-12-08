@@ -342,7 +342,7 @@ describe("Transform3D", () => {
 
       // Vector (scale + rotation, no translation)
       const tv = t.transformVector(p);
-      expect(tv.approxEquals(m.transformDirection(p))).toBe(true);
+      expect(tv.approxEquals(m.transformVector(p))).toBe(true);
       expect(Transform3D.transformVector(t, p).approxEquals(tv)).toBe(true);
       expect(t.inverseTransformVector(tv).approxEquals(p)).toBe(true);
       expect(Transform3D.inverseTransformVector(t, tv).approxEquals(p)).toBe(true);
