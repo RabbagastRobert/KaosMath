@@ -5,9 +5,11 @@ import { Bezier3D } from "../../src/geometry/3d/Bezier3D.js";
 import { Box3D } from "../../src/geometry/3d/Box3D.js";
 import { Capsule3D } from "../../src/geometry/3d/Capsule3D.js";
 import { Cone } from "../../src/geometry/3d/Cone.js";
+import { ConvexMesh } from "../../src/geometry/3d/ConvexMesh.js";
 import { Cylinder } from "../../src/geometry/3d/Cylinder.js";
 import { Frustum } from "../../src/geometry/3d/Frustum.js";
 import { Line3D } from "../../src/geometry/3d/Line3D.js";
+import { Mesh } from "../../src/geometry/3d/Mesh.js";
 import { OBB3D } from "../../src/geometry/3d/OBB3D.js";
 import { OrientedCapsule3D } from "../../src/geometry/3d/OrientedCapsule3D.js";
 import { Plane } from "../../src/geometry/3d/Plane.js";
@@ -1183,6 +1185,269 @@ describe("Collision3D", () => {
           curve,
         )?.approxEquals({ x: 0, y: 1.5, z: -5 }, 1e-3),
       ).toBe(true);
+    });
+  });
+
+  describe("ConvexMesh", () => {
+    const unitCube = ConvexMesh.fromBox(new Box3D({ x: -1, y: -1, z: -1 }, { x: 1, y: 1, z: 1 }));
+
+    it("tests containment queries", () => {
+      expect(Collision3D.convexMeshContainsPoint(unitCube, { x: 0, y: 0, z: 0 })).toBe(true);
+      expect(Collision3D.convexMeshContainsPoint(unitCube, { x: 1, y: 1, z: 1 })).toBe(true);
+      expect(Collision3D.convexMeshContainsPoint(unitCube, { x: 1.1, y: 0, z: 0 })).toBe(false);
+
+      expect(
+        Collision3D.convexMeshContainsSphere(unitCube, new Sphere({ x: 0, y: 0, z: 0 }, 0.9)),
+      ).toBe(true);
+      expect(
+        Collision3D.convexMeshContainsSphere(unitCube, new Sphere({ x: 0, y: 0, z: 0 }, 1.1)),
+      ).toBe(false);
+
+      expect(
+        Collision3D.convexMeshContainsBox(
+          unitCube,
+          new Box3D({ x: -0.5, y: -0.5, z: -0.5 }, { x: 0.5, y: 0.5, z: 0.5 }),
+        ),
+      ).toBe(true);
+      expect(
+        Collision3D.convexMeshContainsBox(
+          unitCube,
+          new Box3D({ x: -0.5, y: -0.5, z: -0.5 }, { x: 1.5, y: 0.5, z: 0.5 }),
+        ),
+      ).toBe(false);
+
+      const smallCube = ConvexMesh.fromBox(
+        new Box3D({ x: -0.5, y: -0.5, z: -0.5 }, { x: 0.5, y: 0.5, z: 0.5 }),
+      );
+      expect(Collision3D.convexMeshContainsConvexMesh(unitCube, smallCube)).toBe(true);
+      expect(Collision3D.convexMeshContainsConvexMesh(smallCube, unitCube)).toBe(false);
+
+      expect(
+        Collision3D.boxContainsConvexMesh(
+          new Box3D({ x: -2, y: -2, z: -2 }, { x: 2, y: 2, z: 2 }),
+          unitCube,
+        ),
+      ).toBe(true);
+      expect(
+        Collision3D.sphereContainsConvexMesh(new Sphere({ x: 0, y: 0, z: 0 }, 2), unitCube),
+      ).toBe(true);
+      expect(
+        Collision3D.sphereContainsConvexMesh(new Sphere({ x: 0, y: 0, z: 0 }, 1), unitCube),
+      ).toBe(false);
+    });
+
+    it("tests GJK intersections and plane/ray/segment/line hit queries", () => {
+      const shiftedHit = ConvexMesh.translate(unitCube, { x: 1.5, y: 0, z: 0 });
+      const shiftedTouch = ConvexMesh.translate(unitCube, { x: 2, y: 0, z: 0 });
+      const shiftedMiss = ConvexMesh.translate(unitCube, { x: 2.1, y: 0, z: 0 });
+      expect(Collision3D.convexMeshIntersectsConvexMesh(unitCube, shiftedHit)).toBe(true);
+      expect(Collision3D.convexMeshIntersectsConvexMesh(unitCube, shiftedTouch)).toBe(true);
+      expect(Collision3D.convexMeshIntersectsConvexMesh(unitCube, shiftedMiss)).toBe(false);
+
+      // Rotated convex hull vs box/OBB/sphere/capsule/cylinder/cone/triangle/frustum
+      const rotated = ConvexMesh.rotate(
+        unitCube,
+        Quat.fromAxisAngle({ x: 0, y: 1, z: 0 }, Math.PI / 4),
+      );
+      expect(
+        Collision3D.convexMeshIntersectsSphere(rotated, new Sphere({ x: 1.8, y: 0, z: 0 }, 0.5)),
+      ).toBe(true);
+      expect(
+        Collision3D.convexMeshIntersectsSphere(rotated, new Sphere({ x: 3, y: 0, z: 0 }, 0.5)),
+      ).toBe(false);
+      expect(
+        Collision3D.convexMeshIntersectsBox(
+          rotated,
+          new Box3D({ x: 1, y: -0.5, z: -0.5 }, { x: 2, y: 0.5, z: 0.5 }),
+        ),
+      ).toBe(true);
+      expect(
+        Collision3D.convexMeshIntersectsOBB(
+          rotated,
+          new OBB3D({ x: 0, y: 1.5, z: 0 }, { x: 0.6, y: 0.6, z: 0.6 }, Quat.IDENTITY),
+        ),
+      ).toBe(true);
+      expect(
+        Collision3D.convexMeshIntersectsPlane(
+          unitCube,
+          Plane.fromNormalAndCoplanarPoint({ x: 0, y: 1, z: 0 }, { x: 0, y: 0.5, z: 0 }),
+        ),
+      ).toBe(true);
+      expect(
+        Collision3D.convexMeshIntersectsPlane(
+          unitCube,
+          Plane.fromNormalAndCoplanarPoint({ x: 0, y: 1, z: 0 }, { x: 0, y: 2, z: 0 }),
+        ),
+      ).toBe(false);
+      expect(
+        Collision3D.convexMeshIntersectsCapsule(
+          unitCube,
+          new Capsule3D({ x: 0, y: 1.2, z: 0 }, { x: 0, y: 3, z: 0 }, 0.3),
+        ),
+      ).toBe(true);
+      expect(
+        Collision3D.convexMeshIntersectsOrientedCapsule(
+          unitCube,
+          new OrientedCapsule3D({ x: 5, y: 0, z: 0 }, 0.5, 1, Quat.IDENTITY),
+        ),
+      ).toBe(false);
+      expect(
+        Collision3D.convexMeshIntersectsCylinder(
+          unitCube,
+          new Cylinder({ x: 1.4, y: 0, z: 0 }, 0.5, 1),
+        ),
+      ).toBe(true);
+      expect(
+        Collision3D.convexMeshIntersectsCone(
+          unitCube,
+          new Cone({ x: 0, y: 2, z: 0 }, { x: 0, y: -1, z: 0 }, 1.5, 0.5),
+        ),
+      ).toBe(true);
+      expect(
+        Collision3D.convexMeshIntersectsTriangle(
+          unitCube,
+          new Triangle3D({ x: -2, y: 0, z: 0 }, { x: 2, y: 0, z: 0 }, { x: 0, y: 2, z: 0 }),
+        ),
+      ).toBe(true);
+      const frustum = Frustum.fromMat4(Mat4.perspective(Math.PI / 3, 1, 1, 10));
+      expect(
+        Collision3D.convexMeshIntersectsFrustum(
+          ConvexMesh.translate(unitCube, { x: 0, y: 0, z: -5 }),
+          frustum,
+        ),
+      ).toBe(true);
+
+      // Ray / segment / line clipping
+      const rayHit = Collision3D.rayIntersectConvexMesh(
+        new Ray3D({ x: -5, y: 0, z: 0 }, { x: 1, y: 0, z: 0 }),
+        unitCube,
+      );
+      expect(rayHit?.approxEquals({ x: -1, y: 0, z: 0 })).toBe(true);
+      expect(
+        Collision3D.rayIntersectsConvexMesh(
+          new Ray3D({ x: -5, y: 2, z: 0 }, { x: 1, y: 0, z: 0 }),
+          unitCube,
+        ),
+      ).toBe(false);
+
+      const segHit = Collision3D.segmentIntersectConvexMesh(
+        new Segment3D({ x: 0, y: -3, z: 0 }, { x: 0, y: 3, z: 0 }),
+        unitCube,
+      );
+      expect(segHit?.approxEquals({ x: 0, y: -1, z: 0 })).toBe(true);
+      // Segment fully inside returns start point
+      const segInside = Collision3D.segmentIntersectConvexMesh(
+        new Segment3D({ x: 0, y: 0, z: 0 }, { x: 0.5, y: 0, z: 0 }),
+        unitCube,
+      );
+      expect(segInside?.approxEquals({ x: 0, y: 0, z: 0 })).toBe(true);
+
+      const lineHit = Collision3D.lineIntersectConvexMesh(
+        new Line3D({ x: 5, y: 0, z: 0 }, { x: 1, y: 0, z: 0 }),
+        unitCube,
+      );
+      expect(lineHit?.approxEquals({ x: -1, y: 0, z: 0 })).toBe(true);
+    });
+  });
+
+  describe("Mesh", () => {
+    // Closed concave L-shaped mesh in [0,2]x[0,2]x[0,1] with notch at (1,2)x(1,2)
+    const verts = [
+      new Vec3(0, 0, 0),
+      new Vec3(2, 0, 0),
+      new Vec3(2, 1, 0),
+      new Vec3(1, 1, 0),
+      new Vec3(1, 2, 0),
+      new Vec3(0, 2, 0),
+      new Vec3(0, 0, 1),
+      new Vec3(2, 0, 1),
+      new Vec3(2, 1, 1),
+      new Vec3(1, 1, 1),
+      new Vec3(1, 2, 1),
+      new Vec3(0, 2, 1),
+    ];
+    const indices = [
+      6, 7, 8, 6, 8, 9, 6, 9, 10, 6, 10, 11, 0, 2, 1, 0, 3, 2, 0, 4, 3, 0, 5, 4, 0, 1, 7, 0, 7, 6,
+      1, 2, 8, 1, 8, 7, 2, 3, 9, 2, 9, 8, 3, 4, 10, 3, 10, 9, 4, 5, 11, 4, 11, 10, 5, 0, 6, 5, 6,
+      11,
+    ];
+    const lMesh = new Mesh(verts, indices);
+
+    it("tests containment and intersections including concave notch", () => {
+      expect(Collision3D.meshContainsPoint(lMesh, { x: 0.5, y: 0.5, z: 0.5 })).toBe(true);
+      expect(Collision3D.meshContainsPoint(lMesh, { x: 1.5, y: 1.5, z: 0.5 })).toBe(false);
+
+      expect(
+        Collision3D.boxContainsMesh(new Box3D({ x: 0, y: 0, z: 0 }, { x: 2, y: 2, z: 1 }), lMesh),
+      ).toBe(true);
+
+      // Sphere sitting inside the concave notch (radius 0.4 at (1.5, 1.5, 0.5)) does NOT intersect L!
+      expect(
+        Collision3D.meshIntersectsSphere(lMesh, new Sphere({ x: 1.5, y: 1.5, z: 0.5 }, 0.4)),
+      ).toBe(false);
+      // Larger sphere in the notch (radius 0.6) DOES intersect L!
+      expect(
+        Collision3D.meshIntersectsSphere(lMesh, new Sphere({ x: 1.5, y: 1.5, z: 0.5 }, 0.6)),
+      ).toBe(true);
+
+      // Box inside the notch does not intersect L
+      expect(
+        Collision3D.meshIntersectsBox(
+          lMesh,
+          new Box3D({ x: 1.2, y: 1.2, z: 0.2 }, { x: 1.8, y: 1.8, z: 0.8 }),
+        ),
+      ).toBe(false);
+      // Box inside bottom arm intersects L (via containment fallback)
+      expect(
+        Collision3D.meshIntersectsBox(
+          lMesh,
+          new Box3D({ x: 0.2, y: 0.2, z: 0.2 }, { x: 0.4, y: 0.4, z: 0.4 }),
+        ),
+      ).toBe(true);
+
+      // ConvexMesh in notch vs overlapping arm
+      const notchCube = ConvexMesh.fromBox(
+        new Box3D({ x: 1.2, y: 1.2, z: 0.2 }, { x: 1.8, y: 1.8, z: 0.8 }),
+      );
+      const armCube = ConvexMesh.fromBox(
+        new Box3D({ x: 0.2, y: 0.2, z: 0.2 }, { x: 0.8, y: 0.8, z: 0.8 }),
+      );
+      expect(Collision3D.meshIntersectsConvexMesh(lMesh, notchCube)).toBe(false);
+      expect(Collision3D.meshIntersectsConvexMesh(lMesh, armCube)).toBe(true);
+
+      // Mesh vs Mesh
+      const shiftedL = Mesh.translate(lMesh, { x: 1.5, y: 1.5, z: 0 });
+      expect(Collision3D.meshIntersectsMesh(lMesh, shiftedL)).toBe(false);
+      const overlapL = Mesh.translate(lMesh, { x: 0.5, y: 0.5, z: 0 });
+      expect(Collision3D.meshIntersectsMesh(lMesh, overlapL)).toBe(true);
+
+      // Ray / Segment / Line hits
+      const rayHit = Collision3D.rayIntersectMesh(
+        new Ray3D({ x: 3, y: 1.5, z: 0.5 }, { x: -1, y: 0, z: 0 }),
+        lMesh,
+      );
+      // Passes through the empty notch and hits the inner vertical wall at x = 1
+      expect(rayHit?.approxEquals({ x: 1, y: 1.5, z: 0.5 })).toBe(true);
+
+      const segHit = Collision3D.segmentIntersectMesh(
+        new Segment3D({ x: 1.5, y: 1.5, z: 0.5 }, { x: 0.5, y: 1.5, z: 0.5 }),
+        lMesh,
+      );
+      expect(segHit?.approxEquals({ x: 1, y: 1.5, z: 0.5 })).toBe(true);
+
+      // Segment completely inside bottom arm still returns true for segmentIntersectsMesh
+      expect(
+        Collision3D.segmentIntersectsMesh(
+          new Segment3D({ x: 0.2, y: 0.2, z: 0.5 }, { x: 0.8, y: 0.2, z: 0.5 }),
+          lMesh,
+        ),
+      ).toBe(true);
+
+      const lineHit = Collision3D.lineIntersectMesh(
+        new Line3D({ x: 3, y: 1.5, z: 0.5 }, { x: -1, y: 0, z: 0 }),
+        lMesh,
+      );
+      expect(lineHit?.approxEquals({ x: 1, y: 1.5, z: 0.5 })).toBe(true);
     });
   });
 });
