@@ -1,7 +1,7 @@
+import { closestPointOnTriangle3DCoords } from "../_internal.js";
 import type { ReadonlyBezier3D } from "../geometry/3d/Bezier3D.js";
 import { Bezier3D } from "../geometry/3d/Bezier3D.js";
 import type { ReadonlyBox3D } from "../geometry/3d/Box3D.js";
-import { Box3D } from "../geometry/3d/Box3D.js";
 import type { ReadonlyCapsule3D } from "../geometry/3d/Capsule3D.js";
 import { Capsule3D } from "../geometry/3d/Capsule3D.js";
 import type { ReadonlyCone } from "../geometry/3d/Cone.js";
@@ -1145,34 +1145,245 @@ type SupportFn3D = (dx: number, dy: number, dz: number, out: Vec3) => void;
 
 const GJK_EPS = 1e-9;
 const GJK_MAX_ITER = 64;
-const gjkDir = new Vec3();
-const gjkSupA = new Vec3();
-const gjkSupB = new Vec3();
-const gjkNegDir = new Vec3();
-const meshBoxA = new Box3D();
-const meshBoxB = new Box3D();
-const meshTri = new Triangle3D();
-const meshTriB = new Triangle3D();
 
-function gjkTripleCross(
-  ax: number,
-  ay: number,
-  az: number,
-  bx: number,
-  by: number,
-  bz: number,
-  cx: number,
-  cy: number,
-  cz: number,
-  out: Vec3,
-): void {
-  // (a × b) × c = b(a·c) - a(b·c)
-  const ac = ax * cx + ay * cy + az * cz;
-  const bc = bx * cx + by * cy + bz * cz;
-  out.set(bx * ac - ax * bc, by * ac - ay * bc, bz * ac - az * bc);
+/**
+ * Helper for frustum plane distance checks: handles both unnormalized planes and
+ * infinite far planes (`normal = (0,0,0), constant = -Infinity`).
+ */
+function planeCheckSphereMargin(p: ReadonlyPlane, c: ReadonlyVec3, margin: number): boolean {
+  const nLen = Math.hypot(p.normal.x, p.normal.y, p.normal.z);
+  if (nLen === 0) {
+    return p.constant <= margin;
+  }
+  return Plane.distanceToPoint(p, c) <= margin * nLen;
 }
 
-function gjkHandleTriangle(simplex: Vec3[], dir: Vec3): boolean {
+function planeCheckBoxContain(p: ReadonlyPlane, c: ReadonlyBox3D): boolean {
+  const nx = p.normal.x;
+  const ny = p.normal.y;
+  const nz = p.normal.z;
+  if (nx === 0 && ny === 0 && nz === 0) {
+    return p.constant <= 0;
+  }
+  const px = nx >= 0 ? c.max.x : c.min.x;
+  const py = ny >= 0 ? c.max.y : c.min.y;
+  const pz = nz >= 0 ? c.max.z : c.min.z;
+  return nx * px + ny * py + nz * pz + p.constant <= 0;
+}
+
+function planeCheckBoxIntersect(p: ReadonlyPlane, c: ReadonlyBox3D): boolean {
+  const nx = p.normal.x;
+  const ny = p.normal.y;
+  const nz = p.normal.z;
+  if (nx === 0 && ny === 0 && nz === 0) {
+    return p.constant <= 0;
+  }
+  const px = nx >= 0 ? c.min.x : c.max.x;
+  const py = ny >= 0 ? c.min.y : c.max.y;
+  const pz = nz >= 0 ? c.min.z : c.max.z;
+  return nx * px + ny * py + nz * pz + p.constant <= 0;
+}
+
+function planeCheckCapsuleIntersect(p: ReadonlyPlane, cap: ReadonlyCapsule3D): boolean {
+  const nLen = Math.hypot(p.normal.x, p.normal.y, p.normal.z);
+  if (nLen === 0) {
+    return p.constant <= cap.radius;
+  }
+  const rScaled = cap.radius * nLen;
+  const dStart = Plane.distanceToPoint(p, cap.start);
+  const dEnd = Plane.distanceToPoint(p, cap.end);
+  return dStart <= rScaled || dEnd <= rScaled;
+}
+
+function planeCheckOBBContain(p: ReadonlyPlane, obb: ReadonlyOBB3D): boolean {
+  if (p.normal.x === 0 && p.normal.y === 0 && p.normal.z === 0) {
+    return p.constant <= 0;
+  }
+  const r = obb3DPlaneProjectedRadius(obb, p.normal);
+  return Plane.distanceToPoint(p, obb.center) + r <= 0;
+}
+
+function planeCheckOBBIntersect(p: ReadonlyPlane, obb: ReadonlyOBB3D): boolean {
+  if (p.normal.x === 0 && p.normal.y === 0 && p.normal.z === 0) {
+    return p.constant <= 0;
+  }
+  const r = obb3DPlaneProjectedRadius(obb, p.normal);
+  return Plane.distanceToPoint(p, obb.center) <= r;
+}
+
+/**
+ * Returns one referenced vertex index per connected triangle component of `m`
+ * using union-find over `m.indices` so multi-component enclosure tests are exact.
+ */
+function getMeshComponentRepresentatives(m: ReadonlyMesh): number[] {
+  const vCount = Math.floor(m.positions.length / 3);
+  const triCount = Math.floor(m.indices.length / 3);
+  if (vCount === 0 || triCount === 0) {
+    return [];
+  }
+  const parent = new Int32Array(vCount);
+  parent.fill(-1);
+
+  const find = (x: number): number => {
+    let r = x;
+    while (parent[r] !== r) {
+      r = parent[r];
+    }
+    let cur = x;
+    while (cur !== r) {
+      const next = parent[cur];
+      parent[cur] = r;
+      cur = next;
+    }
+    return r;
+  };
+
+  const union = (a: number, b: number): void => {
+    const ra = find(a);
+    const rb = find(b);
+    if (ra !== rb) {
+      parent[rb] = ra;
+    }
+  };
+
+  const idx = m.indices;
+  for (let i = 0; i < triCount; i++) {
+    const base = i * 3;
+    const i0 = idx[base];
+    const i1 = idx[base + 1];
+    const i2 = idx[base + 2];
+    if (i0 >= vCount || i1 >= vCount || i2 >= vCount) {
+      continue;
+    }
+    if (parent[i0] === -1) parent[i0] = i0;
+    if (parent[i1] === -1) parent[i1] = i1;
+    if (parent[i2] === -1) parent[i2] = i2;
+    union(i0, i1);
+    union(i0, i2);
+  }
+
+  const reps: number[] = [];
+  for (let i = 0; i < vCount; i++) {
+    if (parent[i] === i) {
+      reps.push(i);
+    }
+  }
+  return reps;
+}
+
+/**
+ * Computes exact finite frustum corners covering `bounds` when `f` has an infinite far plane.
+ * Returns `null` if `bounds` lies strictly behind the near plane.
+ */
+function getFrustumCornersForBounds(
+  f: ReadonlyFrustum,
+  bounds: ReadonlyBox3D,
+): [Vec3, Vec3, Vec3, Vec3, Vec3, Vec3, Vec3, Vec3] | null {
+  if (!Frustum.hasInfiniteFar(f)) {
+    return Frustum.getCorners(f);
+  }
+  // Find maximum depth of bounds past the near plane (recall outward near normal => inside has distance < 0)
+  const nn = f.near.normal;
+  const nLen = Math.hypot(nn.x, nn.y, nn.z);
+  if (nLen === 0) {
+    return null;
+  }
+  const fx = nn.x >= 0 ? bounds.min.x : bounds.max.x;
+  const fy = nn.y >= 0 ? bounds.min.y : bounds.max.y;
+  const fz = nn.z >= 0 ? bounds.min.z : bounds.max.z;
+  const farthestDepth = -(nn.x * fx + nn.y * fy + nn.z * fz + f.near.constant) / nLen;
+  if (!(farthestDepth >= 0)) {
+    return null;
+  }
+  return Frustum.getCorners(f, undefined, farthestDepth + 1);
+}
+
+/**
+ * Exact squared distance from the origin to segment `(a, b)`, writing the unit direction
+ * from the closest point toward the origin into `dir`.
+ * Returns `true` if the origin lies on segment `(a, b)` within scale-relative tolerance.
+ */
+function gjkUpdateSegment(a: Vec3, b: Vec3, dir: Vec3): { contains: boolean; keepB: boolean } {
+  const abx = b.x - a.x;
+  const aby = b.y - a.y;
+  const abz = b.z - a.z;
+  const abLenSq = abx * abx + aby * aby + abz * abz;
+  const dot = -(a.x * abx + a.y * aby + a.z * abz);
+
+  if (dot > 0 && abLenSq > 0) {
+    const t = Math.min(1, dot / abLenSq);
+    const px = a.x + abx * t;
+    const py = a.y + aby * t;
+    const pz = a.z + abz * t;
+    const distSq = px * px + py * py + pz * pz;
+    const refSq = Math.max(
+      a.x * a.x + a.y * a.y + a.z * a.z,
+      b.x * b.x + b.y * b.y + b.z * b.z,
+      abLenSq,
+      1e-30,
+    );
+    if (distSq <= GJK_EPS * GJK_EPS * refSq) {
+      return { contains: true, keepB: true };
+    }
+    const invLen = 1 / Math.sqrt(distSq);
+    dir.set(-px * invLen, -py * invLen, -pz * invLen);
+    return { contains: false, keepB: true };
+  }
+
+  const aLenSq = a.x * a.x + a.y * a.y + a.z * a.z;
+  if (aLenSq <= GJK_EPS * GJK_EPS * Math.max(abLenSq, 1e-30)) {
+    return { contains: true, keepB: false };
+  }
+  const invLen = 1 / Math.sqrt(aLenSq);
+  dir.set(-a.x * invLen, -a.y * invLen, -a.z * invLen);
+  return { contains: false, keepB: false };
+}
+
+function gjkSimplexOriginDistSq(simplex: readonly Vec3[], count: number): number {
+  const s0 = simplex[0];
+  if (count === 1) {
+    return s0.x * s0.x + s0.y * s0.y + s0.z * s0.z;
+  }
+  const s1 = simplex[1];
+  if (count === 2) {
+    const abx = s1.x - s0.x;
+    const aby = s1.y - s0.y;
+    const abz = s1.z - s0.z;
+    const lenSq = abx * abx + aby * aby + abz * abz;
+    let t = 0;
+    if (lenSq > 0) {
+      t = -(s0.x * abx + s0.y * aby + s0.z * abz) / lenSq;
+      if (t < 0) t = 0;
+      else if (t > 1) t = 1;
+    }
+    const px = s0.x + abx * t;
+    const py = s0.y + aby * t;
+    const pz = s0.z + abz * t;
+    return px * px + py * py + pz * pz;
+  }
+  const s2 = simplex[2];
+  const tmp = { x: 0, y: 0, z: 0 };
+  return closestPointOnTriangle3DCoords(
+    0,
+    0,
+    0,
+    s0.x,
+    s0.y,
+    s0.z,
+    s1.x,
+    s1.y,
+    s1.z,
+    s2.x,
+    s2.y,
+    s2.z,
+    tmp,
+  );
+}
+
+function gjkHandleTriangle(
+  simplex: [Vec3, Vec3, Vec3, Vec3],
+  dir: Vec3,
+): { contains: boolean; count: number } {
   const a = simplex[0];
   const b = simplex[1];
   const c = simplex[2];
@@ -1186,9 +1397,49 @@ function gjkHandleTriangle(simplex: Vec3[], dir: Vec3): boolean {
   const aoy = -a.y;
   const aoz = -a.z;
 
+  const abLenSq = abx * abx + aby * aby + abz * abz;
+  const acLenSq = acx * acx + acy * acy + acz * acz;
   const abcx = aby * acz - abz * acy;
   const abcy = abz * acx - abx * acz;
   const abcz = abx * acy - aby * acx;
+  const abcLenSq = abcx * abcx + abcy * abcy + abcz * abcz;
+
+  // Guard degenerate / collinear triangle: never blindly return true; reduce to closest edge.
+  if (abcLenSq <= 1e-24 * abLenSq * acLenSq || abcLenSq === 0) {
+    const tmp = { x: 0, y: 0, z: 0 };
+    const dSq = closestPointOnTriangle3DCoords(
+      0,
+      0,
+      0,
+      a.x,
+      a.y,
+      a.z,
+      b.x,
+      b.y,
+      b.z,
+      c.x,
+      c.y,
+      c.z,
+      tmp,
+    );
+    const refSq = Math.max(
+      a.x * a.x + a.y * a.y + a.z * a.z,
+      b.x * b.x + b.y * b.y + b.z * b.z,
+      c.x * c.x + c.y * c.y + c.z * c.z,
+      1e-30,
+    );
+    if (dSq <= GJK_EPS * GJK_EPS * refSq) {
+      return { contains: true, count: 3 };
+    }
+    // Keep the edge containing the closest point (either AB or AC)
+    const dAB = gjkSimplexOriginDistSq([a, b], 2);
+    const dAC = gjkSimplexOriginDistSq([a, c], 2);
+    if (dAC < dAB) {
+      simplex[1].copy(c);
+    }
+    const seg = gjkUpdateSegment(simplex[0], simplex[1], dir);
+    return { contains: seg.contains, count: seg.keepB ? 2 : 1 };
+  }
 
   // Check region outside edge AC: (abc × ac) · ao > 0
   const acPerpX = abcy * acz - abcz * acy;
@@ -1196,19 +1447,21 @@ function gjkHandleTriangle(simplex: Vec3[], dir: Vec3): boolean {
   const acPerpZ = abcx * acy - abcy * acx;
   if (acPerpX * aox + acPerpY * aoy + acPerpZ * aoz > 0) {
     if (acx * aox + acy * aoy + acz * aoz > 0) {
-      simplex[1] = c;
-      simplex.length = 2;
-      gjkTripleCross(acx, acy, acz, aox, aoy, aoz, acx, acy, acz, dir);
-      return dir.x * dir.x + dir.y * dir.y + dir.z * dir.z <= EPSILON;
+      simplex[1].copy(c);
+      const seg = gjkUpdateSegment(simplex[0], simplex[1], dir);
+      return { contains: seg.contains, count: seg.keepB ? 2 : 1 };
     }
     if (abx * aox + aby * aoy + abz * aoz > 0) {
-      simplex.length = 2;
-      gjkTripleCross(abx, aby, abz, aox, aoy, aoz, abx, aby, abz, dir);
-      return dir.x * dir.x + dir.y * dir.y + dir.z * dir.z <= EPSILON;
+      const seg = gjkUpdateSegment(simplex[0], simplex[1], dir);
+      return { contains: seg.contains, count: seg.keepB ? 2 : 1 };
     }
-    simplex.length = 1;
-    dir.set(aox, aoy, aoz);
-    return false;
+    const aLen = Math.hypot(aox, aoy, aoz);
+    if (aLen <= GJK_EPS * Math.sqrt(Math.max(abLenSq, acLenSq, 1e-30))) {
+      return { contains: true, count: 1 };
+    }
+    const inv = 1 / aLen;
+    dir.set(aox * inv, aoy * inv, aoz * inv);
+    return { contains: false, count: 1 };
   }
 
   // Check region outside edge AB: (ab × abc) · ao > 0
@@ -1217,28 +1470,40 @@ function gjkHandleTriangle(simplex: Vec3[], dir: Vec3): boolean {
   const abPerpZ = abx * abcy - aby * abcx;
   if (abPerpX * aox + abPerpY * aoy + abPerpZ * aoz > 0) {
     if (abx * aox + aby * aoy + abz * aoz > 0) {
-      simplex.length = 2;
-      gjkTripleCross(abx, aby, abz, aox, aoy, aoz, abx, aby, abz, dir);
-      return dir.x * dir.x + dir.y * dir.y + dir.z * dir.z <= EPSILON;
+      const seg = gjkUpdateSegment(simplex[0], simplex[1], dir);
+      return { contains: seg.contains, count: seg.keepB ? 2 : 1 };
     }
-    simplex.length = 1;
-    dir.set(aox, aoy, aoz);
-    return false;
+    const aLen = Math.hypot(aox, aoy, aoz);
+    if (aLen <= GJK_EPS * Math.sqrt(Math.max(abLenSq, acLenSq, 1e-30))) {
+      return { contains: true, count: 1 };
+    }
+    const inv = 1 / aLen;
+    dir.set(aox * inv, aoy * inv, aoz * inv);
+    return { contains: false, count: 1 };
   }
 
-  // Inside triangle prism: check which side of triangle plane origin is on
-  const side = abcx * aox + abcy * aoy + abcz * aoz;
-  if (Math.abs(side) <= EPSILON) {
-    return true;
+  // Inside triangle prism: signed Euclidean distance from plane (abc) to origin
+  const abcLen = Math.sqrt(abcLenSq);
+  const invAbc = 1 / abcLen;
+  const nx = abcx * invAbc;
+  const ny = abcy * invAbc;
+  const nz = abcz * invAbc;
+  const signedDist = nx * aox + ny * aoy + nz * aoz;
+  const scale = Math.sqrt(Math.max(abLenSq, acLenSq, a.x * a.x + a.y * a.y + a.z * a.z, 1e-30));
+  if (Math.abs(signedDist) <= GJK_EPS * scale) {
+    return { contains: true, count: 3 };
   }
-  if (side > 0) {
-    dir.set(abcx, abcy, abcz);
+  if (signedDist > 0) {
+    dir.set(nx, ny, nz);
   } else {
-    simplex[1] = c;
-    simplex[2] = b;
-    dir.set(-abcx, -abcy, -abcz);
+    const bx = b.x;
+    const by = b.y;
+    const bz = b.z;
+    b.copy(c);
+    c.set(bx, by, bz);
+    dir.set(-nx, -ny, -nz);
   }
-  return false;
+  return { contains: false, count: 3 };
 }
 
 function gjkIntersects3D(
@@ -1248,86 +1513,207 @@ function gjkIntersects3D(
   initDy = 0,
   initDz = 0,
 ): boolean {
-  const dir = gjkDir;
-  if (initDx * initDx + initDy * initDy + initDz * initDz > EPSILON) {
-    dir.set(initDx, initDy, initDz);
+  // Local scratch objects: reentrant, Worker-safe, and zero per-iteration heap allocations
+  const dir = new Vec3();
+  const supA = new Vec3();
+  const supB = new Vec3();
+  const simplex: [Vec3, Vec3, Vec3, Vec3] = [new Vec3(), new Vec3(), new Vec3(), new Vec3()];
+
+  const initLen = Math.hypot(initDx, initDy, initDz);
+  if (initLen > 0 && Number.isFinite(initLen)) {
+    const inv = 1 / initLen;
+    dir.set(initDx * inv, initDy * inv, initDz * inv);
   } else {
     dir.set(1, 0, 0);
   }
 
-  supportA(dir.x, dir.y, dir.z, gjkSupA);
-  supportB(-dir.x, -dir.y, -dir.z, gjkSupB);
-  const first = new Vec3(gjkSupA.x - gjkSupB.x, gjkSupA.y - gjkSupB.y, gjkSupA.z - gjkSupB.z);
-  if (first.x * first.x + first.y * first.y + first.z * first.z <= EPSILON) {
+  supportA(dir.x, dir.y, dir.z, supA);
+  supportB(-dir.x, -dir.y, -dir.z, supB);
+  const f0x = supA.x - supB.x;
+  const f0y = supA.y - supB.y;
+  const f0z = supA.z - supB.z;
+  if (!Number.isFinite(f0x) || !Number.isFinite(f0y) || !Number.isFinite(f0z)) {
+    return false;
+  }
+  const f0Len = Math.hypot(f0x, f0y, f0z);
+  const supScale = Math.max(
+    Math.hypot(supA.x, supA.y, supA.z),
+    Math.hypot(supB.x, supB.y, supB.z),
+    f0Len,
+    1e-15,
+  );
+  if (f0Len <= GJK_EPS * supScale) {
     return true;
   }
 
-  const simplex: Vec3[] = [first];
-  dir.set(-first.x, -first.y, -first.z);
+  simplex[0].set(f0x, f0y, f0z);
+  let count = 1;
+  dir.set(-f0x / f0Len, -f0y / f0Len, -f0z / f0Len);
 
   for (let iter = 0; iter < GJK_MAX_ITER; iter++) {
-    const dirLenSq = dir.x * dir.x + dir.y * dir.y + dir.z * dir.z;
-    if (dirLenSq <= EPSILON) {
-      return true;
-    }
-
-    supportA(dir.x, dir.y, dir.z, gjkSupA);
-    supportB(-dir.x, -dir.y, -dir.z, gjkSupB);
-    const ax = gjkSupA.x - gjkSupB.x;
-    const ay = gjkSupA.y - gjkSupB.y;
-    const az = gjkSupA.z - gjkSupB.z;
-
-    const proj = ax * dir.x + ay * dir.y + az * dir.z;
-    if (proj < -GJK_EPS * Math.sqrt(dirLenSq)) {
+    supportA(dir.x, dir.y, dir.z, supA);
+    supportB(-dir.x, -dir.y, -dir.z, supB);
+    const ax = supA.x - supB.x;
+    const ay = supA.y - supB.y;
+    const az = supA.z - supB.z;
+    if (!Number.isFinite(ax) || !Number.isFinite(ay) || !Number.isFinite(az)) {
       return false;
     }
 
-    // Check if new support point is already in simplex (converged on boundary)
-    let duplicate = false;
-    for (let i = 0; i < simplex.length; i++) {
+    let maxNorm = Math.max(
+      Math.hypot(ax, ay, az),
+      Math.hypot(supA.x, supA.y, supA.z),
+      Math.hypot(supB.x, supB.y, supB.z),
+      1e-15,
+    );
+    let maxExistingProj = -Infinity;
+    for (let i = 0; i < count; i++) {
       const s = simplex[i];
-      const ex = ax - s.x;
-      const ey = ay - s.y;
-      const ez = az - s.z;
-      if (ex * ex + ey * ey + ez * ez <= EPSILON) {
-        duplicate = true;
-        break;
-      }
-    }
-    if (duplicate) {
-      return proj >= -GJK_EPS * Math.sqrt(dirLenSq);
+      const sn = Math.hypot(s.x, s.y, s.z);
+      if (sn > maxNorm) maxNorm = sn;
+      const p = s.x * dir.x + s.y * dir.y + s.z * dir.z;
+      if (p > maxExistingProj) maxExistingProj = p;
     }
 
-    simplex.unshift(new Vec3(ax, ay, az));
+    const proj = ax * dir.x + ay * dir.y + az * dir.z;
+    const tol = GJK_EPS * maxNorm;
+    if (proj < -tol) {
+      return false;
+    }
 
-    if (simplex.length === 2) {
-      const a = simplex[0];
-      const b = simplex[1];
-      const abx = b.x - a.x;
-      const aby = b.y - a.y;
-      const abz = b.z - a.z;
-      const aox = -a.x;
-      const aoy = -a.y;
-      const aoz = -a.z;
-      if (abx * aox + aby * aoy + abz * aoz > 0) {
-        gjkTripleCross(abx, aby, abz, aox, aoy, aoz, abx, aby, abz, dir);
-        if (dir.x * dir.x + dir.y * dir.y + dir.z * dir.z <= EPSILON) {
-          return true;
-        }
-      } else {
-        simplex.length = 1;
-        dir.set(aox, aoy, aoz);
-      }
-    } else if (simplex.length === 3) {
-      if (gjkHandleTriangle(simplex, dir)) {
+    // Converged: new support point made no progress past existing simplex along unit `dir`.
+    // Exact check: origin intersects iff distance from origin to current simplex <= tol.
+    if (proj - maxExistingProj <= 1e-12 * maxNorm) {
+      return gjkSimplexOriginDistSq(simplex, count) <= tol * tol;
+    }
+
+    // Prepend new support point into fixed 4-slot simplex (shift right)
+    if (count === 3) {
+      simplex[3].copy(simplex[2]);
+      simplex[2].copy(simplex[1]);
+      simplex[1].copy(simplex[0]);
+      simplex[0].set(ax, ay, az);
+      count = 4;
+    } else if (count === 2) {
+      simplex[2].copy(simplex[1]);
+      simplex[1].copy(simplex[0]);
+      simplex[0].set(ax, ay, az);
+      count = 3;
+    } else {
+      simplex[1].copy(simplex[0]);
+      simplex[0].set(ax, ay, az);
+      count = 2;
+    }
+
+    if (count === 2) {
+      const seg = gjkUpdateSegment(simplex[0], simplex[1], dir);
+      if (seg.contains) {
         return true;
       }
+      count = seg.keepB ? 2 : 1;
+    } else if (count === 3) {
+      const tri = gjkHandleTriangle(simplex, dir);
+      if (tri.contains) {
+        return true;
+      }
+      count = tri.count;
     } else {
-      // Tetrahedron [a, b, c, d]
+      // Tetrahedron [a, b, c, d]: verify positive orientation so face normals point strictly outward
       const a = simplex[0];
       const b = simplex[1];
       const c = simplex[2];
       const d = simplex[3];
+
+      const bcx = c.x - b.x;
+      const bcy = c.y - b.y;
+      const bcz = c.z - b.z;
+      const bdx = d.x - b.x;
+      const bdy = d.y - b.y;
+      const bdz = d.z - b.z;
+      const bcdx = bcy * bdz - bcz * bdy;
+      const bcdy = bcz * bdx - bcx * bdz;
+      const bcdz = bcx * bdy - bcy * bdx;
+      const vol = (a.x - b.x) * bcdx + (a.y - b.y) * bcdy + (a.z - b.z) * bcdz;
+
+      if (Math.abs(vol) <= 1e-18 * maxNorm * maxNorm * maxNorm) {
+        // Coplanar / degenerate tetrahedron: find closest of the 3 new faces to origin
+        const tmp = { x: 0, y: 0, z: 0 };
+        const d0 = closestPointOnTriangle3DCoords(
+          0,
+          0,
+          0,
+          a.x,
+          a.y,
+          a.z,
+          b.x,
+          b.y,
+          b.z,
+          c.x,
+          c.y,
+          c.z,
+          tmp,
+        );
+        const d1 = closestPointOnTriangle3DCoords(
+          0,
+          0,
+          0,
+          a.x,
+          a.y,
+          a.z,
+          c.x,
+          c.y,
+          c.z,
+          d.x,
+          d.y,
+          d.z,
+          tmp,
+        );
+        const d2 = closestPointOnTriangle3DCoords(
+          0,
+          0,
+          0,
+          a.x,
+          a.y,
+          a.z,
+          d.x,
+          d.y,
+          d.z,
+          b.x,
+          b.y,
+          b.z,
+          tmp,
+        );
+        const minD = Math.min(d0, d1, d2);
+        if (minD <= tol * tol) {
+          return true;
+        }
+        if (d1 <= d0 && d1 <= d2) {
+          simplex[1].copy(c);
+          simplex[2].copy(d);
+        } else if (d2 <= d0 && d2 <= d1) {
+          const bx = b.x;
+          const by = b.y;
+          const bz = b.z;
+          simplex[1].copy(d);
+          simplex[2].set(bx, by, bz);
+        }
+        const tri = gjkHandleTriangle(simplex, dir);
+        if (tri.contains) {
+          return true;
+        }
+        count = tri.count;
+        continue;
+      }
+
+      if (vol < 0) {
+        // Swap c and d so all three face normals (abc, acd, adb) point strictly outward
+        const cx = c.x;
+        const cy = c.y;
+        const cz = c.z;
+        c.copy(d);
+        d.set(cx, cy, cz);
+      }
+
       const abx = b.x - a.x;
       const aby = b.y - a.y;
       const abz = b.z - a.z;
@@ -1345,10 +1731,11 @@ function gjkIntersects3D(
       const abcy = abz * acx - abx * acz;
       const abcz = abx * acy - aby * acx;
       if (abcx * aox + abcy * aoy + abcz * aoz > 0) {
-        simplex.length = 3;
-        if (gjkHandleTriangle(simplex, dir)) {
+        const tri = gjkHandleTriangle(simplex, dir);
+        if (tri.contains) {
           return true;
         }
+        count = tri.count;
         continue;
       }
 
@@ -1356,12 +1743,13 @@ function gjkIntersects3D(
       const acdy = acz * adx - acx * adz;
       const acdz = acx * ady - acy * adx;
       if (acdx * aox + acdy * aoy + acdz * aoz > 0) {
-        simplex[1] = c;
-        simplex[2] = d;
-        simplex.length = 3;
-        if (gjkHandleTriangle(simplex, dir)) {
+        simplex[1].copy(c);
+        simplex[2].copy(d);
+        const tri = gjkHandleTriangle(simplex, dir);
+        if (tri.contains) {
           return true;
         }
+        count = tri.count;
         continue;
       }
 
@@ -1369,12 +1757,16 @@ function gjkIntersects3D(
       const adby = adz * abx - adx * abz;
       const adbz = adx * aby - ady * abx;
       if (adbx * aox + adby * aoy + adbz * aoz > 0) {
-        simplex[1] = d;
-        simplex[2] = b;
-        simplex.length = 3;
-        if (gjkHandleTriangle(simplex, dir)) {
+        const bx = b.x;
+        const by = b.y;
+        const bz = b.z;
+        simplex[1].copy(d);
+        simplex[2].set(bx, by, bz);
+        const tri = gjkHandleTriangle(simplex, dir);
+        if (tri.contains) {
           return true;
         }
+        count = tri.count;
         continue;
       }
 
@@ -1386,9 +1778,24 @@ function gjkIntersects3D(
 }
 
 function makeConvexMeshSupport(m: ReadonlyConvexMesh): SupportFn3D {
+  const pos = m.positions;
+  const n = Math.floor(pos.length / 3);
   return (dx: number, dy: number, dz: number, out: Vec3) => {
-    gjkNegDir.set(dx, dy, dz);
-    ConvexMesh.getSupport(m, gjkNegDir, out);
+    if (n === 0) {
+      out.set(0, 0, 0);
+      return;
+    }
+    let bestOffset = 0;
+    let bestDot = pos[0] * dx + pos[1] * dy + pos[2] * dz;
+    for (let i = 1; i < n; i++) {
+      const o = i * 3;
+      const d = pos[o] * dx + pos[o + 1] * dy + pos[o + 2] * dz;
+      if (d > bestDot) {
+        bestDot = d;
+        bestOffset = o;
+      }
+    }
+    out.set(pos[bestOffset], pos[bestOffset + 1], pos[bestOffset + 2]);
   };
 }
 
@@ -1561,26 +1968,44 @@ function linearIntersectConvexMesh3D(
   tMax: number,
   out: Vec3,
 ): Vec3 | null {
+  const vCount = Math.floor(m.positions.length / 3);
   const triCount = Math.floor(m.indices.length / 3);
-  if (triCount === 0) {
+  if (vCount === 0 || triCount === 0) {
     return null;
   }
 
-  let tEnter = tMin;
-  let tExit = tMax;
+  if (dx === 0 && dy === 0 && dz === 0) {
+    return ConvexMesh.containsPoint(m, { x: ox, y: oy, z: oz }, GJK_EPS)
+      ? out.set(ox, oy, oz)
+      : null;
+  }
+
+  const pos = m.positions;
+  const idx = m.indices;
+  let tEnter = -Infinity;
+  let tExit = Infinity;
   let validFaces = 0;
 
   for (let i = 0; i < triCount; i++) {
     const base = i * 3;
-    const a = m.vertices[m.indices[base]];
-    const b = m.vertices[m.indices[base + 1]];
-    const c = m.vertices[m.indices[base + 2]];
-    const abx = b.x - a.x;
-    const aby = b.y - a.y;
-    const abz = b.z - a.z;
-    const acx = c.x - a.x;
-    const acy = c.y - a.y;
-    const acz = c.z - a.z;
+    const i0 = idx[base];
+    const i1 = idx[base + 1];
+    const i2 = idx[base + 2];
+    if (i0 >= vCount || i1 >= vCount || i2 >= vCount) {
+      continue;
+    }
+    const o0 = i0 * 3;
+    const o1 = i1 * 3;
+    const o2 = i2 * 3;
+    const ax = pos[o0];
+    const ay = pos[o0 + 1];
+    const az = pos[o0 + 2];
+    const abx = pos[o1] - ax;
+    const aby = pos[o1 + 1] - ay;
+    const abz = pos[o1 + 2] - az;
+    const acx = pos[o2] - ax;
+    const acy = pos[o2 + 1] - ay;
+    const acz = pos[o2 + 2] - az;
     const nx = aby * acz - abz * acy;
     const ny = abz * acx - abx * acz;
     const nz = abx * acy - aby * acx;
@@ -1596,7 +2021,7 @@ function linearIntersectConvexMesh3D(
 
     // Signed distance of origin O to plane: num = n · (O - a)
     // Plane inequality: n · (O + t*D - a) <= 0  =>  t * (n · D) <= -(n · (O - a))
-    const num = ux * (ox - a.x) + uy * (oy - a.y) + uz * (oz - a.z);
+    const num = ux * (ox - ax) + uy * (oy - ay) + uz * (oz - az);
     const denom = ux * dx + uy * dy + uz * dz;
 
     if (Math.abs(denom) <= EPSILON) {
@@ -1622,10 +2047,13 @@ function linearIntersectConvexMesh3D(
     }
   }
 
-  if (validFaces === 0 || !Number.isFinite(tEnter)) {
+  if (validFaces === 0 || tExit < tMin || tEnter > tMax) {
     return null;
   }
-  const hitT = Math.min(tEnter, tExit);
+  const hitT = Math.max(tMin, Math.min(tMax, Math.min(tEnter, tExit)));
+  if (!Number.isFinite(hitT)) {
+    return null;
+  }
   return out.set(ox + dx * hitT, oy + dy * hitT, oz + dz * hitT);
 }
 
@@ -1645,26 +2073,38 @@ function linearIntersectMesh3D(
   tMax: number,
   out: Vec3,
 ): Vec3 | null {
+  const vCount = Math.floor(m.positions.length / 3);
   const triCount = Math.floor(m.indices.length / 3);
-  if (triCount === 0) {
+  if (vCount === 0 || triCount === 0) {
     return null;
   }
 
+  const pos = m.positions;
+  const idx = m.indices;
   let bestT = Infinity;
   let hit = false;
 
   for (let i = 0; i < triCount; i++) {
     const base = i * 3;
-    const a = m.vertices[m.indices[base]];
-    const b = m.vertices[m.indices[base + 1]];
-    const c = m.vertices[m.indices[base + 2]];
+    const i0 = idx[base];
+    const i1 = idx[base + 1];
+    const i2 = idx[base + 2];
+    if (i0 >= vCount || i1 >= vCount || i2 >= vCount) {
+      continue;
+    }
+    const o0 = i0 * 3;
+    const o1 = i1 * 3;
+    const o2 = i2 * 3;
+    const ax = pos[o0];
+    const ay = pos[o0 + 1];
+    const az = pos[o0 + 2];
 
-    const e1x = b.x - a.x;
-    const e1y = b.y - a.y;
-    const e1z = b.z - a.z;
-    const e2x = c.x - a.x;
-    const e2y = c.y - a.y;
-    const e2z = c.z - a.z;
+    const e1x = pos[o1] - ax;
+    const e1y = pos[o1 + 1] - ay;
+    const e1z = pos[o1 + 2] - az;
+    const e2x = pos[o2] - ax;
+    const e2y = pos[o2 + 1] - ay;
+    const e2z = pos[o2 + 2] - az;
 
     const px = dy * e2z - dz * e2y;
     const py = dz * e2x - dx * e2z;
@@ -1675,9 +2115,9 @@ function linearIntersectMesh3D(
     }
 
     const invDet = 1 / det;
-    const tx = ox - a.x;
-    const ty = oy - a.y;
-    const tz = oz - a.z;
+    const tx = ox - ax;
+    const ty = oy - ay;
+    const tz = oz - az;
     const u = (tx * px + ty * py + tz * pz) * invDet;
     if (u < -GJK_EPS || u > 1 + GJK_EPS) {
       continue;
@@ -2117,6 +2557,9 @@ export class Collision3D {
     const da = p.normal.x * t.a.x + p.normal.y * t.a.y + p.normal.z * t.a.z + p.constant;
     const db = p.normal.x * t.b.x + p.normal.y * t.b.y + p.normal.z * t.b.z + p.constant;
     const dc = p.normal.x * t.c.x + p.normal.y * t.c.y + p.normal.z * t.c.z + p.constant;
+    if (!Number.isFinite(da) || !Number.isFinite(db) || !Number.isFinite(dc)) {
+      return false;
+    }
     return !((da > 0 && db > 0 && dc > 0) || (da < 0 && db < 0 && dc < 0));
   }
 
@@ -2719,36 +3162,48 @@ export class Collision3D {
 
   /** Returns `true` if frustum `f` (outward normals) completely contains sphere `s`. */
   static frustumContainsSphere(f: ReadonlyFrustum, s: ReadonlySphere): boolean {
-    if (s.radius < 0) {
+    if (!(
+      s.radius >= 0 &&
+      Number.isFinite(s.center.x) &&
+      Number.isFinite(s.center.y) &&
+      Number.isFinite(s.center.z)
+    )) {
       return false;
     }
     const negR = -s.radius;
     return (
-      Plane.distanceToPoint(f.left, s.center) <= negR &&
-      Plane.distanceToPoint(f.right, s.center) <= negR &&
-      Plane.distanceToPoint(f.bottom, s.center) <= negR &&
-      Plane.distanceToPoint(f.top, s.center) <= negR &&
-      Plane.distanceToPoint(f.near, s.center) <= negR &&
-      Plane.distanceToPoint(f.far, s.center) <= negR
+      planeCheckSphereMargin(f.left, s.center, negR) &&
+      planeCheckSphereMargin(f.right, s.center, negR) &&
+      planeCheckSphereMargin(f.bottom, s.center, negR) &&
+      planeCheckSphereMargin(f.top, s.center, negR) &&
+      planeCheckSphereMargin(f.near, s.center, negR) &&
+      planeCheckSphereMargin(f.far, s.center, negR)
     );
   }
 
   /** Returns `true` if frustum `f` (outward normals) completely contains box `c`. */
   static frustumContainsBox(f: ReadonlyFrustum, c: ReadonlyBox3D): boolean {
-    if (c.max.x < c.min.x || c.max.y < c.min.y || c.max.z < c.min.z) {
+    if (!(
+      c.min.x <= c.max.x &&
+      c.min.y <= c.max.y &&
+      c.min.z <= c.max.z &&
+      Number.isFinite(c.min.x) &&
+      Number.isFinite(c.min.y) &&
+      Number.isFinite(c.min.z) &&
+      Number.isFinite(c.max.x) &&
+      Number.isFinite(c.max.y) &&
+      Number.isFinite(c.max.z)
+    )) {
       return false;
     }
-    const planes = [f.left, f.right, f.bottom, f.top, f.near, f.far];
-    for (let i = 0; i < 6; i++) {
-      const p = planes[i];
-      const px = p.normal.x >= 0 ? c.max.x : c.min.x;
-      const py = p.normal.y >= 0 ? c.max.y : c.min.y;
-      const pz = p.normal.z >= 0 ? c.max.z : c.min.z;
-      if (p.normal.x * px + p.normal.y * py + p.normal.z * pz + p.constant > 0) {
-        return false;
-      }
-    }
-    return true;
+    return (
+      planeCheckBoxContain(f.left, c) &&
+      planeCheckBoxContain(f.right, c) &&
+      planeCheckBoxContain(f.bottom, c) &&
+      planeCheckBoxContain(f.top, c) &&
+      planeCheckBoxContain(f.near, c) &&
+      planeCheckBoxContain(f.far, c)
+    );
   }
 
   /** Returns `true` if `cap` intersects sphere `s`. */
@@ -2787,15 +3242,22 @@ export class Collision3D {
 
   /** Returns `true` if `cap` intersects plane `p`. */
   static capsuleIntersectsPlane(cap: ReadonlyCapsule3D, p: ReadonlyPlane): boolean {
-    if (cap.radius < 0) {
+    if (!(cap.radius >= 0)) {
+      return false;
+    }
+    const nLen = Math.hypot(p.normal.x, p.normal.y, p.normal.z);
+    if (!(nLen > 0)) {
       return false;
     }
     const dStart = Plane.distanceToPoint(p, cap.start);
     const dEnd = Plane.distanceToPoint(p, cap.end);
+    if (!Number.isFinite(dStart) || !Number.isFinite(dEnd)) {
+      return false;
+    }
     if (dStart * dEnd <= 0) {
       return true;
     }
-    return Math.min(Math.abs(dStart), Math.abs(dEnd)) <= cap.radius;
+    return Math.min(Math.abs(dStart), Math.abs(dEnd)) <= cap.radius * nLen;
   }
 
   /** Returns `true` if `cap` intersects line segment `seg`. */
@@ -2830,54 +3292,71 @@ export class Collision3D {
 
   /** Returns `true` if frustum `f` (outward normals) intersects sphere `s`. */
   static frustumIntersectsSphere(f: ReadonlyFrustum, s: ReadonlySphere): boolean {
-    if (s.radius < 0) {
+    if (!(
+      s.radius >= 0 &&
+      Number.isFinite(s.center.x) &&
+      Number.isFinite(s.center.y) &&
+      Number.isFinite(s.center.z)
+    )) {
       return false;
     }
     const r = s.radius;
     return (
-      Plane.distanceToPoint(f.left, s.center) <= r &&
-      Plane.distanceToPoint(f.right, s.center) <= r &&
-      Plane.distanceToPoint(f.bottom, s.center) <= r &&
-      Plane.distanceToPoint(f.top, s.center) <= r &&
-      Plane.distanceToPoint(f.near, s.center) <= r &&
-      Plane.distanceToPoint(f.far, s.center) <= r
+      planeCheckSphereMargin(f.left, s.center, r) &&
+      planeCheckSphereMargin(f.right, s.center, r) &&
+      planeCheckSphereMargin(f.bottom, s.center, r) &&
+      planeCheckSphereMargin(f.top, s.center, r) &&
+      planeCheckSphereMargin(f.near, s.center, r) &&
+      planeCheckSphereMargin(f.far, s.center, r)
     );
   }
 
   /** Returns `true` if frustum `f` (outward normals) intersects box `c`. */
   static frustumIntersectsBox(f: ReadonlyFrustum, c: ReadonlyBox3D): boolean {
-    if (c.max.x < c.min.x || c.max.y < c.min.y || c.max.z < c.min.z) {
+    if (!(
+      c.min.x <= c.max.x &&
+      c.min.y <= c.max.y &&
+      c.min.z <= c.max.z &&
+      Number.isFinite(c.min.x) &&
+      Number.isFinite(c.min.y) &&
+      Number.isFinite(c.min.z) &&
+      Number.isFinite(c.max.x) &&
+      Number.isFinite(c.max.y) &&
+      Number.isFinite(c.max.z)
+    )) {
       return false;
     }
-    const planes = [f.left, f.right, f.bottom, f.top, f.near, f.far];
-    for (let i = 0; i < 6; i++) {
-      const p = planes[i];
-      const nx = p.normal.x >= 0 ? c.min.x : c.max.x;
-      const ny = p.normal.y >= 0 ? c.min.y : c.max.y;
-      const nz = p.normal.z >= 0 ? c.min.z : c.max.z;
-      if (p.normal.x * nx + p.normal.y * ny + p.normal.z * nz + p.constant > 0) {
-        return false;
-      }
-    }
-    return true;
+    return (
+      planeCheckBoxIntersect(f.left, c) &&
+      planeCheckBoxIntersect(f.right, c) &&
+      planeCheckBoxIntersect(f.bottom, c) &&
+      planeCheckBoxIntersect(f.top, c) &&
+      planeCheckBoxIntersect(f.near, c) &&
+      planeCheckBoxIntersect(f.far, c)
+    );
   }
 
   /** Returns `true` if frustum `f` (outward normals) intersects `cap`. */
   static frustumIntersectsCapsule(f: ReadonlyFrustum, cap: ReadonlyCapsule3D): boolean {
-    if (cap.radius < 0) {
+    if (!(
+      cap.radius >= 0 &&
+      Number.isFinite(cap.start.x) &&
+      Number.isFinite(cap.start.y) &&
+      Number.isFinite(cap.start.z) &&
+      Number.isFinite(cap.end.x) &&
+      Number.isFinite(cap.end.y) &&
+      Number.isFinite(cap.end.z)
+    )) {
       return false;
     }
-    const r = cap.radius;
-    const planes = [f.left, f.right, f.bottom, f.top, f.near, f.far];
-    for (let i = 0; i < 6; i++) {
-      const p = planes[i];
-      const dStart = Plane.distanceToPoint(p, cap.start);
-      const dEnd = Plane.distanceToPoint(p, cap.end);
-      if (dStart > r && dEnd > r) {
-        return false;
-      }
-    }
-    return true;
+    return (
+      planeCheckCapsuleIntersect(f.left, cap) &&
+      planeCheckCapsuleIntersect(f.right, cap) &&
+      planeCheckCapsuleIntersect(f.bottom, cap) &&
+      planeCheckCapsuleIntersect(f.top, cap) &&
+      planeCheckCapsuleIntersect(f.near, cap) &&
+      planeCheckCapsuleIntersect(f.far, cap)
+    );
   }
 
   /** Returns `true` if `ray` intersects `cap`. */
@@ -3692,18 +4171,24 @@ export class Collision3D {
 
   /** Returns `true` if frustum `f` (outward normals) completely contains `obb`. */
   static frustumContainsOBB(f: ReadonlyFrustum, obb: ReadonlyOBB3D): boolean {
-    if (OBB3D.isEmpty(obb)) {
+    if (!(
+      obb.halfExtents.x >= 0 &&
+      obb.halfExtents.y >= 0 &&
+      obb.halfExtents.z >= 0 &&
+      Number.isFinite(obb.center.x) &&
+      Number.isFinite(obb.center.y) &&
+      Number.isFinite(obb.center.z)
+    )) {
       return false;
     }
-    const planes = [f.left, f.right, f.bottom, f.top, f.near, f.far];
-    for (let i = 0; i < 6; i++) {
-      const p = planes[i];
-      const r = obb3DPlaneProjectedRadius(obb, p.normal);
-      if (Plane.distanceToPoint(p, obb.center) + r > 0) {
-        return false;
-      }
-    }
-    return true;
+    return (
+      planeCheckOBBContain(f.left, obb) &&
+      planeCheckOBBContain(f.right, obb) &&
+      planeCheckOBBContain(f.bottom, obb) &&
+      planeCheckOBBContain(f.top, obb) &&
+      planeCheckOBBContain(f.near, obb) &&
+      planeCheckOBBContain(f.far, obb)
+    );
   }
 
   //////// OBB3D intersections
@@ -3743,7 +4228,7 @@ export class Collision3D {
 
   /** Returns `true` if `obb` intersects plane `p`. */
   static obbIntersectsPlane(obb: ReadonlyOBB3D, p: ReadonlyPlane): boolean {
-    if (OBB3D.isEmpty(obb)) {
+    if (OBB3D.isEmpty(obb) || (p.normal.x === 0 && p.normal.y === 0 && p.normal.z === 0)) {
       return false;
     }
     const r = obb3DPlaneProjectedRadius(obb, p.normal);
@@ -3797,18 +4282,24 @@ export class Collision3D {
 
   /** Returns `true` if frustum `f` (outward normals) intersects `obb`. */
   static frustumIntersectsOBB(f: ReadonlyFrustum, obb: ReadonlyOBB3D): boolean {
-    if (OBB3D.isEmpty(obb)) {
+    if (!(
+      obb.halfExtents.x >= 0 &&
+      obb.halfExtents.y >= 0 &&
+      obb.halfExtents.z >= 0 &&
+      Number.isFinite(obb.center.x) &&
+      Number.isFinite(obb.center.y) &&
+      Number.isFinite(obb.center.z)
+    )) {
       return false;
     }
-    const planes = [f.left, f.right, f.bottom, f.top, f.near, f.far];
-    for (let i = 0; i < 6; i++) {
-      const p = planes[i];
-      const r = obb3DPlaneProjectedRadius(obb, p.normal);
-      if (Plane.distanceToPoint(p, obb.center) > r) {
-        return false;
-      }
-    }
-    return true;
+    return (
+      planeCheckOBBIntersect(f.left, obb) &&
+      planeCheckOBBIntersect(f.right, obb) &&
+      planeCheckOBBIntersect(f.bottom, obb) &&
+      planeCheckOBBIntersect(f.top, obb) &&
+      planeCheckOBBIntersect(f.near, obb) &&
+      planeCheckOBBIntersect(f.far, obb)
+    );
   }
 
   /** Returns `true` if `obb` intersects Bézier curve `b`. */
@@ -4196,22 +4687,28 @@ export class Collision3D {
     const dx = seg.end.x - seg.start.x;
     const dy = seg.end.y - seg.start.y;
     const dz = seg.end.z - seg.start.z;
-    const lenSq = dx * dx + dy * dy + dz * dz;
-    if (lenSq <= EPSILON) {
+    const len = Math.hypot(dx, dy, dz);
+    if (len === 0) {
       return null;
     }
+    const invLen = 1 / len;
+    const tmp = new Vec3();
     const hit = Collision3D.rayIntersectCapsule(
-      { origin: seg.start, direction: { x: dx, y: dy, z: dz } },
+      { origin: seg.start, direction: { x: dx * invLen, y: dy * invLen, z: dz * invLen } },
       orientedCapsule3DToCapsule(cap),
-      out,
+      tmp,
     );
     if (hit === null) {
       return null;
     }
-    const u =
-      ((hit.x - seg.start.x) * dx + (hit.y - seg.start.y) * dy + (hit.z - seg.start.z) * dz) /
-      lenSq;
-    return u <= 1 + 1e-9 ? hit : null;
+    const distAlong =
+      (hit.x - seg.start.x) * (dx * invLen) +
+      (hit.y - seg.start.y) * (dy * invLen) +
+      (hit.z - seg.start.z) * (dz * invLen);
+    if (distAlong <= len * (1 + 1e-9)) {
+      return out.copy(hit);
+    }
+    return null;
   }
 
   /**
@@ -4305,6 +4802,9 @@ export class Collision3D {
     b: ReadonlyBezier3D,
     out = new Vec3(),
   ): Vec3 | null {
+    if (p.normal.x === 0 && p.normal.y === 0 && p.normal.z === 0) {
+      return null;
+    }
     const d0 = Plane.distanceToPoint(p, b.p0);
     const d1 = Plane.distanceToPoint(p, b.p1);
     const d2 = Plane.distanceToPoint(p, b.p2);
@@ -4580,8 +5080,14 @@ export class Collision3D {
     if (Mesh.isEmpty(a) || Mesh.isEmpty(b)) {
       return false;
     }
-    for (let i = 0; i < b.vertices.length; i++) {
-      if (!ConvexMesh.containsPoint(a, b.vertices[i])) {
+    const pos = b.positions;
+    const len = Math.floor(pos.length / 3) * 3;
+    const pt = { x: 0, y: 0, z: 0 };
+    for (let i = 0; i < len; i += 3) {
+      pt.x = pos[i];
+      pt.y = pos[i + 1];
+      pt.z = pos[i + 2];
+      if (!ConvexMesh.containsPoint(a, pt)) {
         return false;
       }
     }
@@ -4593,8 +5099,14 @@ export class Collision3D {
     if (Mesh.isEmpty(a) || Mesh.isEmpty(b)) {
       return false;
     }
-    for (let i = 0; i < b.vertices.length; i++) {
-      if (!ConvexMesh.containsPoint(a, b.vertices[i])) {
+    const pos = b.positions;
+    const len = Math.floor(pos.length / 3) * 3;
+    const pt = { x: 0, y: 0, z: 0 };
+    for (let i = 0; i < len; i += 3) {
+      pt.x = pos[i];
+      pt.y = pos[i + 1];
+      pt.z = pos[i + 2];
+      if (!ConvexMesh.containsPoint(a, pt)) {
         return false;
       }
     }
@@ -4651,9 +5163,9 @@ export class Collision3D {
     if (Mesh.isEmpty(a) || Mesh.isEmpty(b)) {
       return false;
     }
-    Mesh.getBounds(a, meshBoxA);
-    Mesh.getBounds(b, meshBoxB);
-    if (!Collision3D.boxIntersectsBox(meshBoxA, meshBoxB)) {
+    const boxA = Mesh.getBounds(a);
+    const boxB = Mesh.getBounds(b);
+    if (!Collision3D.boxIntersectsBox(boxA, boxB)) {
       return false;
     }
     return gjkIntersects3D(makeConvexMeshSupport(a), makeConvexMeshSupport(b));
@@ -4672,8 +5184,8 @@ export class Collision3D {
     if (Mesh.isEmpty(m) || c.min.x > c.max.x || c.min.y > c.max.y || c.min.z > c.max.z) {
       return false;
     }
-    Mesh.getBounds(m, meshBoxA);
-    if (!Collision3D.boxIntersectsBox(meshBoxA, c)) {
+    const boxA = Mesh.getBounds(m);
+    if (!Collision3D.boxIntersectsBox(boxA, c)) {
       return false;
     }
     return gjkIntersects3D(makeConvexMeshSupport(m), makeBoxSupport(c));
@@ -4689,9 +5201,9 @@ export class Collision3D {
     ) {
       return false;
     }
-    Mesh.getBounds(m, meshBoxA);
-    OBB3D.getBounds(obb, meshBoxB);
-    if (!Collision3D.boxIntersectsBox(meshBoxA, meshBoxB)) {
+    const boxA = Mesh.getBounds(m);
+    const boxB = OBB3D.getBounds(obb);
+    if (!Collision3D.boxIntersectsBox(boxA, boxB)) {
       return false;
     }
     return gjkIntersects3D(makeConvexMeshSupport(m), makeOBBSupport(obb));
@@ -4699,14 +5211,19 @@ export class Collision3D {
 
   /** Returns `true` if convex mesh `m` intersects or touches plane `p`. */
   static convexMeshIntersectsPlane(m: ReadonlyConvexMesh, p: ReadonlyPlane): boolean {
-    if (Mesh.isEmpty(m)) {
+    if (Mesh.isEmpty(m) || (p.normal.x === 0 && p.normal.y === 0 && p.normal.z === 0)) {
       return false;
     }
+    const pos = m.positions;
+    const len = Math.floor(pos.length / 3) * 3;
+    const nLen = Math.hypot(p.normal.x, p.normal.y, p.normal.z);
+    const epsScaled = GJK_EPS * nLen;
     let hasPos = false;
     let hasNeg = false;
-    for (let i = 0; i < m.vertices.length; i++) {
-      const d = Plane.distanceToPoint(p, m.vertices[i]);
-      if (Math.abs(d) <= GJK_EPS) {
+    for (let i = 0; i < len; i += 3) {
+      const d =
+        p.normal.x * pos[i] + p.normal.y * pos[i + 1] + p.normal.z * pos[i + 2] + p.constant;
+      if (Math.abs(d) <= epsScaled) {
         return true;
       }
       if (d > 0) {
@@ -4774,7 +5291,10 @@ export class Collision3D {
     if (Mesh.isEmpty(m)) {
       return false;
     }
-    const corners = Frustum.getCorners(f);
+    const corners = getFrustumCornersForBounds(f, Mesh.getBounds(m));
+    if (corners === null) {
+      return false;
+    }
     return gjkIntersects3D(makeConvexMeshSupport(m), makePointCloudSupport(corners));
   }
 
@@ -4883,8 +5403,14 @@ export class Collision3D {
     if (Mesh.isEmpty(m) || c.min.x > c.max.x || c.min.y > c.max.y || c.min.z > c.max.z) {
       return false;
     }
-    for (let i = 0; i < m.vertices.length; i++) {
-      if (!Collision3D.boxContainsPoint(c, m.vertices[i])) {
+    const pos = m.positions;
+    const len = Math.floor(pos.length / 3) * 3;
+    const pt = { x: 0, y: 0, z: 0 };
+    for (let i = 0; i < len; i += 3) {
+      pt.x = pos[i];
+      pt.y = pos[i + 1];
+      pt.z = pos[i + 2];
+      if (!Collision3D.boxContainsPoint(c, pt)) {
         return false;
       }
     }
@@ -4896,8 +5422,14 @@ export class Collision3D {
     if (Mesh.isEmpty(m) || s.radius < 0) {
       return false;
     }
-    for (let i = 0; i < m.vertices.length; i++) {
-      if (!Collision3D.sphereContainsPoint(s, m.vertices[i])) {
+    const pos = m.positions;
+    const len = Math.floor(pos.length / 3) * 3;
+    const pt = { x: 0, y: 0, z: 0 };
+    for (let i = 0; i < len; i += 3) {
+      pt.x = pos[i];
+      pt.y = pos[i + 1];
+      pt.z = pos[i + 2];
+      if (!Collision3D.sphereContainsPoint(s, pt)) {
         return false;
       }
     }
@@ -4914,8 +5446,14 @@ export class Collision3D {
     ) {
       return false;
     }
-    for (let i = 0; i < m.vertices.length; i++) {
-      if (!Collision3D.obbContainsPoint(obb, m.vertices[i])) {
+    const pos = m.positions;
+    const len = Math.floor(pos.length / 3) * 3;
+    const pt = { x: 0, y: 0, z: 0 };
+    for (let i = 0; i < len; i += 3) {
+      pt.x = pos[i];
+      pt.y = pos[i + 1];
+      pt.z = pos[i + 2];
+      if (!Collision3D.obbContainsPoint(obb, pt)) {
         return false;
       }
     }
@@ -4927,8 +5465,14 @@ export class Collision3D {
     if (Mesh.isEmpty(m)) {
       return false;
     }
-    for (let i = 0; i < m.vertices.length; i++) {
-      if (!Collision3D.frustumContainsPoint(f, m.vertices[i])) {
+    const pos = m.positions;
+    const len = Math.floor(pos.length / 3) * 3;
+    const pt = { x: 0, y: 0, z: 0 };
+    for (let i = 0; i < len; i += 3) {
+      pt.x = pos[i];
+      pt.y = pos[i + 1];
+      pt.z = pos[i + 2];
+      if (!Collision3D.frustumContainsPoint(f, pt)) {
         return false;
       }
     }
@@ -4940,8 +5484,14 @@ export class Collision3D {
     if (Mesh.isEmpty(m) || cap.radius < 0) {
       return false;
     }
-    for (let i = 0; i < m.vertices.length; i++) {
-      if (!Collision3D.capsuleContainsPoint(cap, m.vertices[i])) {
+    const pos = m.positions;
+    const len = Math.floor(pos.length / 3) * 3;
+    const pt = { x: 0, y: 0, z: 0 };
+    for (let i = 0; i < len; i += 3) {
+      pt.x = pos[i];
+      pt.y = pos[i + 1];
+      pt.z = pos[i + 2];
+      if (!Collision3D.capsuleContainsPoint(cap, pt)) {
         return false;
       }
     }
@@ -4953,8 +5503,14 @@ export class Collision3D {
     if (Mesh.isEmpty(m) || cap.radius < 0 || cap.halfHeight < 0) {
       return false;
     }
-    for (let i = 0; i < m.vertices.length; i++) {
-      if (!Collision3D.orientedCapsuleContainsPoint(cap, m.vertices[i])) {
+    const pos = m.positions;
+    const len = Math.floor(pos.length / 3) * 3;
+    const pt = { x: 0, y: 0, z: 0 };
+    for (let i = 0; i < len; i += 3) {
+      pt.x = pos[i];
+      pt.y = pos[i + 1];
+      pt.z = pos[i + 2];
+      if (!Collision3D.orientedCapsuleContainsPoint(cap, pt)) {
         return false;
       }
     }
@@ -4966,8 +5522,14 @@ export class Collision3D {
     if (Mesh.isEmpty(m) || cyl.radius < 0 || cyl.height < 0) {
       return false;
     }
-    for (let i = 0; i < m.vertices.length; i++) {
-      if (!Collision3D.cylinderContainsPoint(cyl, m.vertices[i])) {
+    const pos = m.positions;
+    const len = Math.floor(pos.length / 3) * 3;
+    const pt = { x: 0, y: 0, z: 0 };
+    for (let i = 0; i < len; i += 3) {
+      pt.x = pos[i];
+      pt.y = pos[i + 1];
+      pt.z = pos[i + 2];
+      if (!Collision3D.cylinderContainsPoint(cyl, pt)) {
         return false;
       }
     }
@@ -4979,8 +5541,14 @@ export class Collision3D {
     if (Mesh.isEmpty(m) || cone.radius < 0 || cone.height < 0) {
       return false;
     }
-    for (let i = 0; i < m.vertices.length; i++) {
-      if (!Collision3D.coneContainsPoint(cone, m.vertices[i])) {
+    const pos = m.positions;
+    const len = Math.floor(pos.length / 3) * 3;
+    const pt = { x: 0, y: 0, z: 0 };
+    for (let i = 0; i < len; i += 3) {
+      pt.x = pos[i];
+      pt.y = pos[i + 1];
+      pt.z = pos[i + 2];
+      if (!Collision3D.coneContainsPoint(cone, pt)) {
         return false;
       }
     }
@@ -4994,8 +5562,8 @@ export class Collision3D {
     if (Mesh.isEmpty(m) || s.radius < 0) {
       return false;
     }
-    Mesh.getBounds(m, meshBoxA);
-    if (!Collision3D.sphereIntersectsBox(s, meshBoxA)) {
+    const boxA = Mesh.getBounds(m);
+    if (!Collision3D.sphereIntersectsBox(s, boxA)) {
       return false;
     }
     return Mesh.distanceToPoint(m, s.center) <= s.radius + GJK_EPS;
@@ -5006,14 +5574,15 @@ export class Collision3D {
     if (Mesh.isEmpty(m) || c.min.x > c.max.x || c.min.y > c.max.y || c.min.z > c.max.z) {
       return false;
     }
-    Mesh.getBounds(m, meshBoxA);
-    if (!Collision3D.boxIntersectsBox(meshBoxA, c)) {
+    const boxA = Mesh.getBounds(m);
+    if (!Collision3D.boxIntersectsBox(boxA, c)) {
       return false;
     }
+    const tri = new Triangle3D();
     const triCount = Math.floor(m.indices.length / 3);
     for (let i = 0; i < triCount; i++) {
-      Mesh.getTriangle(m, i, meshTri);
-      if (Collision3D.triangleIntersectsBox(meshTri, c)) {
+      Mesh.getTriangle(m, i, tri);
+      if (Collision3D.triangleIntersectsBox(tri, c)) {
         return true;
       }
     }
@@ -5030,15 +5599,16 @@ export class Collision3D {
     ) {
       return false;
     }
-    Mesh.getBounds(m, meshBoxA);
-    OBB3D.getBounds(obb, meshBoxB);
-    if (!Collision3D.boxIntersectsBox(meshBoxA, meshBoxB)) {
+    const boxA = Mesh.getBounds(m);
+    const boxB = OBB3D.getBounds(obb);
+    if (!Collision3D.boxIntersectsBox(boxA, boxB)) {
       return false;
     }
+    const tri = new Triangle3D();
     const triCount = Math.floor(m.indices.length / 3);
     for (let i = 0; i < triCount; i++) {
-      Mesh.getTriangle(m, i, meshTri);
-      if (Collision3D.obbIntersectsTriangle(obb, meshTri)) {
+      Mesh.getTriangle(m, i, tri);
+      if (Collision3D.obbIntersectsTriangle(obb, tri)) {
         return true;
       }
     }
@@ -5050,10 +5620,11 @@ export class Collision3D {
     if (Mesh.isEmpty(m)) {
       return false;
     }
+    const tri = new Triangle3D();
     const triCount = Math.floor(m.indices.length / 3);
     for (let i = 0; i < triCount; i++) {
-      Mesh.getTriangle(m, i, meshTri);
-      if (Collision3D.planeIntersectsTriangle(p, meshTri)) {
+      Mesh.getTriangle(m, i, tri);
+      if (Collision3D.planeIntersectsTriangle(p, tri)) {
         return true;
       }
     }
@@ -5065,10 +5636,13 @@ export class Collision3D {
     if (Mesh.isEmpty(m)) {
       return false;
     }
+    const meshTriLocal = new Triangle3D();
+    const meshTriSup = makeTriangleSupport(meshTriLocal);
+    const targetSup = makeTriangleSupport(tri);
     const triCount = Math.floor(m.indices.length / 3);
     for (let i = 0; i < triCount; i++) {
-      Mesh.getTriangle(m, i, meshTri);
-      if (gjkIntersects3D(makeTriangleSupport(meshTri), makeTriangleSupport(tri))) {
+      Mesh.getTriangle(m, i, meshTriLocal);
+      if (gjkIntersects3D(meshTriSup, targetSup)) {
         return true;
       }
     }
@@ -5092,10 +5666,12 @@ export class Collision3D {
       return false;
     }
     const capSup = makeCapsuleSupport(cap);
+    const meshTriLocal = new Triangle3D();
+    const meshTriSup = makeTriangleSupport(meshTriLocal);
     const triCount = Math.floor(m.indices.length / 3);
     for (let i = 0; i < triCount; i++) {
-      Mesh.getTriangle(m, i, meshTri);
-      if (gjkIntersects3D(makeTriangleSupport(meshTri), capSup)) {
+      Mesh.getTriangle(m, i, meshTriLocal);
+      if (gjkIntersects3D(meshTriSup, capSup)) {
         return true;
       }
     }
@@ -5116,10 +5692,12 @@ export class Collision3D {
       return false;
     }
     const cylSup = makeCylinderSupport(cyl);
+    const meshTriLocal = new Triangle3D();
+    const meshTriSup = makeTriangleSupport(meshTriLocal);
     const triCount = Math.floor(m.indices.length / 3);
     for (let i = 0; i < triCount; i++) {
-      Mesh.getTriangle(m, i, meshTri);
-      if (gjkIntersects3D(makeTriangleSupport(meshTri), cylSup)) {
+      Mesh.getTriangle(m, i, meshTriLocal);
+      if (gjkIntersects3D(meshTriSup, cylSup)) {
         return true;
       }
     }
@@ -5132,10 +5710,12 @@ export class Collision3D {
       return false;
     }
     const coneSup = makeConeSupport(cone);
+    const meshTriLocal = new Triangle3D();
+    const meshTriSup = makeTriangleSupport(meshTriLocal);
     const triCount = Math.floor(m.indices.length / 3);
     for (let i = 0; i < triCount; i++) {
-      Mesh.getTriangle(m, i, meshTri);
-      if (gjkIntersects3D(makeTriangleSupport(meshTri), coneSup)) {
+      Mesh.getTriangle(m, i, meshTriLocal);
+      if (gjkIntersects3D(meshTriSup, coneSup)) {
         return true;
       }
     }
@@ -5147,12 +5727,17 @@ export class Collision3D {
     if (Mesh.isEmpty(m)) {
       return false;
     }
-    const corners = Frustum.getCorners(f);
+    const corners = getFrustumCornersForBounds(f, Mesh.getBounds(m));
+    if (corners === null) {
+      return false;
+    }
     const frustumSup = makePointCloudSupport(corners);
+    const meshTriLocal = new Triangle3D();
+    const meshTriSup = makeTriangleSupport(meshTriLocal);
     const triCount = Math.floor(m.indices.length / 3);
     for (let i = 0; i < triCount; i++) {
-      Mesh.getTriangle(m, i, meshTri);
-      if (gjkIntersects3D(makeTriangleSupport(meshTri), frustumSup)) {
+      Mesh.getTriangle(m, i, meshTriLocal);
+      if (gjkIntersects3D(meshTriSup, frustumSup)) {
         return true;
       }
     }
@@ -5164,20 +5749,35 @@ export class Collision3D {
     if (Mesh.isEmpty(m) || Mesh.isEmpty(cm)) {
       return false;
     }
-    Mesh.getBounds(m, meshBoxA);
-    Mesh.getBounds(cm, meshBoxB);
-    if (!Collision3D.boxIntersectsBox(meshBoxA, meshBoxB)) {
+    const boxA = Mesh.getBounds(m);
+    const boxB = Mesh.getBounds(cm);
+    if (!Collision3D.boxIntersectsBox(boxA, boxB)) {
       return false;
     }
     const cmSup = makeConvexMeshSupport(cm);
+    const meshTriLocal = new Triangle3D();
+    const meshTriSup = makeTriangleSupport(meshTriLocal);
     const triCount = Math.floor(m.indices.length / 3);
     for (let i = 0; i < triCount; i++) {
-      Mesh.getTriangle(m, i, meshTri);
-      if (gjkIntersects3D(makeTriangleSupport(meshTri), cmSup)) {
+      Mesh.getTriangle(m, i, meshTriLocal);
+      if (gjkIntersects3D(meshTriSup, cmSup)) {
         return true;
       }
     }
-    return Mesh.containsPoint(m, cm.vertices[0]);
+    // Check full enclosure in both directions (cm inside m, or any component of m inside cm)
+    const pt = new Vec3();
+    Mesh.getVertex(cm, cm.indices[0], pt);
+    if (Mesh.containsPoint(m, pt)) {
+      return true;
+    }
+    const repsM = getMeshComponentRepresentatives(m);
+    for (let i = 0; i < repsM.length; i++) {
+      Mesh.getVertex(m, repsM[i], pt);
+      if (ConvexMesh.containsPoint(cm, pt)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /** Returns `true` if general meshes `a` and `b` intersect or touch. */
@@ -5185,23 +5785,43 @@ export class Collision3D {
     if (Mesh.isEmpty(a) || Mesh.isEmpty(b)) {
       return false;
     }
-    Mesh.getBounds(a, meshBoxA);
-    Mesh.getBounds(b, meshBoxB);
-    if (!Collision3D.boxIntersectsBox(meshBoxA, meshBoxB)) {
+    const boxA = Mesh.getBounds(a);
+    const boxB = Mesh.getBounds(b);
+    if (!Collision3D.boxIntersectsBox(boxA, boxB)) {
       return false;
     }
+    const triA = new Triangle3D();
+    const triB = new Triangle3D();
+    const supA = makeTriangleSupport(triA);
+    const supB = makeTriangleSupport(triB);
     const triCountA = Math.floor(a.indices.length / 3);
     const triCountB = Math.floor(b.indices.length / 3);
     for (let i = 0; i < triCountA; i++) {
-      Mesh.getTriangle(a, i, meshTri);
+      Mesh.getTriangle(a, i, triA);
       for (let j = 0; j < triCountB; j++) {
-        Mesh.getTriangle(b, j, meshTriB);
-        if (gjkIntersects3D(makeTriangleSupport(meshTri), makeTriangleSupport(meshTriB))) {
+        Mesh.getTriangle(b, j, triB);
+        if (gjkIntersects3D(supA, supB)) {
           return true;
         }
       }
     }
-    return Mesh.containsPoint(a, b.vertices[0]) || Mesh.containsPoint(b, a.vertices[0]);
+    // Check enclosure per connected component in both directions
+    const pt = new Vec3();
+    const repsB = getMeshComponentRepresentatives(b);
+    for (let i = 0; i < repsB.length; i++) {
+      Mesh.getVertex(b, repsB[i], pt);
+      if (Mesh.containsPoint(a, pt)) {
+        return true;
+      }
+    }
+    const repsA = getMeshComponentRepresentatives(a);
+    for (let i = 0; i < repsA.length; i++) {
+      Mesh.getVertex(a, repsA[i], pt);
+      if (Mesh.containsPoint(b, pt)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /** Returns `true` if `ray` intersects any triangle of mesh `m`. */
@@ -5227,8 +5847,8 @@ export class Collision3D {
     if (Mesh.isEmpty(m)) {
       return null;
     }
-    Mesh.getBounds(m, meshBoxA);
-    if (!Collision3D.rayIntersectsBox(ray, meshBoxA)) {
+    const box = Mesh.getBounds(m);
+    if (!Collision3D.rayIntersectsBox(ray, box)) {
       return null;
     }
     return linearIntersectMesh3D(
@@ -5257,8 +5877,8 @@ export class Collision3D {
     if (Mesh.isEmpty(m)) {
       return null;
     }
-    Mesh.getBounds(m, meshBoxA);
-    if (!Collision3D.segmentIntersectsBox(seg, meshBoxA)) {
+    const box = Mesh.getBounds(m);
+    if (!Collision3D.segmentIntersectsBox(seg, box)) {
       return null;
     }
     return linearIntersectMesh3D(
@@ -5283,8 +5903,8 @@ export class Collision3D {
     if (Mesh.isEmpty(m)) {
       return null;
     }
-    Mesh.getBounds(m, meshBoxA);
-    if (!Collision3D.lineIntersectsBox(l, meshBoxA)) {
+    const box = Mesh.getBounds(m);
+    if (!Collision3D.lineIntersectsBox(l, box)) {
       return null;
     }
     return linearIntersectMesh3D(

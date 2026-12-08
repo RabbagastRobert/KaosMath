@@ -1371,7 +1371,7 @@ describe("Collision3D", () => {
       1, 2, 8, 1, 8, 7, 2, 3, 9, 2, 9, 8, 3, 4, 10, 3, 10, 9, 4, 5, 11, 4, 11, 10, 5, 0, 6, 5, 6,
       11,
     ];
-    const lMesh = new Mesh(verts, indices);
+    const lMesh = Mesh.fromVertices(verts, indices);
 
     it("tests containment and intersections including concave notch", () => {
       expect(Collision3D.meshContainsPoint(lMesh, { x: 0.5, y: 0.5, z: 0.5 })).toBe(true);

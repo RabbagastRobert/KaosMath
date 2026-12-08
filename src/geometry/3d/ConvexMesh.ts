@@ -2,7 +2,7 @@ import type { ReadonlyMat4 } from "../../matrix/Mat4.js";
 import type { ReadonlyQuat } from "../../transform/Quat.js";
 import type { ReadonlyTransform3D } from "../../transform/Transform3D.js";
 import type { MutableArrayLike } from "../../utils.js";
-import type { ReadonlyVec3, Vec3Like } from "../../vector/Vec3.js";
+import type { ReadonlyVec3 } from "../../vector/Vec3.js";
 import { Vec3 } from "../../vector/Vec3.js";
 import {
   buildBoxMesh,
@@ -12,6 +12,7 @@ import {
   buildOBBMesh,
   buildSphereMesh,
   computeConvexHull3D,
+  computeConvexHull3DPositions,
 } from "./_meshBuilders.js";
 import type { ReadonlyBox3D } from "./Box3D.js";
 import { Box3D } from "./Box3D.js";
@@ -26,25 +27,28 @@ import type { ReadonlySphere } from "./Sphere.js";
 import type { ReadonlyTriangle3D } from "./Triangle3D.js";
 import { Triangle3D } from "./Triangle3D.js";
 
-/** A mutable 3D convex polyhedron-like object with `vertices` and outward-CCW triangle `indices`. */
+/**
+ * A mutable 3D convex polyhedron-like object backed by tightly packed TypedArrays:
+ * flat vertex `positions` (`[x0, y0, z0, ...]`) and outward-CCW triangle `indices`.
+ */
 export interface ConvexMeshLike {
-  vertices: Vec3Like[];
-  indices: number[];
+  positions: Float32Array;
+  indices: Uint32Array;
 }
 
 /**
- * A read-only 3D convex polyhedron-like object with `vertices` and outward-CCW triangle `indices`.
+ * A read-only 3D convex polyhedron-like object backed by tightly packed TypedArrays:
+ * flat vertex `positions` (`[x0, y0, z0, ...]`) and outward-CCW triangle `indices`.
  * Structurally assignable to `ReadonlyMesh`.
  */
 export interface ReadonlyConvexMesh {
-  readonly vertices: readonly ReadonlyVec3[];
-  readonly indices: readonly number[];
+  readonly positions: Float32Array;
+  readonly indices: Uint32Array;
 }
 
 const GEOM_EPS = 1e-12;
-const tmpClosest = new Vec3();
 
-function flipIndices(indices: number[]): void {
+function flipIndices(indices: Uint32Array): void {
   const triCount = Math.floor(indices.length / 3);
   for (let i = 0; i < triCount; i++) {
     const base = i * 3;
@@ -55,13 +59,14 @@ function flipIndices(indices: number[]): void {
 }
 
 /**
- * 3D convex polyhedron (convex hull) defined by `vertices` and outward-facing CCW triangle `indices`
+ * 3D convex polyhedron (convex hull) backed by tightly sized TypedArrays:
+ * `positions: Float32Array` (`[x0, y0, z0, ...]`) and outward-CCW `indices: Uint32Array`
  * (right-handed, Y-up).
  *
- * Structurally assignable to `ReadonlyMesh`, while providing fast convex-only operations:
- * 3D Quickhull construction (`fromPoints` / `fromMesh`), support-point queries (`getSupport`),
- * deduplicated outward half-space planes (`getFacePlanes`), fast half-space containment & SDF,
- * and winding-preserving affine transforms.
+ * Ready for zero-copy GPU upload and structurally assignable to `ReadonlyMesh`, while providing
+ * fast convex-only operations: 3D Quickhull construction (`fromPoints` / `fromMesh`),
+ * support-point queries (`getSupport`), deduplicated outward half-space planes (`getFacePlanes`),
+ * fast half-space containment & SDF, and winding-preserving affine transforms.
  */
 export class ConvexMesh implements ConvexMeshLike {
   //////// Constants
@@ -69,90 +74,131 @@ export class ConvexMesh implements ConvexMeshLike {
   /** Default epsilon for approximate floating-point comparisons. */
   static readonly EPSILON = 1e-6;
 
-  /** Frozen empty convex mesh (`vertices = []`, `indices = []`). */
-  static readonly EMPTY: ReadonlyConvexMesh = (() => {
-    const m = new ConvexMesh();
-    Object.freeze(m.vertices);
-    Object.freeze(m.indices);
-    return Object.freeze(m);
-  })();
+  /** Frozen empty convex mesh (`positions = Float32Array(0)`, `indices = Uint32Array(0)`). */
+  static readonly EMPTY: ReadonlyConvexMesh = Object.freeze(new ConvexMesh());
 
   //////// Properties
 
-  vertices: Vec3[];
-  indices: number[];
+  /** Tightly packed vertex positions `[x0, y0, z0, x1, y1, z1, ...]`. */
+  positions: Float32Array;
+
+  /** Tightly packed outward-CCW triangle vertex indices `[i0, i1, i2, ...]`. */
+  indices: Uint32Array;
 
   //////// Constructor
 
   /**
-   * Creates a new `ConvexMesh` by deep-copying `vertices` and `indices` directly (no hull recomputation).
+   * Creates a new `ConvexMesh` by copying flat `positions` and `indices` directly (no hull recomputation).
    * Use `ConvexMesh.fromPoints()` or `ConvexMesh.fromMesh()` to compute a 3D convex hull.
    */
-  constructor(vertices?: ArrayLike<ReadonlyVec3>, indices?: ArrayLike<number>) {
-    this.vertices = [];
-    this.indices = [];
-    if (vertices) {
-      for (let i = 0; i < vertices.length; i++) {
-        const v = vertices[i];
-        this.vertices.push(new Vec3(v.x, v.y, v.z));
-      }
+  constructor(positions?: ArrayLike<number>, indices?: ArrayLike<number>) {
+    if (!positions || positions.length < 3) {
+      this.positions = new Float32Array(0);
+      this.indices = indices ? Uint32Array.from(indices) : new Uint32Array(0);
+      return;
     }
-    if (indices) {
-      for (let i = 0; i < indices.length; i++) {
-        this.indices.push(indices[i]);
-      }
+    const vCount = Math.floor(positions.length / 3);
+    const pLen = vCount * 3;
+    const pos = new Float32Array(pLen);
+    for (let i = 0; i < pLen; i++) {
+      pos[i] = positions[i];
     }
+    this.positions = pos;
+    this.indices = indices ? Uint32Array.from(indices) : new Uint32Array(0);
   }
 
   //////// Public methods
 
-  /** Replaces all vertices and indices by deep-copying `vertices` and `indices` directly. */
-  set(vertices: ArrayLike<ReadonlyVec3>, indices: ArrayLike<number>): this {
-    const vLen = vertices.length;
-    this.vertices.length = vLen;
-    for (let i = 0; i < vLen; i++) {
-      const v = vertices[i];
-      if (this.vertices[i]) {
-        this.vertices[i].set(v.x, v.y, v.z);
-      } else {
-        this.vertices[i] = new Vec3(v.x, v.y, v.z);
-      }
+  /** Replaces all positions and indices by copying directly (no hull recomputation). */
+  set(positions: ArrayLike<number>, indices: ArrayLike<number>): this {
+    const vCount = Math.floor(positions.length / 3);
+    const pLen = vCount * 3;
+    if (this.positions.length !== pLen) {
+      this.positions = new Float32Array(pLen);
     }
+    for (let i = 0; i < pLen; i++) {
+      this.positions[i] = positions[i];
+    }
+
     const iLen = indices.length;
-    this.indices.length = iLen;
+    if (this.indices.length !== iLen) {
+      this.indices = new Uint32Array(iLen);
+    }
     for (let i = 0; i < iLen; i++) {
       this.indices[i] = indices[i];
     }
     return this;
   }
 
+  /**
+   * Sets this convex mesh directly from an array of `Vec3`-like vertices and outward-CCW `indices`
+   * (no hull recomputation).
+   */
+  fromVertices(vertices: ArrayLike<ReadonlyVec3>, indices: ArrayLike<number>): this {
+    const vCount = vertices.length;
+    const pLen = vCount * 3;
+    if (this.positions.length !== pLen) {
+      this.positions = new Float32Array(pLen);
+    }
+    for (let i = 0; i < vCount; i++) {
+      const v = vertices[i];
+      const o = i * 3;
+      this.positions[o] = v.x;
+      this.positions[o + 1] = v.y;
+      this.positions[o + 2] = v.z;
+    }
+
+    const iLen = indices.length;
+    if (this.indices.length !== iLen) {
+      this.indices = new Uint32Array(iLen);
+    }
+    for (let i = 0; i < iLen; i++) {
+      this.indices[i] = indices[i];
+    }
+    return this;
+  }
+
+  /** Writes the `index`-th vertex position into `out`. */
+  getVertex(index: number, out = new Vec3()): Vec3 {
+    return Mesh.getVertex(this, index, out);
+  }
+
+  /** Sets the `index`-th vertex position to `v`. */
+  setVertex(index: number, v: ReadonlyVec3): this {
+    const o = index * 3;
+    if (o >= 0 && o + 2 < this.positions.length) {
+      this.positions[o] = v.x;
+      this.positions[o + 1] = v.y;
+      this.positions[o + 2] = v.z;
+    }
+    return this;
+  }
+
   /** Removes all vertices and indices (makes the convex mesh empty). */
   clear(): this {
-    this.vertices.length = 0;
-    this.indices.length = 0;
+    this.positions = new Float32Array(0);
+    this.indices = new Uint32Array(0);
     return this;
   }
 
   /** Alias for `clear()`. Makes the convex mesh empty. */
   makeEmpty(): this {
-    this.vertices.length = 0;
-    this.indices.length = 0;
-    return this;
+    return this.clear();
   }
 
   /** Deep-copies `m` into this convex mesh. */
   copy(m: ReadonlyConvexMesh): this {
-    return this.set(m.vertices, m.indices);
+    return this.set(m.positions, m.indices);
   }
 
   /** Returns a new deep-copied `ConvexMesh`. */
   clone(): ConvexMesh {
-    return new ConvexMesh(this.vertices, this.indices);
+    return new ConvexMesh(this.positions, this.indices);
   }
 
   /** Copies this convex mesh into a general `Mesh` (`out`). */
   toMesh(out = new Mesh()): Mesh {
-    return out.set(this.vertices, this.indices);
+    return out.set(this.positions, this.indices);
   }
 
   /**
@@ -161,27 +207,40 @@ export class ConvexMesh implements ConvexMeshLike {
    */
   fromPoints(points: ArrayLike<ReadonlyVec3>): this {
     const raw = computeConvexHull3D(points);
-    this.vertices = raw.vertices;
+    this.positions = raw.positions;
     this.indices = raw.indices;
     return this;
   }
 
-  /** Computes the 3D convex hull of `mesh`'s vertices. */
+  /** Computes the 3D convex hull of `mesh`'s vertex positions. */
   fromMesh(mesh: ReadonlyMesh): this {
-    return this.fromPoints(mesh.vertices);
+    const raw = computeConvexHull3DPositions(mesh.positions);
+    this.positions = raw.positions;
+    this.indices = raw.indices;
+    return this;
   }
 
   /** Computes the 3D convex hull of all vertices of `triangles`. */
   fromTriangles(triangles: ArrayLike<ReadonlyTriangle3D>): this {
-    const pts: ReadonlyVec3[] = [];
-    for (let i = 0; i < triangles.length; i++) {
+    const count = triangles.length;
+    const flat = new Float64Array(count * 9);
+    for (let i = 0; i < count; i++) {
       const tri = triangles[i];
-      const base = i * 3;
-      pts[base] = tri.a;
-      pts[base + 1] = tri.b;
-      pts[base + 2] = tri.c;
+      const o = i * 9;
+      flat[o] = tri.a.x;
+      flat[o + 1] = tri.a.y;
+      flat[o + 2] = tri.a.z;
+      flat[o + 3] = tri.b.x;
+      flat[o + 4] = tri.b.y;
+      flat[o + 5] = tri.b.z;
+      flat[o + 6] = tri.c.x;
+      flat[o + 7] = tri.c.y;
+      flat[o + 8] = tri.c.z;
     }
-    return this.fromPoints(pts);
+    const raw = computeConvexHull3DPositions(flat, count * 3, 0);
+    this.positions = raw.positions;
+    this.indices = raw.indices;
+    return this;
   }
 
   /**
@@ -194,27 +253,26 @@ export class ConvexMesh implements ConvexMeshLike {
     vertexCount?: number,
     offset = 0,
   ): this {
+    if (!indices) {
+      const raw = computeConvexHull3DPositions(positions, vertexCount, offset);
+      this.positions = raw.positions;
+      this.indices = raw.indices;
+      return this;
+    }
     const avail = Math.max(0, Math.floor((positions.length - offset) / 3));
     const n = vertexCount === undefined ? avail : Math.max(0, Math.min(vertexCount, avail));
-    if (!indices) {
-      const pts: Vec3[] = [];
-      for (let i = 0; i < n; i++) {
-        const idx = offset + i * 3;
-        pts[i] = new Vec3(positions[idx], positions[idx + 1], positions[idx + 2]);
-      }
-      return this.fromPoints(pts);
+    const pLen = n * 3;
+    if (this.positions.length !== pLen) {
+      this.positions = new Float32Array(pLen);
     }
-    this.vertices.length = n;
-    for (let i = 0; i < n; i++) {
-      const idx = offset + i * 3;
-      if (this.vertices[i]) {
-        this.vertices[i].set(positions[idx], positions[idx + 1], positions[idx + 2]);
-      } else {
-        this.vertices[i] = new Vec3(positions[idx], positions[idx + 1], positions[idx + 2]);
-      }
+    for (let i = 0; i < pLen; i++) {
+      this.positions[i] = positions[offset + i];
     }
-    this.indices.length = indices.length;
-    for (let i = 0; i < indices.length; i++) {
+    const iLen = indices.length;
+    if (this.indices.length !== iLen) {
+      this.indices = new Uint32Array(iLen);
+    }
+    for (let i = 0; i < iLen; i++) {
       this.indices[i] = indices[i];
     }
     return this;
@@ -225,12 +283,9 @@ export class ConvexMesh implements ConvexMeshLike {
   toArray<T extends MutableArrayLike<number>>(out: T, offset?: number): T;
   toArray(out?: MutableArrayLike<number>, offset = 0): MutableArrayLike<number> {
     const target: MutableArrayLike<number> = out ?? [];
-    for (let i = 0; i < this.vertices.length; i++) {
-      const v = this.vertices[i];
-      const idx = offset + i * 3;
-      target[idx] = v.x;
-      target[idx + 1] = v.y;
-      target[idx + 2] = v.z;
+    const len = this.positions.length;
+    for (let i = 0; i < len; i++) {
+      target[offset + i] = this.positions[i];
     }
     return target;
   }
@@ -238,7 +293,7 @@ export class ConvexMesh implements ConvexMeshLike {
   /** Sets this convex mesh to an axis-aligned `Box3D` (8 vertices, 12 outward-CCW triangles). */
   fromBox(box: ReadonlyBox3D): this {
     const raw = buildBoxMesh(box);
-    this.vertices = raw.vertices;
+    this.positions = raw.positions;
     this.indices = raw.indices;
     return this;
   }
@@ -246,15 +301,18 @@ export class ConvexMesh implements ConvexMeshLike {
   /** Sets this convex mesh to an oriented bounding box `OBB3D` (8 vertices, 12 outward-CCW triangles). */
   fromOBB(obb: ReadonlyOBB3D): this {
     const raw = buildOBBMesh(obb);
-    this.vertices = raw.vertices;
+    this.positions = raw.positions;
     this.indices = raw.indices;
     return this;
   }
 
-  /** Sets this convex mesh to a `Frustum` (8 vertices, 12 outward-CCW triangles). */
-  fromFrustum(frustum: ReadonlyFrustum): this {
-    const raw = buildFrustumMesh(frustum);
-    this.vertices = raw.vertices;
+  /**
+   * Sets this convex mesh to a `Frustum` (8 vertices, 12 outward-CCW triangles).
+   * For infinite-far frustums, pass a finite `maxFarDistance`.
+   */
+  fromFrustum(frustum: ReadonlyFrustum, maxFarDistance?: number): this {
+    const raw = buildFrustumMesh(frustum, maxFarDistance);
+    this.positions = raw.positions;
     this.indices = raw.indices;
     return this;
   }
@@ -262,7 +320,7 @@ export class ConvexMesh implements ConvexMeshLike {
   /** Sets this convex mesh to a tessellated `Sphere` (closed, convex, outward-CCW). */
   fromSphere(sphere: ReadonlySphere, widthSegments = 16, heightSegments = 12): this {
     const raw = buildSphereMesh(sphere, widthSegments, heightSegments);
-    this.vertices = raw.vertices;
+    this.positions = raw.positions;
     this.indices = raw.indices;
     return this;
   }
@@ -270,7 +328,7 @@ export class ConvexMesh implements ConvexMeshLike {
   /** Sets this convex mesh to a tessellated `Cylinder` (closed, convex, outward-CCW). */
   fromCylinder(cylinder: ReadonlyCylinder, radialSegments = 16): this {
     const raw = buildCylinderMesh(cylinder, radialSegments);
-    this.vertices = raw.vertices;
+    this.positions = raw.positions;
     this.indices = raw.indices;
     return this;
   }
@@ -278,7 +336,7 @@ export class ConvexMesh implements ConvexMeshLike {
   /** Sets this convex mesh to a tessellated `Cone` (closed, convex, outward-CCW). */
   fromCone(cone: ReadonlyCone, radialSegments = 16): this {
     const raw = buildConeMesh(cone, radialSegments);
-    this.vertices = raw.vertices;
+    this.positions = raw.positions;
     this.indices = raw.indices;
     return this;
   }
@@ -287,7 +345,7 @@ export class ConvexMesh implements ConvexMeshLike {
 
   /** Returns the number of vertices. */
   vertexCount(): number {
-    return this.vertices.length;
+    return Math.floor(this.positions.length / 3);
   }
 
   /** Returns the number of triangles (`Math.floor(indices.length / 3)`). */
@@ -335,14 +393,14 @@ export class ConvexMesh implements ConvexMeshLike {
     return Mesh.getFaceNormal(this, triangleIndex, out);
   }
 
-  /** Returns an array of unit face normals, one per triangle. */
-  getFaceNormals(): Vec3[] {
-    return Mesh.getFaceNormals(this);
+  /** Writes tightly packed unit face normals (`triangleCount() * 3` floats) into `out`. */
+  getFaceNormals(out?: Float32Array): Float32Array {
+    return Mesh.getFaceNormals(this, out);
   }
 
-  /** Returns an array of area-weighted smooth unit vertex normals, one per vertex. */
-  getVertexNormals(): Vec3[] {
-    return Mesh.getVertexNormals(this);
+  /** Writes tightly packed area-weighted smooth unit vertex normals (`vertexCount() * 3` floats) into `out`. */
+  getVertexNormals(out?: Float32Array): Float32Array {
+    return Mesh.getVertexNormals(this, out);
   }
 
   /**
@@ -353,16 +411,12 @@ export class ConvexMesh implements ConvexMeshLike {
     return ConvexMesh.getFacePlanes(this, epsilon);
   }
 
-  /**
-   * Returns the index of the farthest vertex in `direction` (`-1` if empty).
-   */
+  /** Returns the index of the farthest vertex in `direction` (`-1` if empty). */
   getSupportIndex(direction: ReadonlyVec3): number {
     return ConvexMesh.getSupportIndex(this, direction);
   }
 
-  /**
-   * Writes the farthest vertex in `direction` (the convex support point) into `out`.
-   */
+  /** Writes the farthest vertex in `direction` (the convex support point) into `out`. */
   getSupport(direction: ReadonlyVec3, out = new Vec3()): Vec3 {
     return ConvexMesh.getSupport(this, direction, out);
   }
@@ -384,11 +438,12 @@ export class ConvexMesh implements ConvexMeshLike {
     const ox = offset.x;
     const oy = offset.y;
     const oz = offset.z;
-    for (let i = 0; i < this.vertices.length; i++) {
-      const v = this.vertices[i];
-      v.x += ox;
-      v.y += oy;
-      v.z += oz;
+    const pos = this.positions;
+    const len = Math.floor(pos.length / 3) * 3;
+    for (let i = 0; i < len; i += 3) {
+      pos[i] += ox;
+      pos[i + 1] += oy;
+      pos[i + 2] += oz;
     }
     return this;
   }
@@ -402,17 +457,18 @@ export class ConvexMesh implements ConvexMeshLike {
     const px = pivot ? pivot.x : 0;
     const py = pivot ? pivot.y : 0;
     const pz = pivot ? pivot.z : 0;
-    for (let i = 0; i < this.vertices.length; i++) {
-      const v = this.vertices[i];
-      const rx = v.x - px;
-      const ry = v.y - py;
-      const rz = v.z - pz;
+    const pos = this.positions;
+    const len = Math.floor(pos.length / 3) * 3;
+    for (let i = 0; i < len; i += 3) {
+      const rx = pos[i] - px;
+      const ry = pos[i + 1] - py;
+      const rz = pos[i + 2] - pz;
       const tx = 2 * (qy * rz - qz * ry);
       const ty = 2 * (qz * rx - qx * rz);
       const tz = 2 * (qx * ry - qy * rx);
-      v.x = rx + qw * tx + (qy * tz - qz * ty) + px;
-      v.y = ry + qw * ty + (qz * tx - qx * tz) + py;
-      v.z = rz + qw * tz + (qx * ty - qy * tx) + pz;
+      pos[i] = rx + qw * tx + (qy * tz - qz * ty) + px;
+      pos[i + 1] = ry + qw * ty + (qz * tx - qx * tz) + py;
+      pos[i + 2] = rz + qw * tz + (qx * ty - qy * tx) + pz;
     }
     return this;
   }
@@ -425,11 +481,12 @@ export class ConvexMesh implements ConvexMeshLike {
     const px = pivot ? pivot.x : 0;
     const py = pivot ? pivot.y : 0;
     const pz = pivot ? pivot.z : 0;
-    for (let i = 0; i < this.vertices.length; i++) {
-      const v = this.vertices[i];
-      v.x = px + (v.x - px) * factor;
-      v.y = py + (v.y - py) * factor;
-      v.z = pz + (v.z - pz) * factor;
+    const pos = this.positions;
+    const len = Math.floor(pos.length / 3) * 3;
+    for (let i = 0; i < len; i += 3) {
+      pos[i] = px + (pos[i] - px) * factor;
+      pos[i + 1] = py + (pos[i + 1] - py) * factor;
+      pos[i + 2] = pz + (pos[i + 2] - pz) * factor;
     }
     if (factor < 0) {
       flipIndices(this.indices);
@@ -448,11 +505,12 @@ export class ConvexMesh implements ConvexMeshLike {
     const sx = s.x;
     const sy = s.y;
     const sz = s.z;
-    for (let i = 0; i < this.vertices.length; i++) {
-      const v = this.vertices[i];
-      v.x = px + (v.x - px) * sx;
-      v.y = py + (v.y - py) * sy;
-      v.z = pz + (v.z - pz) * sz;
+    const pos = this.positions;
+    const len = Math.floor(pos.length / 3) * 3;
+    for (let i = 0; i < len; i += 3) {
+      pos[i] = px + (pos[i] - px) * sx;
+      pos[i + 1] = py + (pos[i + 1] - py) * sy;
+      pos[i + 2] = pz + (pos[i + 2] - pz) * sz;
     }
     if (sx * sy * sz < 0) {
       flipIndices(this.indices);
@@ -475,17 +533,18 @@ export class ConvexMesh implements ConvexMeshLike {
     const px = t.position.x;
     const py = t.position.y;
     const pz = t.position.z;
-    for (let i = 0; i < this.vertices.length; i++) {
-      const v = this.vertices[i];
-      const vx = v.x * sx;
-      const vy = v.y * sy;
-      const vz = v.z * sz;
+    const pos = this.positions;
+    const len = Math.floor(pos.length / 3) * 3;
+    for (let i = 0; i < len; i += 3) {
+      const vx = pos[i] * sx;
+      const vy = pos[i + 1] * sy;
+      const vz = pos[i + 2] * sz;
       const tx = 2 * (qy * vz - qz * vy);
       const ty = 2 * (qz * vx - qx * vz);
       const tz = 2 * (qx * vy - qy * vx);
-      v.x = vx + qw * tx + (qy * tz - qz * ty) + px;
-      v.y = vy + qw * ty + (qz * tx - qx * tz) + py;
-      v.z = vz + qw * tz + (qx * ty - qy * tx) + pz;
+      pos[i] = vx + qw * tx + (qy * tz - qz * ty) + px;
+      pos[i + 1] = vy + qw * ty + (qz * tx - qx * tz) + py;
+      pos[i + 2] = vz + qw * tz + (qx * ty - qy * tx) + pz;
     }
     if (sx * sy * sz < 0) {
       flipIndices(this.indices);
@@ -498,14 +557,15 @@ export class ConvexMesh implements ConvexMeshLike {
    * Flips triangle winding if the upper-3x3 determinant is negative to preserve outward-CCW orientation.
    */
   transformByMat4(m: ReadonlyMat4): this {
-    for (let i = 0; i < this.vertices.length; i++) {
-      const v = this.vertices[i];
-      const x = v.x;
-      const y = v.y;
-      const z = v.z;
-      v.x = m.m00 * x + m.m01 * y + m.m02 * z + m.m03;
-      v.y = m.m10 * x + m.m11 * y + m.m12 * z + m.m13;
-      v.z = m.m20 * x + m.m21 * y + m.m22 * z + m.m23;
+    const pos = this.positions;
+    const len = Math.floor(pos.length / 3) * 3;
+    for (let i = 0; i < len; i += 3) {
+      const x = pos[i];
+      const y = pos[i + 1];
+      const z = pos[i + 2];
+      pos[i] = m.m00 * x + m.m01 * y + m.m02 * z + m.m03;
+      pos[i + 1] = m.m10 * x + m.m11 * y + m.m12 * z + m.m13;
+      pos[i + 2] = m.m20 * x + m.m21 * y + m.m22 * z + m.m23;
     }
     const det3 =
       m.m00 * (m.m11 * m.m22 - m.m12 * m.m21) -
@@ -560,23 +620,23 @@ export class ConvexMesh implements ConvexMeshLike {
     return Mesh.isEmpty(this);
   }
 
-  /** Returns `true` if `m` has identical vertices and indices. */
+  /** Returns `true` if `m` has identical positions and indices. */
   equals(m: ReadonlyConvexMesh): boolean {
     return Mesh.equals(this, m);
   }
 
-  /** Returns `true` if `m` has identical indices and vertices within `epsilon`. */
+  /** Returns `true` if `m` has identical indices and positions within `epsilon`. */
   approxEquals(m: ReadonlyConvexMesh, epsilon = ConvexMesh.EPSILON): boolean {
     return Mesh.approxEquals(this, m, epsilon);
   }
 
-  /** Returns `true` if all vertex coordinates and indices are finite. */
+  /** Returns `true` if all vertex coordinates are finite and all indices are in bounds. */
   isFinite(): boolean {
     return Mesh.isFinite(this);
   }
 
   toString(): string {
-    return `ConvexMesh(vertices: ${this.vertices.length}, triangles: ${this.triangleCount()})`;
+    return `ConvexMesh(vertices: ${this.vertexCount()}, triangles: ${this.triangleCount()})`;
   }
 
   //////// Static methods
@@ -584,6 +644,15 @@ export class ConvexMesh implements ConvexMeshLike {
   /** Creates a new `ConvexMesh` copied from `m` into `out`. */
   static from(m: ReadonlyConvexMesh, out = new ConvexMesh()): ConvexMesh {
     return out.copy(m);
+  }
+
+  /** Populates `out` directly from `Vec3`-like vertices and outward-CCW `indices`. */
+  static fromVertices(
+    vertices: ArrayLike<ReadonlyVec3>,
+    indices: ArrayLike<number>,
+    out = new ConvexMesh(),
+  ): ConvexMesh {
+    return out.fromVertices(vertices, indices);
   }
 
   /** Computes the 3D convex hull of `points` into `out`. */
@@ -626,8 +695,12 @@ export class ConvexMesh implements ConvexMeshLike {
   }
 
   /** Builds a `ConvexMesh` from a `Frustum` into `out`. */
-  static fromFrustum(frustum: ReadonlyFrustum, out = new ConvexMesh()): ConvexMesh {
-    return out.fromFrustum(frustum);
+  static fromFrustum(
+    frustum: ReadonlyFrustum,
+    out = new ConvexMesh(),
+    maxFarDistance?: number,
+  ): ConvexMesh {
+    return out.fromFrustum(frustum, maxFarDistance);
   }
 
   /** Builds a tessellated `ConvexMesh` from a `Sphere` into `out`. */
@@ -711,9 +784,54 @@ export class ConvexMesh implements ConvexMeshLike {
     return out.copy(m).transformByMat4(mat);
   }
 
+  /** Returns the number of vertices in `m`. */
+  static vertexCount(m: ReadonlyConvexMesh): number {
+    return Mesh.vertexCount(m);
+  }
+
+  /** Returns the number of triangles in `m`. */
+  static triangleCount(m: ReadonlyConvexMesh): number {
+    return Mesh.triangleCount(m);
+  }
+
+  /** Writes the `index`-th vertex of `m` into `out`. */
+  static getVertex(m: ReadonlyConvexMesh, index: number, out = new Vec3()): Vec3 {
+    return Mesh.getVertex(m, index, out);
+  }
+
+  /** Writes the `triangleIndex`-th triangle of `m` into `out`. */
+  static getTriangle(
+    m: ReadonlyConvexMesh,
+    triangleIndex: number,
+    out = new Triangle3D(),
+  ): Triangle3D {
+    return Mesh.getTriangle(m, triangleIndex, out);
+  }
+
+  /** Returns all triangles of `m` as a new `Triangle3D[]` array. */
+  static getTriangles(m: ReadonlyConvexMesh): Triangle3D[] {
+    return Mesh.getTriangles(m);
+  }
+
+  /** Writes the unit outward-CCW face normal of triangle `triangleIndex` into `out`. */
+  static getFaceNormal(m: ReadonlyConvexMesh, triangleIndex: number, out = new Vec3()): Vec3 {
+    return Mesh.getFaceNormal(m, triangleIndex, out);
+  }
+
+  /** Writes tightly packed unit face normals into `out`. */
+  static getFaceNormals(m: ReadonlyConvexMesh, out?: Float32Array): Float32Array {
+    return Mesh.getFaceNormals(m, out);
+  }
+
+  /** Writes tightly packed smooth unit vertex normals into `out`. */
+  static getVertexNormals(m: ReadonlyConvexMesh, out?: Float32Array): Float32Array {
+    return Mesh.getVertexNormals(m, out);
+  }
+
   /** Returns the index of the farthest vertex of `m` in `direction` (`-1` if empty). */
   static getSupportIndex(m: ReadonlyConvexMesh, direction: ReadonlyVec3): number {
-    const n = m.vertices.length;
+    const pos = m.positions;
+    const n = Math.floor(pos.length / 3);
     if (n === 0) {
       return -1;
     }
@@ -721,10 +839,10 @@ export class ConvexMesh implements ConvexMeshLike {
     const dy = direction.y;
     const dz = direction.z;
     let bestIdx = 0;
-    let bestDot = m.vertices[0].x * dx + m.vertices[0].y * dy + m.vertices[0].z * dz;
+    let bestDot = pos[0] * dx + pos[1] * dy + pos[2] * dz;
     for (let i = 1; i < n; i++) {
-      const v = m.vertices[i];
-      const d = v.x * dx + v.y * dy + v.z * dz;
+      const o = i * 3;
+      const d = pos[o] * dx + pos[o + 1] * dy + pos[o + 2] * dz;
       if (d > bestDot) {
         bestDot = d;
         bestIdx = i;
@@ -739,25 +857,37 @@ export class ConvexMesh implements ConvexMeshLike {
     if (idx < 0) {
       return out.set(0, 0, 0);
     }
-    const v = m.vertices[idx];
-    return out.set(v.x, v.y, v.z);
+    const o = idx * 3;
+    return out.set(m.positions[o], m.positions[o + 1], m.positions[o + 2]);
   }
 
   /** Returns deduplicated outward-facing unit bounding `Plane`s of `m`. */
   static getFacePlanes(m: ReadonlyConvexMesh, epsilon = ConvexMesh.EPSILON): Plane[] {
-    const triCount = Math.floor(m.indices.length / 3);
+    const pos = m.positions;
+    const idx = m.indices;
+    const vCount = Math.floor(pos.length / 3);
+    const triCount = Math.floor(idx.length / 3);
     const planes: Plane[] = [];
     for (let i = 0; i < triCount; i++) {
       const base = i * 3;
-      const a = m.vertices[m.indices[base]];
-      const b = m.vertices[m.indices[base + 1]];
-      const c = m.vertices[m.indices[base + 2]];
-      const abx = b.x - a.x;
-      const aby = b.y - a.y;
-      const abz = b.z - a.z;
-      const acx = c.x - a.x;
-      const acy = c.y - a.y;
-      const acz = c.z - a.z;
+      const i0 = idx[base];
+      const i1 = idx[base + 1];
+      const i2 = idx[base + 2];
+      if (i0 >= vCount || i1 >= vCount || i2 >= vCount) {
+        continue;
+      }
+      const o0 = i0 * 3;
+      const o1 = i1 * 3;
+      const o2 = i2 * 3;
+      const ax = pos[o0];
+      const ay = pos[o0 + 1];
+      const az = pos[o0 + 2];
+      const abx = pos[o1] - ax;
+      const aby = pos[o1 + 1] - ay;
+      const abz = pos[o1 + 2] - az;
+      const acx = pos[o2] - ax;
+      const acy = pos[o2 + 1] - ay;
+      const acz = pos[o2 + 2] - az;
       const nx = aby * acz - abz * acy;
       const ny = abz * acx - abx * acz;
       const nz = abx * acy - aby * acx;
@@ -770,7 +900,7 @@ export class ConvexMesh implements ConvexMeshLike {
       const uy = ny * inv;
       const uz = nz * inv;
       // Plane equation in KaosMath: n · p + constant = 0  =>  constant = -(n · a)
-      const constant = -(ux * a.x + uy * a.y + uz * a.z);
+      const constant = -(ux * ax + uy * ay + uz * az);
 
       let duplicate = false;
       for (let j = 0; j < planes.length; j++) {
@@ -798,25 +928,40 @@ export class ConvexMesh implements ConvexMeshLike {
     p: ReadonlyVec3,
     epsilon = ConvexMesh.EPSILON,
   ): boolean {
-    const triCount = Math.floor(m.indices.length / 3);
-    if (triCount === 0) {
+    const pos = m.positions;
+    const idx = m.indices;
+    const vCount = Math.floor(pos.length / 3);
+    const triCount = Math.floor(idx.length / 3);
+    if (vCount === 0 || triCount === 0) {
       return false;
     }
     const px = p.x;
     const py = p.y;
     const pz = p.z;
+    if (!Number.isFinite(px) || !Number.isFinite(py) || !Number.isFinite(pz)) {
+      return false;
+    }
     let validFaces = 0;
     for (let i = 0; i < triCount; i++) {
       const base = i * 3;
-      const a = m.vertices[m.indices[base]];
-      const b = m.vertices[m.indices[base + 1]];
-      const c = m.vertices[m.indices[base + 2]];
-      const abx = b.x - a.x;
-      const aby = b.y - a.y;
-      const abz = b.z - a.z;
-      const acx = c.x - a.x;
-      const acy = c.y - a.y;
-      const acz = c.z - a.z;
+      const i0 = idx[base];
+      const i1 = idx[base + 1];
+      const i2 = idx[base + 2];
+      if (i0 >= vCount || i1 >= vCount || i2 >= vCount) {
+        continue;
+      }
+      const o0 = i0 * 3;
+      const o1 = i1 * 3;
+      const o2 = i2 * 3;
+      const ax = pos[o0];
+      const ay = pos[o0 + 1];
+      const az = pos[o0 + 2];
+      const abx = pos[o1] - ax;
+      const aby = pos[o1 + 1] - ay;
+      const abz = pos[o1 + 2] - az;
+      const acx = pos[o2] - ax;
+      const acy = pos[o2 + 1] - ay;
+      const acz = pos[o2 + 2] - az;
       const nx = aby * acz - abz * acy;
       const ny = abz * acx - abx * acz;
       const nz = abx * acy - aby * acx;
@@ -825,8 +970,8 @@ export class ConvexMesh implements ConvexMeshLike {
         continue;
       }
       validFaces++;
-      const signedDist = (nx * (px - a.x) + ny * (py - a.y) + nz * (pz - a.z)) / len;
-      if (signedDist > epsilon) {
+      const signedDist = (nx * (px - ax) + ny * (py - ay) + nz * (pz - az)) / len;
+      if (!(signedDist <= epsilon)) {
         return false;
       }
     }
@@ -849,8 +994,11 @@ export class ConvexMesh implements ConvexMeshLike {
    * (negative inside, `0` on surface, positive outside).
    */
   static signedDistanceToPoint(m: ReadonlyConvexMesh, p: ReadonlyVec3): number {
-    const triCount = Math.floor(m.indices.length / 3);
-    if (triCount === 0) {
+    const pos = m.positions;
+    const idx = m.indices;
+    const vCount = Math.floor(pos.length / 3);
+    const triCount = Math.floor(idx.length / 3);
+    if (vCount === 0 || triCount === 0) {
       return Infinity;
     }
     const px = p.x;
@@ -861,15 +1009,24 @@ export class ConvexMesh implements ConvexMeshLike {
 
     for (let i = 0; i < triCount; i++) {
       const base = i * 3;
-      const a = m.vertices[m.indices[base]];
-      const b = m.vertices[m.indices[base + 1]];
-      const c = m.vertices[m.indices[base + 2]];
-      const abx = b.x - a.x;
-      const aby = b.y - a.y;
-      const abz = b.z - a.z;
-      const acx = c.x - a.x;
-      const acy = c.y - a.y;
-      const acz = c.z - a.z;
+      const i0 = idx[base];
+      const i1 = idx[base + 1];
+      const i2 = idx[base + 2];
+      if (i0 >= vCount || i1 >= vCount || i2 >= vCount) {
+        continue;
+      }
+      const o0 = i0 * 3;
+      const o1 = i1 * 3;
+      const o2 = i2 * 3;
+      const ax = pos[o0];
+      const ay = pos[o0 + 1];
+      const az = pos[o0 + 2];
+      const abx = pos[o1] - ax;
+      const aby = pos[o1 + 1] - ay;
+      const abz = pos[o1 + 2] - az;
+      const acx = pos[o2] - ax;
+      const acy = pos[o2 + 1] - ay;
+      const acz = pos[o2 + 2] - az;
       const nx = aby * acz - abz * acy;
       const ny = abz * acx - abx * acz;
       const nz = abx * acy - aby * acx;
@@ -878,7 +1035,7 @@ export class ConvexMesh implements ConvexMeshLike {
         continue;
       }
       validFaces++;
-      const d = (nx * (px - a.x) + ny * (py - a.y) + nz * (pz - a.z)) / len;
+      const d = (nx * (px - ax) + ny * (py - ay) + nz * (pz - az)) / len;
       if (d > maxPlaneDist) {
         maxPlaneDist = d;
       }
@@ -892,8 +1049,9 @@ export class ConvexMesh implements ConvexMeshLike {
       return maxPlaneDist;
     }
     // Outside: exact Euclidean distance to closest point on triangle surface
-    Mesh.closestPointOnSurface(m, p, tmpClosest);
-    return Math.hypot(px - tmpClosest.x, py - tmpClosest.y, pz - tmpClosest.z);
+    const closest = new Vec3();
+    Mesh.closestPointOnSurface(m, p, closest);
+    return Math.hypot(px - closest.x, py - closest.y, pz - closest.z);
   }
 
   /** Returns the unsigned distance from `p` to `m` (`0` if inside or on surface). */
@@ -955,7 +1113,7 @@ export class ConvexMesh implements ConvexMeshLike {
     return Mesh.approxEquals(a, b, epsilon);
   }
 
-  /** Returns `true` if all vertex coordinates and indices of `m` are finite. */
+  /** Returns `true` if all vertex coordinates are finite and all indices are in bounds. */
   static isFinite(m: ReadonlyConvexMesh): boolean {
     return Mesh.isFinite(m);
   }

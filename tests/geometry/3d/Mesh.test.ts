@@ -52,7 +52,7 @@ function makeConcaveLMesh(): Mesh {
     // left (5->0)
     5, 0, 6, 5, 6, 11,
   ];
-  return new Mesh(verts, indices);
+  return Mesh.fromVertices(verts, indices);
 }
 
 describe("Mesh", () => {
@@ -64,10 +64,9 @@ describe("Mesh", () => {
     expect(m.equals(Mesh.EMPTY)).toBe(true);
     expect(Object.isFrozen(Mesh.EMPTY)).toBe(true);
 
-    const i0 = m.addVertex({ x: 0, y: 0, z: 0 });
-    const i1 = m.addVertex({ x: 1, y: 0, z: 0 });
-    const i2 = m.addVertex({ x: 0, y: 1, z: 0 });
-    m.addTriangle(i0, i1, i2);
+    m.set([0, 0, 0, 1, 0, 0, 0, 1, 0], [0, 1, 2]);
+    expect(m.positions).toBeInstanceOf(Float32Array);
+    expect(m.indices).toBeInstanceOf(Uint32Array);
     expect(m.isEmpty()).toBe(false);
     expect(m.vertexCount()).toBe(3);
     expect(m.triangleCount()).toBe(1);
@@ -75,8 +74,17 @@ describe("Mesh", () => {
 
     const cloned = m.clone();
     expect(cloned.equals(m)).toBe(true);
-    cloned.vertices[0].x = 10;
-    expect(m.vertices[0].x).toBe(0);
+    cloned.positions[0] = 10;
+    expect(m.positions[0]).toBe(0);
+    expect(m.getVertex(1).equals({ x: 1, y: 0, z: 0 })).toBe(true);
+    cloned.setVertex(0, { x: 0, y: 0, z: 0 });
+    expect(cloned.equals(m)).toBe(true);
+
+    // append offsets indices cleanly
+    const combined = m.clone().append([0, 0, 1, 1, 0, 1, 0, 1, 1], [0, 1, 2]);
+    expect(combined.vertexCount()).toBe(6);
+    expect(combined.triangleCount()).toBe(2);
+    expect(Array.from(combined.indices)).toEqual([0, 1, 2, 3, 4, 5]);
 
     const flat = m.toArray();
     expect(flat).toEqual([0, 0, 0, 1, 0, 0, 0, 1, 0]);
@@ -187,14 +195,16 @@ describe("Mesh", () => {
   it("supports flipWinding, mergeVertices, normals, fromConvexHull, and transforms", () => {
     const box = Mesh.fromBox(new Box3D({ x: 0, y: 0, z: 0 }, { x: 2, y: 2, z: 2 }));
     const normals = box.getFaceNormals();
-    expect(normals.length).toBe(12);
-    for (const n of normals) {
-      expect(n.length()).toBeCloseTo(1, 6);
+    expect(normals).toBeInstanceOf(Float32Array);
+    expect(normals.length).toBe(12 * 3);
+    for (let i = 0; i < normals.length; i += 3) {
+      expect(Math.hypot(normals[i], normals[i + 1], normals[i + 2])).toBeCloseTo(1, 5);
     }
     const vNormals = box.getVertexNormals();
-    expect(vNormals.length).toBe(8);
-    for (const n of vNormals) {
-      expect(n.length()).toBeCloseTo(1, 6);
+    expect(vNormals).toBeInstanceOf(Float32Array);
+    expect(vNormals.length).toBe(8 * 3);
+    for (let i = 0; i < vNormals.length; i += 3) {
+      expect(Math.hypot(vNormals[i], vNormals[i + 1], vNormals[i + 2])).toBeCloseTo(1, 5);
     }
 
     // Flip winding negates signed volume

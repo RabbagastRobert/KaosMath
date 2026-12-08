@@ -1,8 +1,9 @@
+import { closestPointOnTriangle3DCoords } from "../../_internal.js";
 import type { ReadonlyMat4 } from "../../matrix/Mat4.js";
 import type { ReadonlyQuat } from "../../transform/Quat.js";
 import type { ReadonlyTransform3D } from "../../transform/Transform3D.js";
 import type { MutableArrayLike } from "../../utils.js";
-import type { ReadonlyVec3, Vec3Like } from "../../vector/Vec3.js";
+import type { ReadonlyVec3 } from "../../vector/Vec3.js";
 import { Vec3 } from "../../vector/Vec3.js";
 import {
   buildBoxMesh,
@@ -12,6 +13,7 @@ import {
   buildOBBMesh,
   buildSphereMesh,
   computeConvexHull3D,
+  computeConvexHull3DPositions,
 } from "./_meshBuilders.js";
 import type { ReadonlyBox3D } from "./Box3D.js";
 import { Box3D } from "./Box3D.js";
@@ -23,138 +25,123 @@ import type { ReadonlySphere } from "./Sphere.js";
 import type { ReadonlyTriangle3D } from "./Triangle3D.js";
 import { Triangle3D } from "./Triangle3D.js";
 
-/** A mutable indexed 3D triangle mesh-like object with `vertices` and triangle `indices`. */
+/**
+ * A mutable indexed 3D triangle mesh-like object backed by tightly packed TypedArrays:
+ * flat vertex `positions` (`[x0, y0, z0, ...]`) and triangle `indices`.
+ */
 export interface MeshLike {
-  vertices: Vec3Like[];
-  indices: number[];
+  positions: Float32Array;
+  indices: Uint32Array;
 }
 
-/** A read-only indexed 3D triangle mesh-like object with `vertices` and triangle `indices`. */
+/**
+ * A read-only indexed 3D triangle mesh-like object backed by tightly packed TypedArrays:
+ * flat vertex `positions` (`[x0, y0, z0, ...]`) and triangle `indices`.
+ */
 export interface ReadonlyMesh {
-  readonly vertices: readonly ReadonlyVec3[];
-  readonly indices: readonly number[];
+  readonly positions: Float32Array;
+  readonly indices: Uint32Array;
 }
 
 const GEOM_EPS = 1e-12;
+const SURFACE_EPS = 1e-6;
+const SURFACE_EPS_SQ = SURFACE_EPS * SURFACE_EPS;
 const INV_FOUR_PI = 1 / (4 * Math.PI);
 
 /**
- * Closest point on triangle (a, b, c) to point p (Ericson, Real-Time Collision Detection §5.1.5).
- * Returns squared distance and writes closest point to `out`.
+ * Checks that every referenced vertex has a single connected 1-ring fan/cycle
+ * (rejects non-manifold pinch/bowtie vertices where multiple surfaces touch at one vertex).
+ * Assumes directed edge uniqueness has already been verified.
  */
-function closestPointOnTriangle3D(
-  px: number,
-  py: number,
-  pz: number,
-  a: ReadonlyVec3,
-  b: ReadonlyVec3,
-  c: ReadonlyVec3,
-  out: Vec3,
-): number {
-  const abx = b.x - a.x;
-  const aby = b.y - a.y;
-  const abz = b.z - a.z;
-  const acx = c.x - a.x;
-  const acy = c.y - a.y;
-  const acz = c.z - a.z;
-  const apx = px - a.x;
-  const apy = py - a.y;
-  const apz = pz - a.z;
+function hasManifoldVertexRings(indices: Uint32Array, triCount: number, vCount: number): boolean {
+  // For each vertex v, store directed link edges (nextNeighbor -> prevNeighbor) around v's fan.
+  // Because every directed mesh edge (u -> v) appears at most once, each node in v's link graph
+  // has out-degree <= 1 and in-degree <= 1, so it is a union of disjoint paths and cycles.
+  // v is a manifold vertex iff its link graph has exactly 1 connected component.
+  const linkOut = new Map<number, Map<number, number>>();
+  const linkIn = new Map<number, Set<number>>();
 
-  const d1 = abx * apx + aby * apy + abz * apz;
-  const d2 = acx * apx + acy * apy + acz * apz;
-  if (d1 <= 0 && d2 <= 0) {
-    out.set(a.x, a.y, a.z);
-    const dx = px - a.x;
-    const dy = py - a.y;
-    const dz = pz - a.z;
-    return dx * dx + dy * dy + dz * dz;
+  const addLink = (v: number, from: number, to: number): boolean => {
+    let outMap = linkOut.get(v);
+    if (!outMap) {
+      outMap = new Map<number, number>();
+      linkOut.set(v, outMap);
+    }
+    if (outMap.has(from)) {
+      return false;
+    }
+    outMap.set(from, to);
+
+    let inSet = linkIn.get(v);
+    if (!inSet) {
+      inSet = new Set<number>();
+      linkIn.set(v, inSet);
+    }
+    if (inSet.has(to)) {
+      return false;
+    }
+    inSet.add(to);
+    return true;
+  };
+
+  for (let i = 0; i < triCount; i++) {
+    const base = i * 3;
+    const a = indices[base];
+    const b = indices[base + 1];
+    const c = indices[base + 2];
+    if (a >= vCount || b >= vCount || c >= vCount) {
+      return false;
+    }
+    if (!addLink(a, b, c) || !addLink(b, c, a) || !addLink(c, a, b)) {
+      return false;
+    }
   }
 
-  const bpx = px - b.x;
-  const bpy = py - b.y;
-  const bpz = pz - b.z;
-  const d3 = abx * bpx + aby * bpy + abz * bpz;
-  const d4 = acx * bpx + acy * bpy + acz * bpz;
-  if (d3 >= 0 && d4 <= d3) {
-    out.set(b.x, b.y, b.z);
-    const dx = px - b.x;
-    const dy = py - b.y;
-    const dz = pz - b.z;
-    return dx * dx + dy * dy + dz * dz;
+  for (const [v, outMap] of linkOut) {
+    const inSet = linkIn.get(v)!;
+    const totalEdges = outMap.size;
+    // Find a boundary start node (in-degree 0) if any exists; otherwise pick any node in a cycle.
+    let start = -1;
+    let boundaryStarts = 0;
+    for (const node of outMap.keys()) {
+      if (!inSet.has(node)) {
+        start = node;
+        boundaryStarts++;
+        if (boundaryStarts > 1) {
+          return false;
+        }
+      }
+    }
+    if (start < 0) {
+      start = outMap.keys().next().value!;
+    }
+    let visitedEdges = 0;
+    let curr: number | undefined = start;
+    while (curr !== undefined && visitedEdges < totalEdges) {
+      const next = outMap.get(curr);
+      if (next === undefined) {
+        break;
+      }
+      visitedEdges++;
+      curr = next;
+      if (curr === start) {
+        break;
+      }
+    }
+    if (visitedEdges !== totalEdges) {
+      return false;
+    }
   }
 
-  const vc = d1 * d4 - d3 * d2;
-  if (vc <= 0 && d1 >= 0 && d3 <= 0) {
-    const v = d1 / (d1 - d3);
-    const cx = a.x + abx * v;
-    const cy = a.y + aby * v;
-    const cz = a.z + abz * v;
-    out.set(cx, cy, cz);
-    const dx = px - cx;
-    const dy = py - cy;
-    const dz = pz - cz;
-    return dx * dx + dy * dy + dz * dz;
-  }
-
-  const cpx = px - c.x;
-  const cpy = py - c.y;
-  const cpz = pz - c.z;
-  const d5 = abx * cpx + aby * cpy + abz * cpz;
-  const d6 = acx * cpx + acy * cpy + acz * cpz;
-  if (d6 >= 0 && d5 <= d6) {
-    out.set(c.x, c.y, c.z);
-    const dx = px - c.x;
-    const dy = py - c.y;
-    const dz = pz - c.z;
-    return dx * dx + dy * dy + dz * dz;
-  }
-
-  const vb = d5 * d2 - d1 * d6;
-  if (vb <= 0 && d2 >= 0 && d6 <= 0) {
-    const w = d2 / (d2 - d6);
-    const cx = a.x + acx * w;
-    const cy = a.y + acy * w;
-    const cz = a.z + acz * w;
-    out.set(cx, cy, cz);
-    const dx = px - cx;
-    const dy = py - cy;
-    const dz = pz - cz;
-    return dx * dx + dy * dy + dz * dz;
-  }
-
-  const va = d3 * d6 - d5 * d4;
-  if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) {
-    const w = (d4 - d3) / (d4 - d3 + (d5 - d6));
-    const cx = b.x + (c.x - b.x) * w;
-    const cy = b.y + (c.y - b.y) * w;
-    const cz = b.z + (c.z - b.z) * w;
-    out.set(cx, cy, cz);
-    const dx = px - cx;
-    const dy = py - cy;
-    const dz = pz - cz;
-    return dx * dx + dy * dy + dz * dz;
-  }
-
-  const denom = 1 / (va + vb + vc);
-  const v = vb * denom;
-  const w = vc * denom;
-  const cx = a.x + abx * v + acx * w;
-  const cy = a.y + aby * v + acy * w;
-  const cz = a.z + abz * v + acz * w;
-  out.set(cx, cy, cz);
-  const dx = px - cx;
-  const dy = py - cy;
-  const dz = pz - cz;
-  return dx * dx + dy * dy + dz * dz;
+  return true;
 }
 
-const tmpClosest = new Vec3();
-
 /**
- * General 3D indexed triangle mesh defined by `vertices` and triangle `indices`
+ * General 3D indexed triangle mesh backed by tightly sized TypedArrays:
+ * `positions: Float32Array` (`[x0, y0, z0, ...]`) and `indices: Uint32Array`
  * (right-handed, Y-up; outward front-face winding is counter-clockwise: `(b - a) × (c - a)`).
  *
+ * Ready for zero-copy GPU upload (`gl.bufferData` / `device.queue.writeBuffer`).
  * Supports arbitrary 3D surfaces including concave, open, and multi-component meshes.
  * For guaranteed convex volumes with fast half-space and GJK/support queries, see `ConvexMesh`.
  */
@@ -164,97 +151,204 @@ export class Mesh implements MeshLike {
   /** Default epsilon for approximate floating-point comparisons. */
   static readonly EPSILON = 1e-6;
 
-  /** Frozen empty mesh (`vertices = []`, `indices = []`). */
-  static readonly EMPTY: ReadonlyMesh = (() => {
-    const m = new Mesh();
-    Object.freeze(m.vertices);
-    Object.freeze(m.indices);
-    return Object.freeze(m);
-  })();
+  /** Frozen empty mesh (`positions = Float32Array(0)`, `indices = Uint32Array(0)`). */
+  static readonly EMPTY: ReadonlyMesh = Object.freeze(new Mesh());
 
   //////// Properties
 
-  vertices: Vec3[];
-  indices: number[];
+  /** Tightly packed vertex positions `[x0, y0, z0, x1, y1, z1, ...]`. */
+  positions: Float32Array;
+
+  /** Tightly packed triangle vertex indices `[i0, i1, i2, ...]`. */
+  indices: Uint32Array;
 
   //////// Constructor
 
   /**
-   * Creates a new 3D indexed triangle mesh by deep-copying `vertices` and `indices`.
-   * Defaults to an empty mesh (`vertices = []`, `indices = []`).
+   * Creates a new 3D indexed triangle mesh by copying flat `positions` (`[x0, y0, z0, ...]`)
+   * and optional `indices` into tightly sized `Float32Array` / `Uint32Array` buffers.
+   * If `positions` is provided without `indices`, sequential triangle indices `[0, 1, 2, ...]` are generated.
+   * Defaults to an empty mesh.
    */
-  constructor(vertices?: ArrayLike<ReadonlyVec3>, indices?: ArrayLike<number>) {
-    this.vertices = [];
-    this.indices = [];
-    if (vertices) {
-      for (let i = 0; i < vertices.length; i++) {
-        const v = vertices[i];
-        this.vertices.push(new Vec3(v.x, v.y, v.z));
-      }
+  constructor(positions?: ArrayLike<number>, indices?: ArrayLike<number>) {
+    if (!positions || positions.length < 3) {
+      this.positions = new Float32Array(0);
+      this.indices = indices ? Uint32Array.from(indices) : new Uint32Array(0);
+      return;
     }
+    const vCount = Math.floor(positions.length / 3);
+    const pLen = vCount * 3;
+    const pos = new Float32Array(pLen);
+    for (let i = 0; i < pLen; i++) {
+      pos[i] = positions[i];
+    }
+    this.positions = pos;
     if (indices) {
-      for (let i = 0; i < indices.length; i++) {
-        this.indices.push(indices[i]);
+      this.indices = Uint32Array.from(indices);
+    } else {
+      const iLen = Math.floor(vCount / 3) * 3;
+      const idx = new Uint32Array(iLen);
+      for (let i = 0; i < iLen; i++) {
+        idx[i] = i;
       }
+      this.indices = idx;
     }
   }
 
   //////// Public methods
 
-  /** Replaces all vertices and indices by deep-copying `vertices` and `indices`. */
-  set(vertices: ArrayLike<ReadonlyVec3>, indices: ArrayLike<number>): this {
-    const vLen = vertices.length;
-    this.vertices.length = vLen;
-    for (let i = 0; i < vLen; i++) {
-      const v = vertices[i];
-      if (this.vertices[i]) {
-        this.vertices[i].set(v.x, v.y, v.z);
-      } else {
-        this.vertices[i] = new Vec3(v.x, v.y, v.z);
-      }
+  /**
+   * Replaces all vertex positions and indices by copying from `positions` (`[x0, y0, z0, ...]`)
+   * and optional `indices`. If `indices` is omitted, sequential triangle indices are generated.
+   */
+  set(positions: ArrayLike<number>, indices?: ArrayLike<number>): this {
+    const vCount = Math.floor(positions.length / 3);
+    const pLen = vCount * 3;
+    if (this.positions.length !== pLen) {
+      this.positions = new Float32Array(pLen);
     }
-    const iLen = indices.length;
-    this.indices.length = iLen;
-    for (let i = 0; i < iLen; i++) {
-      this.indices[i] = indices[i];
+    for (let i = 0; i < pLen; i++) {
+      this.positions[i] = positions[i];
+    }
+
+    if (indices) {
+      const iLen = indices.length;
+      if (this.indices.length !== iLen) {
+        this.indices = new Uint32Array(iLen);
+      }
+      for (let i = 0; i < iLen; i++) {
+        this.indices[i] = indices[i];
+      }
+    } else {
+      const iLen = Math.floor(vCount / 3) * 3;
+      if (this.indices.length !== iLen) {
+        this.indices = new Uint32Array(iLen);
+      }
+      for (let i = 0; i < iLen; i++) {
+        this.indices[i] = i;
+      }
     }
     return this;
   }
 
-  /** Appends a copy of vertex `v` and returns its vertex index. */
-  addVertex(v: ReadonlyVec3): number {
-    this.vertices.push(new Vec3(v.x, v.y, v.z));
-    return this.vertices.length - 1;
+  /**
+   * Populates this mesh from an array of `Vec3`-like vertices and optional `indices`.
+   * If `indices` is omitted, sequential triangle indices `[0, 1, 2, ...]` are generated.
+   */
+  fromVertices(vertices: ArrayLike<ReadonlyVec3>, indices?: ArrayLike<number>): this {
+    const vCount = vertices.length;
+    const pLen = vCount * 3;
+    if (this.positions.length !== pLen) {
+      this.positions = new Float32Array(pLen);
+    }
+    for (let i = 0; i < vCount; i++) {
+      const v = vertices[i];
+      const o = i * 3;
+      this.positions[o] = v.x;
+      this.positions[o + 1] = v.y;
+      this.positions[o + 2] = v.z;
+    }
+
+    if (indices) {
+      const iLen = indices.length;
+      if (this.indices.length !== iLen) {
+        this.indices = new Uint32Array(iLen);
+      }
+      for (let i = 0; i < iLen; i++) {
+        this.indices[i] = indices[i];
+      }
+    } else {
+      const iLen = Math.floor(vCount / 3) * 3;
+      if (this.indices.length !== iLen) {
+        this.indices = new Uint32Array(iLen);
+      }
+      for (let i = 0; i < iLen; i++) {
+        this.indices[i] = i;
+      }
+    }
+    return this;
   }
 
-  /** Appends a triangle defined by vertex indices `(i0, i1, i2)`. */
-  addTriangle(i0: number, i1: number, i2: number): this {
-    this.indices.push(i0, i1, i2);
+  /**
+   * Bulk-appends flat `positions` (`[x0, y0, z0, ...]`) and optional `indices` to this mesh,
+   * automatically offsetting the appended indices by the existing vertex count.
+   */
+  append(positions: ArrayLike<number>, indices?: ArrayLike<number>): this {
+    const addVCount = Math.floor(positions.length / 3);
+    const addPLen = addVCount * 3;
+    const oldVCount = Math.floor(this.positions.length / 3);
+    const oldPLen = oldVCount * 3;
+    const oldILen = this.indices.length;
+
+    const addILen = indices ? indices.length : Math.floor(addVCount / 3) * 3;
+    if (addPLen === 0 && addILen === 0) {
+      return this;
+    }
+
+    const nextPos = new Float32Array(oldPLen + addPLen);
+    nextPos.set(this.positions, 0);
+    for (let i = 0; i < addPLen; i++) {
+      nextPos[oldPLen + i] = positions[i];
+    }
+
+    const nextIdx = new Uint32Array(oldILen + addILen);
+    nextIdx.set(this.indices, 0);
+    if (indices) {
+      for (let i = 0; i < addILen; i++) {
+        nextIdx[oldILen + i] = indices[i] + oldVCount;
+      }
+    } else {
+      for (let i = 0; i < addILen; i++) {
+        nextIdx[oldILen + i] = oldVCount + i;
+      }
+    }
+
+    this.positions = nextPos;
+    this.indices = nextIdx;
+    return this;
+  }
+
+  /** Bulk-appends another `Mesh`'s geometry into this mesh, offsetting its indices. */
+  appendMesh(mesh: ReadonlyMesh): this {
+    return this.append(mesh.positions, mesh.indices);
+  }
+
+  /** Writes the `index`-th vertex position into `out`. */
+  getVertex(index: number, out = new Vec3()): Vec3 {
+    return Mesh.getVertex(this, index, out);
+  }
+
+  /** Sets the `index`-th vertex position to `v`. */
+  setVertex(index: number, v: ReadonlyVec3): this {
+    const o = index * 3;
+    if (o >= 0 && o + 2 < this.positions.length) {
+      this.positions[o] = v.x;
+      this.positions[o + 1] = v.y;
+      this.positions[o + 2] = v.z;
+    }
     return this;
   }
 
   /** Removes all vertices and indices (makes the mesh empty). */
   clear(): this {
-    this.vertices.length = 0;
-    this.indices.length = 0;
+    this.positions = new Float32Array(0);
+    this.indices = new Uint32Array(0);
     return this;
   }
 
   /** Alias for `clear()`. Makes the mesh empty. */
   makeEmpty(): this {
-    this.vertices.length = 0;
-    this.indices.length = 0;
-    return this;
+    return this.clear();
   }
 
   /** Deep-copies `m` into this mesh. */
   copy(m: ReadonlyMesh): this {
-    return this.set(m.vertices, m.indices);
+    return this.set(m.positions, m.indices);
   }
 
   /** Returns a new deep-copied `Mesh`. */
   clone(): Mesh {
-    return new Mesh(this.vertices, this.indices);
+    return new Mesh(this.positions, this.indices);
   }
 
   /**
@@ -269,24 +363,28 @@ export class Mesh implements MeshLike {
   ): this {
     const avail = Math.max(0, Math.floor((positions.length - offset) / 3));
     const n = vertexCount === undefined ? avail : Math.max(0, Math.min(vertexCount, avail));
-    this.vertices.length = n;
-    for (let i = 0; i < n; i++) {
-      const idx = offset + i * 3;
-      if (this.vertices[i]) {
-        this.vertices[i].set(positions[idx], positions[idx + 1], positions[idx + 2]);
-      } else {
-        this.vertices[i] = new Vec3(positions[idx], positions[idx + 1], positions[idx + 2]);
-      }
+    const pLen = n * 3;
+    if (this.positions.length !== pLen) {
+      this.positions = new Float32Array(pLen);
     }
+    for (let i = 0; i < pLen; i++) {
+      this.positions[i] = positions[offset + i];
+    }
+
     if (indices) {
-      this.indices.length = indices.length;
-      for (let i = 0; i < indices.length; i++) {
+      const iLen = indices.length;
+      if (this.indices.length !== iLen) {
+        this.indices = new Uint32Array(iLen);
+      }
+      for (let i = 0; i < iLen; i++) {
         this.indices[i] = indices[i];
       }
     } else {
-      const triIndices = Math.floor(n / 3) * 3;
-      this.indices.length = triIndices;
-      for (let i = 0; i < triIndices; i++) {
+      const iLen = Math.floor(n / 3) * 3;
+      if (this.indices.length !== iLen) {
+        this.indices = new Uint32Array(iLen);
+      }
+      for (let i = 0; i < iLen; i++) {
         this.indices[i] = i;
       }
     }
@@ -298,12 +396,9 @@ export class Mesh implements MeshLike {
   toArray<T extends MutableArrayLike<number>>(out: T, offset?: number): T;
   toArray(out?: MutableArrayLike<number>, offset = 0): MutableArrayLike<number> {
     const target: MutableArrayLike<number> = out ?? [];
-    for (let i = 0; i < this.vertices.length; i++) {
-      const v = this.vertices[i];
-      const idx = offset + i * 3;
-      target[idx] = v.x;
-      target[idx + 1] = v.y;
-      target[idx + 2] = v.z;
+    const len = this.positions.length;
+    for (let i = 0; i < len; i++) {
+      target[offset + i] = this.positions[i];
     }
     return target;
   }
@@ -311,29 +406,31 @@ export class Mesh implements MeshLike {
   /** Populates this mesh from a list of `Triangle3D` objects (3 vertices per triangle). */
   fromTriangles(triangles: ArrayLike<ReadonlyTriangle3D>): this {
     const count = triangles.length;
-    this.vertices.length = count * 3;
-    this.indices.length = count * 3;
+    const pLen = count * 9;
+    const iLen = count * 3;
+    if (this.positions.length !== pLen) {
+      this.positions = new Float32Array(pLen);
+    }
+    if (this.indices.length !== iLen) {
+      this.indices = new Uint32Array(iLen);
+    }
     for (let i = 0; i < count; i++) {
       const tri = triangles[i];
-      const base = i * 3;
-      if (this.vertices[base]) {
-        this.vertices[base].set(tri.a.x, tri.a.y, tri.a.z);
-      } else {
-        this.vertices[base] = new Vec3(tri.a.x, tri.a.y, tri.a.z);
-      }
-      if (this.vertices[base + 1]) {
-        this.vertices[base + 1].set(tri.b.x, tri.b.y, tri.b.z);
-      } else {
-        this.vertices[base + 1] = new Vec3(tri.b.x, tri.b.y, tri.b.z);
-      }
-      if (this.vertices[base + 2]) {
-        this.vertices[base + 2].set(tri.c.x, tri.c.y, tri.c.z);
-      } else {
-        this.vertices[base + 2] = new Vec3(tri.c.x, tri.c.y, tri.c.z);
-      }
-      this.indices[base] = base;
-      this.indices[base + 1] = base + 1;
-      this.indices[base + 2] = base + 2;
+      const po = i * 9;
+      this.positions[po] = tri.a.x;
+      this.positions[po + 1] = tri.a.y;
+      this.positions[po + 2] = tri.a.z;
+      this.positions[po + 3] = tri.b.x;
+      this.positions[po + 4] = tri.b.y;
+      this.positions[po + 5] = tri.b.z;
+      this.positions[po + 6] = tri.c.x;
+      this.positions[po + 7] = tri.c.y;
+      this.positions[po + 8] = tri.c.z;
+
+      const io = i * 3;
+      this.indices[io] = io;
+      this.indices[io + 1] = io + 1;
+      this.indices[io + 2] = io + 2;
     }
     return this;
   }
@@ -341,7 +438,15 @@ export class Mesh implements MeshLike {
   /** Sets this mesh to the 3D convex hull of `points` (computed via 3D Quickhull). */
   fromConvexHull(points: ArrayLike<ReadonlyVec3>): this {
     const raw = computeConvexHull3D(points);
-    this.vertices = raw.vertices;
+    this.positions = raw.positions;
+    this.indices = raw.indices;
+    return this;
+  }
+
+  /** Sets this mesh to the 3D convex hull of flat `positions` `[x0, y0, z0, ...]`. */
+  fromConvexHullPositions(positions: ArrayLike<number>, vertexCount?: number, offset = 0): this {
+    const raw = computeConvexHull3DPositions(positions, vertexCount, offset);
+    this.positions = raw.positions;
     this.indices = raw.indices;
     return this;
   }
@@ -349,7 +454,7 @@ export class Mesh implements MeshLike {
   /** Sets this mesh to an axis-aligned `Box3D` (8 vertices, 12 outward-CCW triangles). */
   fromBox(box: ReadonlyBox3D): this {
     const raw = buildBoxMesh(box);
-    this.vertices = raw.vertices;
+    this.positions = raw.positions;
     this.indices = raw.indices;
     return this;
   }
@@ -357,15 +462,18 @@ export class Mesh implements MeshLike {
   /** Sets this mesh to an oriented bounding box `OBB3D` (8 vertices, 12 outward-CCW triangles). */
   fromOBB(obb: ReadonlyOBB3D): this {
     const raw = buildOBBMesh(obb);
-    this.vertices = raw.vertices;
+    this.positions = raw.positions;
     this.indices = raw.indices;
     return this;
   }
 
-  /** Sets this mesh to a `Frustum` (8 vertices, 12 outward-CCW triangles). */
-  fromFrustum(frustum: ReadonlyFrustum): this {
-    const raw = buildFrustumMesh(frustum);
-    this.vertices = raw.vertices;
+  /**
+   * Sets this mesh to a `Frustum` (8 vertices, 12 outward-CCW triangles).
+   * For infinite-far frustums, pass a finite `maxFarDistance`.
+   */
+  fromFrustum(frustum: ReadonlyFrustum, maxFarDistance?: number): this {
+    const raw = buildFrustumMesh(frustum, maxFarDistance);
+    this.positions = raw.positions;
     this.indices = raw.indices;
     return this;
   }
@@ -373,7 +481,7 @@ export class Mesh implements MeshLike {
   /** Sets this mesh to a tessellated `Sphere` (closed, outward-CCW). */
   fromSphere(sphere: ReadonlySphere, widthSegments = 16, heightSegments = 12): this {
     const raw = buildSphereMesh(sphere, widthSegments, heightSegments);
-    this.vertices = raw.vertices;
+    this.positions = raw.positions;
     this.indices = raw.indices;
     return this;
   }
@@ -381,7 +489,7 @@ export class Mesh implements MeshLike {
   /** Sets this mesh to a tessellated `Cylinder` (closed, outward-CCW). */
   fromCylinder(cylinder: ReadonlyCylinder, radialSegments = 16): this {
     const raw = buildCylinderMesh(cylinder, radialSegments);
-    this.vertices = raw.vertices;
+    this.positions = raw.positions;
     this.indices = raw.indices;
     return this;
   }
@@ -389,16 +497,16 @@ export class Mesh implements MeshLike {
   /** Sets this mesh to a tessellated `Cone` (closed, outward-CCW). */
   fromCone(cone: ReadonlyCone, radialSegments = 16): this {
     const raw = buildConeMesh(cone, radialSegments);
-    this.vertices = raw.vertices;
+    this.positions = raw.positions;
     this.indices = raw.indices;
     return this;
   }
 
   //////// Geometric properties & topology
 
-  /** Returns the number of vertices. */
+  /** Returns the number of vertices (`Math.floor(positions.length / 3)`). */
   vertexCount(): number {
-    return this.vertices.length;
+    return Math.floor(this.positions.length / 3);
   }
 
   /** Returns the number of triangles (`Math.floor(indices.length / 3)`). */
@@ -453,19 +561,20 @@ export class Mesh implements MeshLike {
     return Mesh.getFaceNormal(this, triangleIndex, out);
   }
 
-  /** Returns an array of unit face normals, one per triangle. */
-  getFaceNormals(): Vec3[] {
-    return Mesh.getFaceNormals(this);
+  /** Writes tightly packed unit face normals (`triangleCount() * 3` floats) into `out`. */
+  getFaceNormals(out?: Float32Array): Float32Array {
+    return Mesh.getFaceNormals(this, out);
   }
 
-  /** Returns an array of area-weighted smooth unit vertex normals, one per vertex. */
-  getVertexNormals(): Vec3[] {
-    return Mesh.getVertexNormals(this);
+  /** Writes tightly packed area-weighted smooth unit vertex normals (`vertexCount() * 3` floats) into `out`. */
+  getVertexNormals(out?: Float32Array): Float32Array {
+    return Mesh.getVertexNormals(this, out);
   }
 
   /**
-   * Returns `true` if this mesh is a closed, watertight 2-manifold surface
-   * (at least 4 triangles, every directed edge `(u -> v)` has an exact twin `(v -> u)`).
+   * Returns `true` if this mesh is a closed, watertight oriented 2-manifold surface
+   * (at least 4 triangles, every directed edge `(u -> v)` has an exact twin `(v -> u)`,
+   * and every vertex has a single connected 1-ring fan).
    */
   isClosed(): boolean {
     return Mesh.isClosed(this);
@@ -473,7 +582,7 @@ export class Mesh implements MeshLike {
 
   /**
    * Returns `true` if this mesh is an oriented 2-manifold
-   * (no directed edge is used more than once, and each undirected edge is shared by at most 2 triangles).
+   * (no directed edge is used more than once, and every vertex has a single connected 1-ring fan).
    */
   isManifold(): boolean {
     return Mesh.isManifold(this);
@@ -503,28 +612,33 @@ export class Mesh implements MeshLike {
    * and removes degenerate triangles whose indices collapse.
    */
   mergeVertices(tolerance = Mesh.EPSILON): this {
-    const vCount = this.vertices.length;
+    const vCount = Math.floor(this.positions.length / 3);
     if (vCount === 0) {
       return this;
     }
 
+    const pos = this.positions;
     const tol = Math.max(0, tolerance);
     const tolSq = tol * tol;
-    const newVertices: Vec3[] = [];
-    const remap: number[] = [];
+    const newCoords: number[] = [];
+    const remap = new Uint32Array(vCount);
+    let newVCount = 0;
 
     if (tol === 0) {
       const map = new Map<string, number>();
       for (let i = 0; i < vCount; i++) {
-        const v = this.vertices[i];
-        const key = `${v.x},${v.y},${v.z}`;
+        const o = i * 3;
+        const vx = pos[o];
+        const vy = pos[o + 1];
+        const vz = pos[o + 2];
+        const key = `${vx},${vy},${vz}`;
         const existing = map.get(key);
         if (existing !== undefined) {
           remap[i] = existing;
         } else {
-          const idx = newVertices.length;
+          const idx = newVCount++;
           map.set(key, idx);
-          newVertices.push(new Vec3(v.x, v.y, v.z));
+          newCoords.push(vx, vy, vz);
           remap[i] = idx;
         }
       }
@@ -533,10 +647,13 @@ export class Mesh implements MeshLike {
       const invCell = 1 / tol;
       const grid = new Map<string, number[]>();
       for (let i = 0; i < vCount; i++) {
-        const v = this.vertices[i];
-        const gx = Math.floor(v.x * invCell);
-        const gy = Math.floor(v.y * invCell);
-        const gz = Math.floor(v.z * invCell);
+        const o = i * 3;
+        const vx = pos[o];
+        const vy = pos[o + 1];
+        const vz = pos[o + 2];
+        const gx = Math.floor(vx * invCell);
+        const gy = Math.floor(vy * invCell);
+        const gz = Math.floor(vz * invCell);
         let found = -1;
         for (let dx = -1; dx <= 1 && found < 0; dx++) {
           for (let dy = -1; dy <= 1 && found < 0; dy++) {
@@ -544,10 +661,10 @@ export class Mesh implements MeshLike {
               const bucket = grid.get(`${gx + dx},${gy + dy},${gz + dz}`);
               if (!bucket) continue;
               for (let k = 0; k < bucket.length; k++) {
-                const candidate = newVertices[bucket[k]];
-                const ex = v.x - candidate.x;
-                const ey = v.y - candidate.y;
-                const ez = v.z - candidate.z;
+                const co = bucket[k] * 3;
+                const ex = vx - newCoords[co];
+                const ey = vy - newCoords[co + 1];
+                const ez = vz - newCoords[co + 2];
                 if (ex * ex + ey * ey + ez * ez <= tolSq) {
                   found = bucket[k];
                   break;
@@ -559,8 +676,8 @@ export class Mesh implements MeshLike {
         if (found >= 0) {
           remap[i] = found;
         } else {
-          const idx = newVertices.length;
-          newVertices.push(new Vec3(v.x, v.y, v.z));
+          const idx = newVCount++;
+          newCoords.push(vx, vy, vz);
           remap[i] = idx;
           const key = `${gx},${gy},${gz}`;
           const bucket = grid.get(key);
@@ -573,35 +690,42 @@ export class Mesh implements MeshLike {
       }
     }
 
-    const newIndices: number[] = [];
+    const newIndicesArr: number[] = [];
     const triCount = Math.floor(this.indices.length / 3);
     for (let i = 0; i < triCount; i++) {
       const base = i * 3;
-      const a = remap[this.indices[base]];
-      const b = remap[this.indices[base + 1]];
-      const c = remap[this.indices[base + 2]];
-      if (a !== undefined && b !== undefined && c !== undefined && a !== b && b !== c && c !== a) {
-        newIndices.push(a, b, c);
+      const i0 = this.indices[base];
+      const i1 = this.indices[base + 1];
+      const i2 = this.indices[base + 2];
+      if (i0 >= vCount || i1 >= vCount || i2 >= vCount) {
+        continue;
+      }
+      const a = remap[i0];
+      const b = remap[i1];
+      const c = remap[i2];
+      if (a !== b && b !== c && c !== a) {
+        newIndicesArr.push(a, b, c);
       }
     }
 
-    this.vertices = newVertices;
-    this.indices = newIndices;
+    this.positions = new Float32Array(newCoords);
+    this.indices = new Uint32Array(newIndicesArr);
     return this;
   }
 
-  //////// Transforms
+  //////// Transforms (preserve outward-CCW winding on reflections)
 
   /** Translates all vertices by `offset`. */
   translate(offset: ReadonlyVec3): this {
     const ox = offset.x;
     const oy = offset.y;
     const oz = offset.z;
-    for (let i = 0; i < this.vertices.length; i++) {
-      const v = this.vertices[i];
-      v.x += ox;
-      v.y += oy;
-      v.z += oz;
+    const pos = this.positions;
+    const len = Math.floor(pos.length / 3) * 3;
+    for (let i = 0; i < len; i += 3) {
+      pos[i] += ox;
+      pos[i + 1] += oy;
+      pos[i + 2] += oz;
     }
     return this;
   }
@@ -615,36 +739,47 @@ export class Mesh implements MeshLike {
     const px = pivot ? pivot.x : 0;
     const py = pivot ? pivot.y : 0;
     const pz = pivot ? pivot.z : 0;
-    for (let i = 0; i < this.vertices.length; i++) {
-      const v = this.vertices[i];
-      const rx = v.x - px;
-      const ry = v.y - py;
-      const rz = v.z - pz;
+    const pos = this.positions;
+    const len = Math.floor(pos.length / 3) * 3;
+    for (let i = 0; i < len; i += 3) {
+      const rx = pos[i] - px;
+      const ry = pos[i + 1] - py;
+      const rz = pos[i + 2] - pz;
       const tx = 2 * (qy * rz - qz * ry);
       const ty = 2 * (qz * rx - qx * rz);
       const tz = 2 * (qx * ry - qy * rx);
-      v.x = rx + qw * tx + (qy * tz - qz * ty) + px;
-      v.y = ry + qw * ty + (qz * tx - qx * tz) + py;
-      v.z = rz + qw * tz + (qx * ty - qy * tx) + pz;
+      pos[i] = rx + qw * tx + (qy * tz - qz * ty) + px;
+      pos[i + 1] = ry + qw * ty + (qz * tx - qx * tz) + py;
+      pos[i + 2] = rz + qw * tz + (qx * ty - qy * tx) + pz;
     }
     return this;
   }
 
-  /** Scales all vertices uniformly by `factor` around `pivot` (defaults to origin `(0, 0, 0)`). */
+  /**
+   * Scales all vertices uniformly by `factor` around `pivot` (defaults to origin `(0, 0, 0)`).
+   * Flips triangle winding if `factor < 0` to preserve outward-CCW orientation.
+   */
   scale(factor: number, pivot?: ReadonlyVec3): this {
     const px = pivot ? pivot.x : 0;
     const py = pivot ? pivot.y : 0;
     const pz = pivot ? pivot.z : 0;
-    for (let i = 0; i < this.vertices.length; i++) {
-      const v = this.vertices[i];
-      v.x = px + (v.x - px) * factor;
-      v.y = py + (v.y - py) * factor;
-      v.z = pz + (v.z - pz) * factor;
+    const pos = this.positions;
+    const len = Math.floor(pos.length / 3) * 3;
+    for (let i = 0; i < len; i += 3) {
+      pos[i] = px + (pos[i] - px) * factor;
+      pos[i + 1] = py + (pos[i + 1] - py) * factor;
+      pos[i + 2] = pz + (pos[i + 2] - pz) * factor;
+    }
+    if (factor < 0) {
+      this.flipWinding();
     }
     return this;
   }
 
-  /** Scales all vertices non-uniformly by `(s.x, s.y, s.z)` around `pivot` (defaults to origin `(0, 0, 0)`). */
+  /**
+   * Scales all vertices non-uniformly by `(s.x, s.y, s.z)` around `pivot` (defaults to origin `(0, 0, 0)`).
+   * Flips triangle winding if `s.x * s.y * s.z < 0` to preserve outward-CCW orientation.
+   */
   scaleBy(s: ReadonlyVec3, pivot?: ReadonlyVec3): this {
     const px = pivot ? pivot.x : 0;
     const py = pivot ? pivot.y : 0;
@@ -652,16 +787,23 @@ export class Mesh implements MeshLike {
     const sx = s.x;
     const sy = s.y;
     const sz = s.z;
-    for (let i = 0; i < this.vertices.length; i++) {
-      const v = this.vertices[i];
-      v.x = px + (v.x - px) * sx;
-      v.y = py + (v.y - py) * sy;
-      v.z = pz + (v.z - pz) * sz;
+    const pos = this.positions;
+    const len = Math.floor(pos.length / 3) * 3;
+    for (let i = 0; i < len; i += 3) {
+      pos[i] = px + (pos[i] - px) * sx;
+      pos[i + 1] = py + (pos[i + 1] - py) * sy;
+      pos[i + 2] = pz + (pos[i + 2] - pz) * sz;
+    }
+    if (sx * sy * sz < 0) {
+      this.flipWinding();
     }
     return this;
   }
 
-  /** Transforms all vertices by a 3D TRS transform `t`. */
+  /**
+   * Transforms all vertices by a 3D TRS transform `t`.
+   * Flips triangle winding if `t.scale.x * t.scale.y * t.scale.z < 0` to preserve outward-CCW orientation.
+   */
   transformByTransform3D(t: ReadonlyTransform3D): this {
     const qx = t.rotation.x;
     const qy = t.rotation.y;
@@ -673,31 +815,46 @@ export class Mesh implements MeshLike {
     const px = t.position.x;
     const py = t.position.y;
     const pz = t.position.z;
-    for (let i = 0; i < this.vertices.length; i++) {
-      const v = this.vertices[i];
-      const vx = v.x * sx;
-      const vy = v.y * sy;
-      const vz = v.z * sz;
+    const pos = this.positions;
+    const len = Math.floor(pos.length / 3) * 3;
+    for (let i = 0; i < len; i += 3) {
+      const vx = pos[i] * sx;
+      const vy = pos[i + 1] * sy;
+      const vz = pos[i + 2] * sz;
       const tx = 2 * (qy * vz - qz * vy);
       const ty = 2 * (qz * vx - qx * vz);
       const tz = 2 * (qx * vy - qy * vx);
-      v.x = vx + qw * tx + (qy * tz - qz * ty) + px;
-      v.y = vy + qw * ty + (qz * tx - qx * tz) + py;
-      v.z = vz + qw * tz + (qx * ty - qy * tx) + pz;
+      pos[i] = vx + qw * tx + (qy * tz - qz * ty) + px;
+      pos[i + 1] = vy + qw * ty + (qz * tx - qx * tz) + py;
+      pos[i + 2] = vz + qw * tz + (qx * ty - qy * tx) + pz;
+    }
+    if (sx * sy * sz < 0) {
+      this.flipWinding();
     }
     return this;
   }
 
-  /** Transforms all vertices as 3D points by a 4x4 affine column-major matrix `m`. */
+  /**
+   * Transforms all vertices as 3D points by a 4x4 affine column-major matrix `m`.
+   * Flips triangle winding if the upper-3x3 determinant is negative to preserve outward-CCW orientation.
+   */
   transformByMat4(m: ReadonlyMat4): this {
-    for (let i = 0; i < this.vertices.length; i++) {
-      const v = this.vertices[i];
-      const x = v.x;
-      const y = v.y;
-      const z = v.z;
-      v.x = m.m00 * x + m.m01 * y + m.m02 * z + m.m03;
-      v.y = m.m10 * x + m.m11 * y + m.m12 * z + m.m13;
-      v.z = m.m20 * x + m.m21 * y + m.m22 * z + m.m23;
+    const pos = this.positions;
+    const len = Math.floor(pos.length / 3) * 3;
+    for (let i = 0; i < len; i += 3) {
+      const x = pos[i];
+      const y = pos[i + 1];
+      const z = pos[i + 2];
+      pos[i] = m.m00 * x + m.m01 * y + m.m02 * z + m.m03;
+      pos[i + 1] = m.m10 * x + m.m11 * y + m.m12 * z + m.m13;
+      pos[i + 2] = m.m20 * x + m.m21 * y + m.m22 * z + m.m23;
+    }
+    const det3 =
+      m.m00 * (m.m11 * m.m22 - m.m12 * m.m21) -
+      m.m01 * (m.m10 * m.m22 - m.m12 * m.m20) +
+      m.m02 * (m.m10 * m.m21 - m.m11 * m.m20);
+    if (det3 < 0) {
+      this.flipWinding();
     }
     return this;
   }
@@ -763,13 +920,13 @@ export class Mesh implements MeshLike {
     return Mesh.approxEquals(this, m, epsilon);
   }
 
-  /** Returns `true` if all vertex coordinates and indices are finite numbers. */
+  /** Returns `true` if all vertex coordinates are finite numbers and all indices are in bounds. */
   isFinite(): boolean {
     return Mesh.isFinite(this);
   }
 
   toString(): string {
-    return `Mesh(vertices: ${this.vertices.length}, triangles: ${this.triangleCount()})`;
+    return `Mesh(vertices: ${this.vertexCount()}, triangles: ${this.triangleCount()})`;
   }
 
   //////// Static methods
@@ -777,6 +934,15 @@ export class Mesh implements MeshLike {
   /** Creates a new `Mesh` copied from `m` into `out`. */
   static from(m: ReadonlyMesh, out = new Mesh()): Mesh {
     return out.copy(m);
+  }
+
+  /** Populates `out` from an array of `Vec3`-like vertices and optional `indices`. */
+  static fromVertices(
+    vertices: ArrayLike<ReadonlyVec3>,
+    indices?: ArrayLike<number>,
+    out = new Mesh(),
+  ): Mesh {
+    return out.fromVertices(vertices, indices);
   }
 
   /** Populates `out` from flat positions `[x0, y0, z0, ...]` and optional `indices`. */
@@ -800,6 +966,16 @@ export class Mesh implements MeshLike {
     return out.fromConvexHull(points);
   }
 
+  /** Computes the 3D convex hull of flat `positions` `[x0, y0, z0, ...]` into `out`. */
+  static fromConvexHullPositions(
+    positions: ArrayLike<number>,
+    vertexCount?: number,
+    offset = 0,
+    out = new Mesh(),
+  ): Mesh {
+    return out.fromConvexHullPositions(positions, vertexCount, offset);
+  }
+
   /** Builds a `Mesh` from a `Box3D` into `out`. */
   static fromBox(box: ReadonlyBox3D, out = new Mesh()): Mesh {
     return out.fromBox(box);
@@ -811,8 +987,8 @@ export class Mesh implements MeshLike {
   }
 
   /** Builds a `Mesh` from a `Frustum` into `out`. */
-  static fromFrustum(frustum: ReadonlyFrustum, out = new Mesh()): Mesh {
-    return out.fromFrustum(frustum);
+  static fromFrustum(frustum: ReadonlyFrustum, out = new Mesh(), maxFarDistance?: number): Mesh {
+    return out.fromFrustum(frustum, maxFarDistance);
   }
 
   /** Builds a tessellated `Mesh` from a `Sphere` into `out`. */
@@ -865,13 +1041,46 @@ export class Mesh implements MeshLike {
     return out.copy(m).transformByMat4(mat);
   }
 
+  /** Returns the number of vertices in `m`. */
+  static vertexCount(m: ReadonlyMesh): number {
+    return Math.floor(m.positions.length / 3);
+  }
+
+  /** Returns the number of triangles in `m`. */
+  static triangleCount(m: ReadonlyMesh): number {
+    return Math.floor(m.indices.length / 3);
+  }
+
+  /** Writes the `index`-th vertex of `m` into `out`. */
+  static getVertex(m: ReadonlyMesh, index: number, out = new Vec3()): Vec3 {
+    const o = index * 3;
+    if (o < 0 || o + 2 >= m.positions.length) {
+      return out.set(0, 0, 0);
+    }
+    return out.set(m.positions[o], m.positions[o + 1], m.positions[o + 2]);
+  }
+
   /** Writes the `triangleIndex`-th triangle of `m` into `out`. */
   static getTriangle(m: ReadonlyMesh, triangleIndex: number, out = new Triangle3D()): Triangle3D {
     const base = triangleIndex * 3;
-    const a = m.vertices[m.indices[base]];
-    const b = m.vertices[m.indices[base + 1]];
-    const c = m.vertices[m.indices[base + 2]];
-    return out.set(a, b, c);
+    const vCount = Math.floor(m.positions.length / 3);
+    if (base < 0 || base + 2 >= m.indices.length) {
+      return out.zero();
+    }
+    const i0 = m.indices[base];
+    const i1 = m.indices[base + 1];
+    const i2 = m.indices[base + 2];
+    if (i0 >= vCount || i1 >= vCount || i2 >= vCount) {
+      return out.zero();
+    }
+    const pos = m.positions;
+    const o0 = i0 * 3;
+    const o1 = i1 * 3;
+    const o2 = i2 * 3;
+    out.a.set(pos[o0], pos[o0 + 1], pos[o0 + 2]);
+    out.b.set(pos[o1], pos[o1 + 1], pos[o1 + 2]);
+    out.c.set(pos[o2], pos[o2 + 1], pos[o2 + 2]);
+    return out;
   }
 
   /** Returns all triangles of `m` as a new `Triangle3D[]` array. */
@@ -879,34 +1088,74 @@ export class Mesh implements MeshLike {
     const triCount = Math.floor(m.indices.length / 3);
     const result: Triangle3D[] = [];
     for (let i = 0; i < triCount; i++) {
-      const base = i * 3;
-      result[i] = new Triangle3D(
-        m.vertices[m.indices[base]],
-        m.vertices[m.indices[base + 1]],
-        m.vertices[m.indices[base + 2]],
-      );
+      result[i] = Mesh.getTriangle(m, i, new Triangle3D());
     }
     return result;
   }
 
   /** Writes the axis-aligned bounding box of `m` into `out`. */
   static getBounds(m: ReadonlyMesh, out = new Box3D()): Box3D {
-    return out.fromPoints(m.vertices);
+    const pos = m.positions;
+    const len = Math.floor(pos.length / 3) * 3;
+    if (len === 0) {
+      return out.makeEmpty();
+    }
+    let minX = pos[0];
+    let minY = pos[1];
+    let minZ = pos[2];
+    let maxX = minX;
+    let maxY = minY;
+    let maxZ = minZ;
+    for (let i = 3; i < len; i += 3) {
+      const x = pos[i];
+      const y = pos[i + 1];
+      const z = pos[i + 2];
+      if (x < minX) minX = x;
+      if (y < minY) minY = y;
+      if (z < minZ) minZ = z;
+      if (x > maxX) maxX = x;
+      if (y > maxY) maxY = y;
+      if (z > maxZ) maxZ = z;
+    }
+    out.min.set(minX, minY, minZ);
+    out.max.set(maxX, maxY, maxZ);
+    return out;
   }
 
-  /** Returns the signed volume of `m`. */
+  /** Returns the signed volume of `m` (shifted by reference vertex for numerical stability). */
   static signedVolume(m: ReadonlyMesh): number {
+    const vCount = Math.floor(m.positions.length / 3);
     const triCount = Math.floor(m.indices.length / 3);
+    if (vCount === 0 || triCount === 0) {
+      return 0;
+    }
+    const pos = m.positions;
+    const idx = m.indices;
+    const rx = pos[0];
+    const ry = pos[1];
+    const rz = pos[2];
     let vol6 = 0;
     for (let i = 0; i < triCount; i++) {
       const base = i * 3;
-      const a = m.vertices[m.indices[base]];
-      const b = m.vertices[m.indices[base + 1]];
-      const c = m.vertices[m.indices[base + 2]];
-      vol6 +=
-        a.x * (b.y * c.z - b.z * c.y) +
-        a.y * (b.z * c.x - b.x * c.z) +
-        a.z * (b.x * c.y - b.y * c.x);
+      const i0 = idx[base];
+      const i1 = idx[base + 1];
+      const i2 = idx[base + 2];
+      if (i0 >= vCount || i1 >= vCount || i2 >= vCount) {
+        continue;
+      }
+      const o0 = i0 * 3;
+      const o1 = i1 * 3;
+      const o2 = i2 * 3;
+      const ax = pos[o0] - rx;
+      const ay = pos[o0 + 1] - ry;
+      const az = pos[o0 + 2] - rz;
+      const bx = pos[o1] - rx;
+      const by = pos[o1 + 1] - ry;
+      const bz = pos[o1 + 2] - rz;
+      const cx = pos[o2] - rx;
+      const cy = pos[o2 + 1] - ry;
+      const cz = pos[o2 + 2] - rz;
+      vol6 += ax * (by * cz - bz * cy) + ay * (bz * cx - bx * cz) + az * (bx * cy - by * cx);
     }
     return vol6 / 6;
   }
@@ -918,19 +1167,31 @@ export class Mesh implements MeshLike {
 
   /** Returns the total surface area of all triangles in `m`. */
   static surfaceArea(m: ReadonlyMesh): number {
+    const vCount = Math.floor(m.positions.length / 3);
     const triCount = Math.floor(m.indices.length / 3);
+    const pos = m.positions;
+    const idx = m.indices;
     let area2 = 0;
     for (let i = 0; i < triCount; i++) {
       const base = i * 3;
-      const a = m.vertices[m.indices[base]];
-      const b = m.vertices[m.indices[base + 1]];
-      const c = m.vertices[m.indices[base + 2]];
-      const abx = b.x - a.x;
-      const aby = b.y - a.y;
-      const abz = b.z - a.z;
-      const acx = c.x - a.x;
-      const acy = c.y - a.y;
-      const acz = c.z - a.z;
+      const i0 = idx[base];
+      const i1 = idx[base + 1];
+      const i2 = idx[base + 2];
+      if (i0 >= vCount || i1 >= vCount || i2 >= vCount) {
+        continue;
+      }
+      const o0 = i0 * 3;
+      const o1 = i1 * 3;
+      const o2 = i2 * 3;
+      const ax = pos[o0];
+      const ay = pos[o0 + 1];
+      const az = pos[o0 + 2];
+      const abx = pos[o1] - ax;
+      const aby = pos[o1 + 1] - ay;
+      const abz = pos[o1 + 2] - az;
+      const acx = pos[o2] - ax;
+      const acy = pos[o2 + 1] - ay;
+      const acz = pos[o2 + 2] - az;
       const nx = aby * acz - abz * acy;
       const ny = abz * acx - abx * acz;
       const nz = abx * acy - aby * acx;
@@ -939,14 +1200,20 @@ export class Mesh implements MeshLike {
     return area2 * 0.5;
   }
 
-  /** Writes the centroid of `m` into `out`. */
+  /** Writes the centroid of `m` into `out` (origin-shifted for numerical stability). */
   static getCentroid(m: ReadonlyMesh, out = new Vec3()): Vec3 {
-    const vCount = m.vertices.length;
+    const vCount = Math.floor(m.positions.length / 3);
     if (vCount === 0) {
       return out.set(0, 0, 0);
     }
 
-    const triCount = Math.floor(m.indices.length / 3);
+    const pos = m.positions;
+    const idx = m.indices;
+    const rx = pos[0];
+    const ry = pos[1];
+    const rz = pos[2];
+
+    const triCount = Math.floor(idx.length / 3);
     if (triCount > 0) {
       let vol6 = 0;
       let cx = 0;
@@ -960,43 +1227,56 @@ export class Mesh implements MeshLike {
 
       for (let i = 0; i < triCount; i++) {
         const base = i * 3;
-        const a = m.vertices[m.indices[base]];
-        const b = m.vertices[m.indices[base + 1]];
-        const c = m.vertices[m.indices[base + 2]];
+        const i0 = idx[base];
+        const i1 = idx[base + 1];
+        const i2 = idx[base + 2];
+        if (i0 >= vCount || i1 >= vCount || i2 >= vCount) {
+          continue;
+        }
+        const o0 = i0 * 3;
+        const o1 = i1 * 3;
+        const o2 = i2 * 3;
 
-        const det =
-          a.x * (b.y * c.z - b.z * c.y) +
-          a.y * (b.z * c.x - b.x * c.z) +
-          a.z * (b.x * c.y - b.y * c.x);
+        const ax = pos[o0] - rx;
+        const ay = pos[o0 + 1] - ry;
+        const az = pos[o0 + 2] - rz;
+        const bx = pos[o1] - rx;
+        const by = pos[o1 + 1] - ry;
+        const bz = pos[o1 + 2] - rz;
+        const px = pos[o2] - rx;
+        const py = pos[o2 + 1] - ry;
+        const pz = pos[o2 + 2] - rz;
+
+        const det = ax * (by * pz - bz * py) + ay * (bz * px - bx * pz) + az * (bx * py - by * px);
         vol6 += det;
-        cx += det * (a.x + b.x + c.x);
-        cy += det * (a.y + b.y + c.y);
-        cz += det * (a.z + b.z + c.z);
+        cx += det * (ax + bx + px);
+        cy += det * (ay + by + py);
+        cz += det * (az + bz + pz);
 
-        const abx = b.x - a.x;
-        const aby = b.y - a.y;
-        const abz = b.z - a.z;
-        const acx = c.x - a.x;
-        const acy = c.y - a.y;
-        const acz = c.z - a.z;
+        const abx = bx - ax;
+        const aby = by - ay;
+        const abz = bz - az;
+        const acx = px - ax;
+        const acy = py - ay;
+        const acz = pz - az;
         const tArea2 = Math.hypot(
           aby * acz - abz * acy,
           abz * acx - abx * acz,
           abx * acy - aby * acx,
         );
         area2 += tArea2;
-        sx += tArea2 * (a.x + b.x + c.x);
-        sy += tArea2 * (a.y + b.y + c.y);
-        sz += tArea2 * (a.z + b.z + c.z);
+        sx += tArea2 * (ax + bx + px);
+        sy += tArea2 * (ay + by + py);
+        sz += tArea2 * (az + bz + pz);
       }
 
       if (Math.abs(vol6) > GEOM_EPS) {
         const inv = 1 / (4 * vol6);
-        return out.set(cx * inv, cy * inv, cz * inv);
+        return out.set(rx + cx * inv, ry + cy * inv, rz + cz * inv);
       }
       if (area2 > GEOM_EPS) {
         const inv = 1 / (3 * area2);
-        return out.set(sx * inv, sy * inv, sz * inv);
+        return out.set(rx + sx * inv, ry + sy * inv, rz + sz * inv);
       }
     }
 
@@ -1004,26 +1284,41 @@ export class Mesh implements MeshLike {
     let vy = 0;
     let vz = 0;
     for (let i = 0; i < vCount; i++) {
-      vx += m.vertices[i].x;
-      vy += m.vertices[i].y;
-      vz += m.vertices[i].z;
+      const o = i * 3;
+      vx += pos[o] - rx;
+      vy += pos[o + 1] - ry;
+      vz += pos[o + 2] - rz;
     }
     const inv = 1 / vCount;
-    return out.set(vx * inv, vy * inv, vz * inv);
+    return out.set(rx + vx * inv, ry + vy * inv, rz + vz * inv);
   }
 
   /** Writes the unit outward-CCW face normal of triangle `triangleIndex` into `out`. */
   static getFaceNormal(m: ReadonlyMesh, triangleIndex: number, out = new Vec3()): Vec3 {
     const base = triangleIndex * 3;
-    const a = m.vertices[m.indices[base]];
-    const b = m.vertices[m.indices[base + 1]];
-    const c = m.vertices[m.indices[base + 2]];
-    const abx = b.x - a.x;
-    const aby = b.y - a.y;
-    const abz = b.z - a.z;
-    const acx = c.x - a.x;
-    const acy = c.y - a.y;
-    const acz = c.z - a.z;
+    const vCount = Math.floor(m.positions.length / 3);
+    if (base < 0 || base + 2 >= m.indices.length) {
+      return out.set(0, 0, 0);
+    }
+    const i0 = m.indices[base];
+    const i1 = m.indices[base + 1];
+    const i2 = m.indices[base + 2];
+    if (i0 >= vCount || i1 >= vCount || i2 >= vCount) {
+      return out.set(0, 0, 0);
+    }
+    const pos = m.positions;
+    const o0 = i0 * 3;
+    const o1 = i1 * 3;
+    const o2 = i2 * 3;
+    const ax = pos[o0];
+    const ay = pos[o0 + 1];
+    const az = pos[o0 + 2];
+    const abx = pos[o1] - ax;
+    const aby = pos[o1 + 1] - ay;
+    const abz = pos[o1 + 2] - az;
+    const acx = pos[o2] - ax;
+    const acy = pos[o2 + 1] - ay;
+    const acz = pos[o2 + 2] - az;
     const nx = aby * acz - abz * acy;
     const ny = abz * acx - abx * acz;
     const nz = abx * acy - aby * acx;
@@ -1035,60 +1330,105 @@ export class Mesh implements MeshLike {
     return out.set(nx * inv, ny * inv, nz * inv);
   }
 
-  /** Returns an array of unit face normals, one per triangle. */
-  static getFaceNormals(m: ReadonlyMesh): Vec3[] {
+  /** Writes tightly packed unit face normals (`triangleCount * 3` floats) into `out`. */
+  static getFaceNormals(m: ReadonlyMesh, out?: Float32Array): Float32Array {
     const triCount = Math.floor(m.indices.length / 3);
-    const result: Vec3[] = [];
+    const vCount = Math.floor(m.positions.length / 3);
+    const result = out && out.length >= triCount * 3 ? out : new Float32Array(triCount * 3);
+    const pos = m.positions;
+    const idx = m.indices;
     for (let i = 0; i < triCount; i++) {
-      result[i] = Mesh.getFaceNormal(m, i, new Vec3());
+      const base = i * 3;
+      const i0 = idx[base];
+      const i1 = idx[base + 1];
+      const i2 = idx[base + 2];
+      if (i0 >= vCount || i1 >= vCount || i2 >= vCount) {
+        result[base] = 0;
+        result[base + 1] = 0;
+        result[base + 2] = 0;
+        continue;
+      }
+      const o0 = i0 * 3;
+      const o1 = i1 * 3;
+      const o2 = i2 * 3;
+      const ax = pos[o0];
+      const ay = pos[o0 + 1];
+      const az = pos[o0 + 2];
+      const abx = pos[o1] - ax;
+      const aby = pos[o1 + 1] - ay;
+      const abz = pos[o1 + 2] - az;
+      const acx = pos[o2] - ax;
+      const acy = pos[o2 + 1] - ay;
+      const acz = pos[o2 + 2] - az;
+      const nx = aby * acz - abz * acy;
+      const ny = abz * acx - abx * acz;
+      const nz = abx * acy - aby * acx;
+      const len = Math.hypot(nx, ny, nz);
+      if (len > GEOM_EPS) {
+        const inv = 1 / len;
+        result[base] = nx * inv;
+        result[base + 1] = ny * inv;
+        result[base + 2] = nz * inv;
+      } else {
+        result[base] = 0;
+        result[base + 1] = 0;
+        result[base + 2] = 0;
+      }
     }
     return result;
   }
 
-  /** Returns an array of area-weighted smooth unit vertex normals, one per vertex. */
-  static getVertexNormals(m: ReadonlyMesh): Vec3[] {
-    const vCount = m.vertices.length;
-    const normals: Vec3[] = [];
-    for (let i = 0; i < vCount; i++) {
-      normals[i] = new Vec3(0, 0, 0);
-    }
-    const triCount = Math.floor(m.indices.length / 3);
+  /** Writes tightly packed area-weighted smooth unit vertex normals (`vertexCount * 3` floats) into `out`. */
+  static getVertexNormals(m: ReadonlyMesh, out?: Float32Array): Float32Array {
+    const vCount = Math.floor(m.positions.length / 3);
+    const nLen = vCount * 3;
+    const normals = out && out.length >= nLen ? out : new Float32Array(nLen);
+    normals.fill(0, 0, nLen);
+
+    const pos = m.positions;
+    const idx = m.indices;
+    const triCount = Math.floor(idx.length / 3);
     for (let i = 0; i < triCount; i++) {
       const base = i * 3;
-      const i0 = m.indices[base];
-      const i1 = m.indices[base + 1];
-      const i2 = m.indices[base + 2];
-      const a = m.vertices[i0];
-      const b = m.vertices[i1];
-      const c = m.vertices[i2];
-      const abx = b.x - a.x;
-      const aby = b.y - a.y;
-      const abz = b.z - a.z;
-      const acx = c.x - a.x;
-      const acy = c.y - a.y;
-      const acz = c.z - a.z;
+      const i0 = idx[base];
+      const i1 = idx[base + 1];
+      const i2 = idx[base + 2];
+      if (i0 >= vCount || i1 >= vCount || i2 >= vCount) {
+        continue;
+      }
+      const o0 = i0 * 3;
+      const o1 = i1 * 3;
+      const o2 = i2 * 3;
+      const ax = pos[o0];
+      const ay = pos[o0 + 1];
+      const az = pos[o0 + 2];
+      const abx = pos[o1] - ax;
+      const aby = pos[o1 + 1] - ay;
+      const abz = pos[o1 + 2] - az;
+      const acx = pos[o2] - ax;
+      const acy = pos[o2 + 1] - ay;
+      const acz = pos[o2 + 2] - az;
       // Unnormalized cross product has magnitude 2 * triangle area
       const nx = aby * acz - abz * acy;
       const ny = abz * acx - abx * acz;
       const nz = abx * acy - aby * acx;
-      normals[i0].x += nx;
-      normals[i0].y += ny;
-      normals[i0].z += nz;
-      normals[i1].x += nx;
-      normals[i1].y += ny;
-      normals[i1].z += nz;
-      normals[i2].x += nx;
-      normals[i2].y += ny;
-      normals[i2].z += nz;
+      normals[o0] += nx;
+      normals[o0 + 1] += ny;
+      normals[o0 + 2] += nz;
+      normals[o1] += nx;
+      normals[o1 + 1] += ny;
+      normals[o1 + 2] += nz;
+      normals[o2] += nx;
+      normals[o2 + 1] += ny;
+      normals[o2 + 2] += nz;
     }
-    for (let i = 0; i < vCount; i++) {
-      const n = normals[i];
-      const len = Math.hypot(n.x, n.y, n.z);
+    for (let i = 0; i < nLen; i += 3) {
+      const len = Math.hypot(normals[i], normals[i + 1], normals[i + 2]);
       if (len > GEOM_EPS) {
         const inv = 1 / len;
-        n.x *= inv;
-        n.y *= inv;
-        n.z *= inv;
+        normals[i] *= inv;
+        normals[i + 1] *= inv;
+        normals[i + 2] *= inv;
       }
     }
     return normals;
@@ -1096,70 +1436,70 @@ export class Mesh implements MeshLike {
 
   /** Returns `true` if `m` is a closed, watertight oriented 2-manifold surface. */
   static isClosed(m: ReadonlyMesh): boolean {
+    const vCount = Math.floor(m.positions.length / 3);
     const triCount = Math.floor(m.indices.length / 3);
-    if (triCount < 4) {
+    if (vCount < 4 || triCount < 4) {
       return false;
     }
-    const directedCounts = new Map<string, number>();
+    const idx = m.indices;
+    const directedEdges = new Set<string>();
     for (let i = 0; i < triCount; i++) {
       const base = i * 3;
-      const a = m.indices[base];
-      const b = m.indices[base + 1];
-      const c = m.indices[base + 2];
-      if (a === b || b === c || c === a) {
-        return false;
-      }
-      const edges: [number, number][] = [
-        [a, b],
-        [b, c],
-        [c, a],
-      ];
-      for (let e = 0; e < 3; e++) {
-        const key = `${edges[e][0]},${edges[e][1]}`;
-        const prev = directedCounts.get(key) ?? 0;
-        if (prev >= 1) {
-          return false;
-        }
-        directedCounts.set(key, 1);
-      }
-    }
-    for (const key of directedCounts.keys()) {
-      const comma = key.indexOf(",");
-      const u = key.slice(0, comma);
-      const v = key.slice(comma + 1);
-      if (!directedCounts.has(`${v},${u}`)) {
-        return false;
-      }
-    }
-    return true;
-  }
-
-  /** Returns `true` if `m` is an oriented 2-manifold (open or closed). */
-  static isManifold(m: ReadonlyMesh): boolean {
-    const triCount = Math.floor(m.indices.length / 3);
-    if (triCount === 0) {
-      return false;
-    }
-    const directedCounts = new Set<string>();
-    for (let i = 0; i < triCount; i++) {
-      const base = i * 3;
-      const a = m.indices[base];
-      const b = m.indices[base + 1];
-      const c = m.indices[base + 2];
-      if (a === b || b === c || c === a) {
+      const a = idx[base];
+      const b = idx[base + 1];
+      const c = idx[base + 2];
+      if (a >= vCount || b >= vCount || c >= vCount || a === b || b === c || c === a) {
         return false;
       }
       const k0 = `${a},${b}`;
       const k1 = `${b},${c}`;
       const k2 = `${c},${a}`;
-      if (directedCounts.has(k0) || directedCounts.has(k1) || directedCounts.has(k2)) {
+      if (directedEdges.has(k0) || directedEdges.has(k1) || directedEdges.has(k2)) {
         return false;
       }
-      directedCounts.add(k0);
-      directedCounts.add(k1);
-      directedCounts.add(k2);
+      directedEdges.add(k0);
+      directedEdges.add(k1);
+      directedEdges.add(k2);
     }
-    return true;
+    for (const key of directedEdges) {
+      const comma = key.indexOf(",");
+      const u = key.slice(0, comma);
+      const v = key.slice(comma + 1);
+      if (!directedEdges.has(`${v},${u}`)) {
+        return false;
+      }
+    }
+    return hasManifoldVertexRings(idx, triCount, vCount);
+  }
+
+  /** Returns `true` if `m` is an oriented 2-manifold (open or closed). */
+  static isManifold(m: ReadonlyMesh): boolean {
+    const vCount = Math.floor(m.positions.length / 3);
+    const triCount = Math.floor(m.indices.length / 3);
+    if (vCount < 3 || triCount === 0) {
+      return false;
+    }
+    const idx = m.indices;
+    const directedEdges = new Set<string>();
+    for (let i = 0; i < triCount; i++) {
+      const base = i * 3;
+      const a = idx[base];
+      const b = idx[base + 1];
+      const c = idx[base + 2];
+      if (a >= vCount || b >= vCount || c >= vCount || a === b || b === c || c === a) {
+        return false;
+      }
+      const k0 = `${a},${b}`;
+      const k1 = `${b},${c}`;
+      const k2 = `${c},${a}`;
+      if (directedEdges.has(k0) || directedEdges.has(k1) || directedEdges.has(k2)) {
+        return false;
+      }
+      directedEdges.add(k0);
+      directedEdges.add(k1);
+      directedEdges.add(k2);
+    }
+    return hasManifoldVertexRings(idx, triCount, vCount);
   }
 
   /** Returns `true` if `m` is a closed, outward-CCW convex polyhedron within `epsilon`. */
@@ -1167,22 +1507,27 @@ export class Mesh implements MeshLike {
     if (!Mesh.isClosed(m)) {
       return false;
     }
-    if (Mesh.signedVolume(m) <= epsilon) {
+    if (Mesh.signedVolume(m) <= 0) {
       return false;
     }
-    const triCount = Math.floor(m.indices.length / 3);
-    const vCount = m.vertices.length;
+    const pos = m.positions;
+    const idx = m.indices;
+    const triCount = Math.floor(idx.length / 3);
+    const vCount = Math.floor(pos.length / 3);
     for (let i = 0; i < triCount; i++) {
       const base = i * 3;
-      const a = m.vertices[m.indices[base]];
-      const b = m.vertices[m.indices[base + 1]];
-      const c = m.vertices[m.indices[base + 2]];
-      const abx = b.x - a.x;
-      const aby = b.y - a.y;
-      const abz = b.z - a.z;
-      const acx = c.x - a.x;
-      const acy = c.y - a.y;
-      const acz = c.z - a.z;
+      const o0 = idx[base] * 3;
+      const o1 = idx[base + 1] * 3;
+      const o2 = idx[base + 2] * 3;
+      const ax = pos[o0];
+      const ay = pos[o0 + 1];
+      const az = pos[o0 + 2];
+      const abx = pos[o1] - ax;
+      const aby = pos[o1 + 1] - ay;
+      const abz = pos[o1 + 2] - az;
+      const acx = pos[o2] - ax;
+      const acy = pos[o2 + 1] - ay;
+      const acz = pos[o2 + 2] - az;
       const nx = aby * acz - abz * acy;
       const ny = abz * acx - abx * acz;
       const nz = abx * acy - aby * acx;
@@ -1194,10 +1539,10 @@ export class Mesh implements MeshLike {
       const ux = nx * inv;
       const uy = ny * inv;
       const uz = nz * inv;
-      const d = ux * a.x + uy * a.y + uz * a.z;
+      const d = ux * ax + uy * ay + uz * az;
       for (let j = 0; j < vCount; j++) {
-        const v = m.vertices[j];
-        if (ux * v.x + uy * v.y + uz * v.z - d > epsilon) {
+        const vo = j * 3;
+        if (ux * pos[vo] + uy * pos[vo + 1] + uz * pos[vo + 2] - d > epsilon) {
           return false;
         }
       }
@@ -1207,10 +1552,13 @@ export class Mesh implements MeshLike {
 
   /** Computes the generalized winding number of `p` with respect to `m` (Van Oosterom & Strackee). */
   static windingNumber(m: ReadonlyMesh, p: ReadonlyVec3): number {
+    const vCount = Math.floor(m.positions.length / 3);
     const triCount = Math.floor(m.indices.length / 3);
-    if (triCount === 0) {
+    if (vCount === 0 || triCount === 0) {
       return 0;
     }
+    const pos = m.positions;
+    const idx = m.indices;
     const px = p.x;
     const py = p.y;
     const pz = p.z;
@@ -1218,19 +1566,25 @@ export class Mesh implements MeshLike {
 
     for (let i = 0; i < triCount; i++) {
       const base = i * 3;
-      const v0 = m.vertices[m.indices[base]];
-      const v1 = m.vertices[m.indices[base + 1]];
-      const v2 = m.vertices[m.indices[base + 2]];
+      const i0 = idx[base];
+      const i1 = idx[base + 1];
+      const i2 = idx[base + 2];
+      if (i0 >= vCount || i1 >= vCount || i2 >= vCount) {
+        continue;
+      }
+      const o0 = i0 * 3;
+      const o1 = i1 * 3;
+      const o2 = i2 * 3;
 
-      const ax = v0.x - px;
-      const ay = v0.y - py;
-      const az = v0.z - pz;
-      const bx = v1.x - px;
-      const by = v1.y - py;
-      const bz = v1.z - pz;
-      const cx = v2.x - px;
-      const cy = v2.y - py;
-      const cz = v2.z - pz;
+      const ax = pos[o0] - px;
+      const ay = pos[o0 + 1] - py;
+      const az = pos[o0 + 2] - pz;
+      const bx = pos[o1] - px;
+      const by = pos[o1 + 1] - py;
+      const bz = pos[o1 + 2] - pz;
+      const cx = pos[o2] - px;
+      const cy = pos[o2 + 1] - py;
+      const cz = pos[o2 + 2] - pz;
 
       const la = Math.hypot(ax, ay, az);
       const lb = Math.hypot(bx, by, bz);
@@ -1253,23 +1607,45 @@ export class Mesh implements MeshLike {
 
   /** Returns `true` if `p` is inside or on the surface of `m`. */
   static containsPoint(m: ReadonlyMesh, p: ReadonlyVec3): boolean {
+    const vCount = Math.floor(m.positions.length / 3);
     const triCount = Math.floor(m.indices.length / 3);
-    if (triCount === 0) {
+    if (vCount === 0 || triCount === 0) {
       return false;
     }
-    // Check direct surface proximity first
+    const pos = m.positions;
+    const idx = m.indices;
+    const px = p.x;
+    const py = p.y;
+    const pz = p.z;
+    const tmp = { x: 0, y: 0, z: 0 };
+
     for (let i = 0; i < triCount; i++) {
       const base = i * 3;
-      const dSq = closestPointOnTriangle3D(
-        p.x,
-        p.y,
-        p.z,
-        m.vertices[m.indices[base]],
-        m.vertices[m.indices[base + 1]],
-        m.vertices[m.indices[base + 2]],
-        tmpClosest,
+      const i0 = idx[base];
+      const i1 = idx[base + 1];
+      const i2 = idx[base + 2];
+      if (i0 >= vCount || i1 >= vCount || i2 >= vCount) {
+        continue;
+      }
+      const o0 = i0 * 3;
+      const o1 = i1 * 3;
+      const o2 = i2 * 3;
+      const dSq = closestPointOnTriangle3DCoords(
+        px,
+        py,
+        pz,
+        pos[o0],
+        pos[o0 + 1],
+        pos[o0 + 2],
+        pos[o1],
+        pos[o1 + 1],
+        pos[o1 + 2],
+        pos[o2],
+        pos[o2 + 1],
+        pos[o2 + 2],
+        tmp,
       );
-      if (dSq <= GEOM_EPS) {
+      if (dSq <= SURFACE_EPS_SQ) {
         return true;
       }
     }
@@ -1278,26 +1654,30 @@ export class Mesh implements MeshLike {
 
   /** Writes the closest point on the triangle surface of `m` to `p` into `out`. */
   static closestPointOnSurface(m: ReadonlyMesh, p: ReadonlyVec3, out = new Vec3()): Vec3 {
+    const vCount = Math.floor(m.positions.length / 3);
     const triCount = Math.floor(m.indices.length / 3);
+    const pos = m.positions;
+    const idx = m.indices;
+
     if (triCount === 0) {
-      if (m.vertices.length === 0) {
+      if (vCount === 0) {
         return out.set(0, 0, 0);
       }
       let bestDistSq = Infinity;
-      let bestX = m.vertices[0].x;
-      let bestY = m.vertices[0].y;
-      let bestZ = m.vertices[0].z;
-      for (let i = 0; i < m.vertices.length; i++) {
-        const v = m.vertices[i];
-        const dx = p.x - v.x;
-        const dy = p.y - v.y;
-        const dz = p.z - v.z;
+      let bestX = pos[0];
+      let bestY = pos[1];
+      let bestZ = pos[2];
+      for (let i = 0; i < vCount; i++) {
+        const o = i * 3;
+        const dx = p.x - pos[o];
+        const dy = p.y - pos[o + 1];
+        const dz = p.z - pos[o + 2];
         const dSq = dx * dx + dy * dy + dz * dz;
         if (dSq < bestDistSq) {
           bestDistSq = dSq;
-          bestX = v.x;
-          bestY = v.y;
-          bestZ = v.z;
+          bestX = pos[o];
+          bestY = pos[o + 1];
+          bestZ = pos[o + 2];
         }
       }
       return out.set(bestX, bestY, bestZ);
@@ -1307,22 +1687,39 @@ export class Mesh implements MeshLike {
     let bestX = 0;
     let bestY = 0;
     let bestZ = 0;
+    const tmp = { x: 0, y: 0, z: 0 };
+
     for (let i = 0; i < triCount; i++) {
       const base = i * 3;
-      const dSq = closestPointOnTriangle3D(
+      const i0 = idx[base];
+      const i1 = idx[base + 1];
+      const i2 = idx[base + 2];
+      if (i0 >= vCount || i1 >= vCount || i2 >= vCount) {
+        continue;
+      }
+      const o0 = i0 * 3;
+      const o1 = i1 * 3;
+      const o2 = i2 * 3;
+      const dSq = closestPointOnTriangle3DCoords(
         p.x,
         p.y,
         p.z,
-        m.vertices[m.indices[base]],
-        m.vertices[m.indices[base + 1]],
-        m.vertices[m.indices[base + 2]],
-        tmpClosest,
+        pos[o0],
+        pos[o0 + 1],
+        pos[o0 + 2],
+        pos[o1],
+        pos[o1 + 1],
+        pos[o1 + 2],
+        pos[o2],
+        pos[o2 + 1],
+        pos[o2 + 2],
+        tmp,
       );
       if (dSq < bestDistSq) {
         bestDistSq = dSq;
-        bestX = tmpClosest.x;
-        bestY = tmpClosest.y;
-        bestZ = tmpClosest.z;
+        bestX = tmp.x;
+        bestY = tmp.y;
+        bestZ = tmp.z;
       }
     }
     return out.set(bestX, bestY, bestZ);
@@ -1344,9 +1741,10 @@ export class Mesh implements MeshLike {
     if (Mesh.isEmpty(m)) {
       return Infinity;
     }
-    Mesh.closestPointOnSurface(m, p, tmpClosest);
-    const dist = Math.hypot(p.x - tmpClosest.x, p.y - tmpClosest.y, p.z - tmpClosest.z);
-    if (dist <= GEOM_EPS) {
+    const closest = new Vec3();
+    Mesh.closestPointOnSurface(m, p, closest);
+    const dist = Math.hypot(p.x - closest.x, p.y - closest.y, p.z - closest.z);
+    if (dist <= SURFACE_EPS) {
       return 0;
     }
     return Mesh.windingNumber(m, p) >= 0.5 ? -dist : dist;
@@ -1359,12 +1757,12 @@ export class Mesh implements MeshLike {
 
   /** Returns `true` if `m` has no vertices or fewer than 3 indices. */
   static isEmpty(m: ReadonlyMesh): boolean {
-    return m.vertices.length === 0 || m.indices.length < 3;
+    return m.positions.length < 3 || m.indices.length < 3;
   }
 
-  /** Returns `true` if `a` and `b` have identical vertices and indices. */
+  /** Returns `true` if `a` and `b` have identical positions and indices. */
   static equals(a: ReadonlyMesh, b: ReadonlyMesh): boolean {
-    if (a.vertices.length !== b.vertices.length || a.indices.length !== b.indices.length) {
+    if (a.positions.length !== b.positions.length || a.indices.length !== b.indices.length) {
       return false;
     }
     for (let i = 0; i < a.indices.length; i++) {
@@ -1372,19 +1770,17 @@ export class Mesh implements MeshLike {
         return false;
       }
     }
-    for (let i = 0; i < a.vertices.length; i++) {
-      const va = a.vertices[i];
-      const vb = b.vertices[i];
-      if (va.x !== vb.x || va.y !== vb.y || va.z !== vb.z) {
+    for (let i = 0; i < a.positions.length; i++) {
+      if (a.positions[i] !== b.positions[i]) {
         return false;
       }
     }
     return true;
   }
 
-  /** Returns `true` if `a` and `b` have identical indices and vertices within `epsilon`. */
+  /** Returns `true` if `a` and `b` have identical indices and positions within `epsilon`. */
   static approxEquals(a: ReadonlyMesh, b: ReadonlyMesh, epsilon = Mesh.EPSILON): boolean {
-    if (a.vertices.length !== b.vertices.length || a.indices.length !== b.indices.length) {
+    if (a.positions.length !== b.positions.length || a.indices.length !== b.indices.length) {
       return false;
     }
     for (let i = 0; i < a.indices.length; i++) {
@@ -1392,30 +1788,26 @@ export class Mesh implements MeshLike {
         return false;
       }
     }
-    for (let i = 0; i < a.vertices.length; i++) {
-      const va = a.vertices[i];
-      const vb = b.vertices[i];
-      if (
-        Math.abs(va.x - vb.x) > epsilon ||
-        Math.abs(va.y - vb.y) > epsilon ||
-        Math.abs(va.z - vb.z) > epsilon
-      ) {
+    for (let i = 0; i < a.positions.length; i++) {
+      if (Math.abs(a.positions[i] - b.positions[i]) > epsilon) {
         return false;
       }
     }
     return true;
   }
 
-  /** Returns `true` if all vertex coordinates and indices of `m` are finite. */
+  /** Returns `true` if all vertex coordinates are finite and all indices are within bounds. */
   static isFinite(m: ReadonlyMesh): boolean {
-    for (let i = 0; i < m.vertices.length; i++) {
-      const v = m.vertices[i];
-      if (!Number.isFinite(v.x) || !Number.isFinite(v.y) || !Number.isFinite(v.z)) {
+    const pos = m.positions;
+    for (let i = 0; i < pos.length; i++) {
+      if (!Number.isFinite(pos[i])) {
         return false;
       }
     }
-    for (let i = 0; i < m.indices.length; i++) {
-      if (!Number.isFinite(m.indices[i])) {
+    const vCount = Math.floor(pos.length / 3);
+    const idx = m.indices;
+    for (let i = 0; i < idx.length; i++) {
+      if (idx[i] >= vCount) {
         return false;
       }
     }
