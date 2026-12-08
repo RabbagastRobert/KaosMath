@@ -36,6 +36,67 @@ const BEZIER_FLATNESS_SQ = 1e-10;
 const BEZIER_MAX_DEPTH = 14;
 const GOLDEN_RATIO_CONJ = 0.3819660112501051; // (3 - sqrt(5)) / 2
 
+/** Write-only discard sink for boolean `*Intersects*` wrappers (never read, never returned). */
+const discardVec3 = new Vec3();
+
+/** Tests all 8 corners of `obb` against `containsPoint(shape, corner)` without allocating a corner array. */
+function obbAllCornersContain<T>(
+  obb: ReadonlyOBB3D,
+  shape: T,
+  containsPoint: (shape: T, p: ReadonlyVec3) => boolean,
+): boolean {
+  const qx = obb.rotation.x;
+  const qy = obb.rotation.y;
+  const qz = obb.rotation.z;
+  const qw = obb.rotation.w;
+  const x2 = qx + qx;
+  const y2 = qy + qy;
+  const z2 = qz + qz;
+  const xx = qx * x2;
+  const xy = qx * y2;
+  const xz = qx * z2;
+  const yy = qy * y2;
+  const yz = qy * z2;
+  const zz = qz * z2;
+  const wx = qw * x2;
+  const wy = qw * y2;
+  const wz = qw * z2;
+
+  const hx = obb.halfExtents.x;
+  const hy = obb.halfExtents.y;
+  const hz = obb.halfExtents.z;
+
+  const ex0 = (1 - (yy + zz)) * hx;
+  const ey0 = (xy + wz) * hx;
+  const ez0 = (xz - wy) * hx;
+
+  const ex1 = (xy - wz) * hy;
+  const ey1 = (1 - (xx + zz)) * hy;
+  const ez1 = (yz + wx) * hy;
+
+  const ex2 = (xz + wy) * hz;
+  const ey2 = (yz - wx) * hz;
+  const ez2 = (1 - (xx + yy)) * hz;
+
+  const cx = obb.center.x;
+  const cy = obb.center.y;
+  const cz = obb.center.z;
+  const corner = { x: 0, y: 0, z: 0 };
+
+  for (let i = 0; i < 8; i++) {
+    const sx = i & 1 ? 1 : -1;
+    const sy = i & 2 ? 1 : -1;
+    const sz = i & 4 ? 1 : -1;
+    corner.x = cx + sx * ex0 + sy * ex1 + sz * ex2;
+    corner.y = cy + sx * ey0 + sy * ey1 + sz * ey2;
+    corner.z = cz + sx * ez0 + sy * ez1 + sz * ez2;
+    if (!containsPoint(shape, corner)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 function orientedCapsule3DToCapsule(cap: ReadonlyOrientedCapsule3D): ReadonlyCapsule3D {
   const qx = cap.rotation.x;
   const qy = cap.rotation.y;
@@ -504,9 +565,19 @@ function frustumIntersectsBezier3DRec(
     const dz = b.p3.z - az;
     let tMin = 0;
     let tMax = 1;
-    const planes = [f.left, f.right, f.bottom, f.top, f.near, f.far];
     for (let i = 0; i < 6; i++) {
-      const p = planes[i];
+      const p =
+        i === 0
+          ? f.left
+          : i === 1
+            ? f.right
+            : i === 2
+              ? f.bottom
+              : i === 3
+                ? f.top
+                : i === 4
+                  ? f.near
+                  : f.far;
       const d0 = p.normal.x * ax + p.normal.y * ay + p.normal.z * az + p.constant;
       const dd = p.normal.x * dx + p.normal.y * dy + p.normal.z * dz;
       if (Math.abs(dd) <= EPSILON) {
@@ -2749,17 +2820,17 @@ export class Collision3D {
 
   /** Returns `true` if ray `ray` intersects sphere `s` (`false` if empty). */
   static rayIntersectsSphere(ray: ReadonlyRay3D, s: ReadonlySphere): boolean {
-    return Collision3D.rayIntersectSphere(ray, s) !== null;
+    return Collision3D.rayIntersectSphere(ray, s, discardVec3) !== null;
   }
 
   /** Returns `true` if ray `ray` intersects box `c` (`false` if empty). */
   static rayIntersectsBox(ray: ReadonlyRay3D, c: ReadonlyBox3D): boolean {
-    return Collision3D.rayIntersectBox(ray, c) !== null;
+    return Collision3D.rayIntersectBox(ray, c, discardVec3) !== null;
   }
 
   /** Returns `true` if ray `ray` intersects cylinder `cyl` (`false` if empty). */
   static rayIntersectsCylinder(ray: ReadonlyRay3D, cyl: ReadonlyCylinder): boolean {
-    return Collision3D.rayIntersectCylinder(ray, cyl) !== null;
+    return Collision3D.rayIntersectCylinder(ray, cyl, discardVec3) !== null;
   }
 
   /** Returns `true` if ray `ray` intersects triangle `t`. */
@@ -3425,12 +3496,12 @@ export class Collision3D {
 
   /** Returns `true` if `ray` intersects `cap`. */
   static rayIntersectsCapsule(ray: ReadonlyRay3D, cap: ReadonlyCapsule3D): boolean {
-    return Collision3D.rayIntersectCapsule(ray, cap) !== null;
+    return Collision3D.rayIntersectCapsule(ray, cap, discardVec3) !== null;
   }
 
   /** Returns `true` if `ray` intersects `cone`. */
   static rayIntersectsCone(ray: ReadonlyRay3D, cone: ReadonlyCone): boolean {
-    return Collision3D.rayIntersectCone(ray, cone) !== null;
+    return Collision3D.rayIntersectCone(ray, cone, discardVec3) !== null;
   }
 
   /** Computes the closest intersection point of `ray` with `cap` into `out`, or `null` if disjoint. */
@@ -3634,12 +3705,12 @@ export class Collision3D {
 
   /** Returns `true` if infinite line `l` intersects box `c` (`false` if empty). */
   static lineIntersectsBox(l: ReadonlyLine3D, c: ReadonlyBox3D): boolean {
-    return Collision3D.lineIntersectBox(l, c) !== null;
+    return Collision3D.lineIntersectBox(l, c, discardVec3) !== null;
   }
 
   /** Returns `true` if infinite line `l` intersects cylinder `cyl` (`false` if empty). */
   static lineIntersectsCylinder(l: ReadonlyLine3D, cyl: ReadonlyCylinder): boolean {
-    return Collision3D.lineIntersectCylinder(l, cyl) !== null;
+    return Collision3D.lineIntersectCylinder(l, cyl, discardVec3) !== null;
   }
 
   /** Returns `true` if infinite line `l` intersects triangle `t`. */
@@ -3664,27 +3735,27 @@ export class Collision3D {
 
   /** Returns `true` if infinite line `l` intersects capsule `cap` (`false` if empty). */
   static lineIntersectsCapsule(l: ReadonlyLine3D, cap: ReadonlyCapsule3D): boolean {
-    return Collision3D.lineIntersectCapsule(l, cap) !== null;
+    return Collision3D.lineIntersectCapsule(l, cap, discardVec3) !== null;
   }
 
   /** Returns `true` if infinite line `l` intersects cone `cone` (`false` if empty). */
   static lineIntersectsCone(l: ReadonlyLine3D, cone: ReadonlyCone): boolean {
-    return Collision3D.lineIntersectCone(l, cone) !== null;
+    return Collision3D.lineIntersectCone(l, cone, discardVec3) !== null;
   }
 
   /** Returns `true` if infinite 3D lines `a` and `b` intersect (coplanar non-parallel, or coincident). */
   static lineIntersectsLine(a: ReadonlyLine3D, b: ReadonlyLine3D): boolean {
-    return Collision3D.lineIntersectLine(a, b) !== null;
+    return Collision3D.lineIntersectLine(a, b, discardVec3) !== null;
   }
 
   /** Returns `true` if infinite line `l` intersects line segment `seg`. */
   static lineIntersectsSegment(l: ReadonlyLine3D, seg: ReadonlySegment3D): boolean {
-    return Collision3D.lineIntersectSegment(l, seg) !== null;
+    return Collision3D.lineIntersectSegment(l, seg, discardVec3) !== null;
   }
 
   /** Returns `true` if infinite line `l` intersects ray `ray`. */
   static lineIntersectsRay(l: ReadonlyLine3D, ray: ReadonlyRay3D): boolean {
-    return Collision3D.lineIntersectRay(l, ray) !== null;
+    return Collision3D.lineIntersectRay(l, ray, discardVec3) !== null;
   }
 
   /**
@@ -4083,13 +4154,7 @@ export class Collision3D {
     if (OBB3D.isEmpty(a) || OBB3D.isEmpty(b)) {
       return false;
     }
-    const corners = OBB3D.getCorners(b);
-    for (let i = 0; i < 8; i++) {
-      if (!OBB3D.containsPoint(a, corners[i])) {
-        return false;
-      }
-    }
-    return true;
+    return obbAllCornersContain(b, a, OBB3D.containsPoint);
   }
 
   /** Returns `true` if `obb` fully contains box `c` (`false` if either is empty). */
@@ -4168,13 +4233,7 @@ export class Collision3D {
     if (c.max.x < c.min.x || c.max.y < c.min.y || c.max.z < c.min.z || OBB3D.isEmpty(obb)) {
       return false;
     }
-    const corners = OBB3D.getCorners(obb);
-    for (let i = 0; i < 8; i++) {
-      if (!Collision3D.boxContainsPoint(c, corners[i])) {
-        return false;
-      }
-    }
-    return true;
+    return obbAllCornersContain(obb, c, Collision3D.boxContainsPoint);
   }
 
   /** Returns `true` if sphere `s` fully contains `obb`. */
@@ -4182,13 +4241,7 @@ export class Collision3D {
     if (s.radius < 0 || OBB3D.isEmpty(obb)) {
       return false;
     }
-    const corners = OBB3D.getCorners(obb);
-    for (let i = 0; i < 8; i++) {
-      if (!Collision3D.sphereContainsPoint(s, corners[i])) {
-        return false;
-      }
-    }
-    return true;
+    return obbAllCornersContain(obb, s, Collision3D.sphereContainsPoint);
   }
 
   /** Returns `true` if cylinder `cyl` fully contains `obb`. */
@@ -4196,13 +4249,7 @@ export class Collision3D {
     if (cyl.radius < 0 || cyl.height < 0 || OBB3D.isEmpty(obb)) {
       return false;
     }
-    const corners = OBB3D.getCorners(obb);
-    for (let i = 0; i < 8; i++) {
-      if (!Collision3D.cylinderContainsPoint(cyl, corners[i])) {
-        return false;
-      }
-    }
-    return true;
+    return obbAllCornersContain(obb, cyl, Collision3D.cylinderContainsPoint);
   }
 
   /** Returns `true` if capsule `cap` fully contains `obb`. */
@@ -4210,13 +4257,7 @@ export class Collision3D {
     if (cap.radius < 0 || OBB3D.isEmpty(obb)) {
       return false;
     }
-    const corners = OBB3D.getCorners(obb);
-    for (let i = 0; i < 8; i++) {
-      if (!Collision3D.capsuleContainsPoint(cap, corners[i])) {
-        return false;
-      }
-    }
-    return true;
+    return obbAllCornersContain(obb, cap, Collision3D.capsuleContainsPoint);
   }
 
   /** Returns `true` if cone `cone` fully contains `obb`. */
@@ -4224,13 +4265,7 @@ export class Collision3D {
     if (cone.radius < 0 || cone.height < 0 || OBB3D.isEmpty(obb)) {
       return false;
     }
-    const corners = OBB3D.getCorners(obb);
-    for (let i = 0; i < 8; i++) {
-      if (!Collision3D.coneContainsPoint(cone, corners[i])) {
-        return false;
-      }
-    }
-    return true;
+    return obbAllCornersContain(obb, cone, Collision3D.coneContainsPoint);
   }
 
   /** Returns `true` if frustum `f` (outward normals) completely contains `obb`. */
@@ -4382,12 +4417,12 @@ export class Collision3D {
 
   /** Returns `true` if `ray` intersects `obb`. */
   static rayIntersectsOBB(ray: ReadonlyRay3D, obb: ReadonlyOBB3D): boolean {
-    return Collision3D.rayIntersectOBB(ray, obb) !== null;
+    return Collision3D.rayIntersectOBB(ray, obb, discardVec3) !== null;
   }
 
   /** Returns `true` if infinite line `l` intersects `obb`. */
   static lineIntersectsOBB(l: ReadonlyLine3D, obb: ReadonlyOBB3D): boolean {
-    return Collision3D.lineIntersectOBB(l, obb) !== null;
+    return Collision3D.lineIntersectOBB(l, obb, discardVec3) !== null;
   }
 
   /**
@@ -4493,13 +4528,7 @@ export class Collision3D {
     if (OrientedCapsule3D.isEmpty(cap) || OBB3D.isEmpty(obb)) {
       return false;
     }
-    const corners = OBB3D.getCorners(obb);
-    for (let i = 0; i < 8; i++) {
-      if (!OrientedCapsule3D.containsPoint(cap, corners[i])) {
-        return false;
-      }
-    }
-    return true;
+    return obbAllCornersContain(obb, cap, OrientedCapsule3D.containsPoint);
   }
 
   /** Returns `true` if `cap` completely contains segment `seg`. */
@@ -4865,7 +4894,7 @@ export class Collision3D {
 
   /** Returns `true` if plane `p` intersects Bézier curve `b`. */
   static planeIntersectsBezier(p: ReadonlyPlane, b: ReadonlyBezier3D): boolean {
-    return Collision3D.planeIntersectBezier(p, b) !== null;
+    return Collision3D.planeIntersectBezier(p, b, discardVec3) !== null;
   }
 
   /**
@@ -4980,7 +5009,7 @@ export class Collision3D {
     b: ReadonlyBezier3D,
     epsilon = Bezier3D.EPSILON,
   ): boolean {
-    return Collision3D.rayIntersectBezier(ray, b, undefined, epsilon) !== null;
+    return Collision3D.rayIntersectBezier(ray, b, discardVec3, epsilon) !== null;
   }
 
   /** Returns `true` if segment `seg` comes within `epsilon` of Bézier curve `b`. */
@@ -4989,7 +5018,7 @@ export class Collision3D {
     b: ReadonlyBezier3D,
     epsilon = Bezier3D.EPSILON,
   ): boolean {
-    return Collision3D.segmentIntersectBezier(seg, b, undefined, epsilon) !== null;
+    return Collision3D.segmentIntersectBezier(seg, b, discardVec3, epsilon) !== null;
   }
 
   /** Returns `true` if infinite line `l` comes within `epsilon` of Bézier curve `b`. */
@@ -4998,7 +5027,7 @@ export class Collision3D {
     b: ReadonlyBezier3D,
     epsilon = Bezier3D.EPSILON,
   ): boolean {
-    return Collision3D.lineIntersectBezier(l, b, undefined, epsilon) !== null;
+    return Collision3D.lineIntersectBezier(l, b, discardVec3, epsilon) !== null;
   }
 
   /**
@@ -5121,13 +5150,7 @@ export class Collision3D {
     ) {
       return false;
     }
-    const corners = OBB3D.getCorners(obb);
-    for (let i = 0; i < 8; i++) {
-      if (!ConvexMesh.containsPoint(m, corners[i])) {
-        return false;
-      }
-    }
-    return true;
+    return obbAllCornersContain(obb, m, ConvexMesh.containsPoint);
   }
 
   /** Returns `true` if triangle `tri` is completely contained within convex mesh `m`. */
@@ -5323,7 +5346,7 @@ export class Collision3D {
 
   /** Returns `true` if convex mesh `m` and segment `seg` intersect or touch. */
   static convexMeshIntersectsSegment(m: ReadonlyConvexMesh, seg: ReadonlySegment3D): boolean {
-    return Collision3D.segmentIntersectConvexMesh(seg, m) !== null;
+    return Collision3D.segmentIntersectConvexMesh(seg, m, discardVec3) !== null;
   }
 
   /** Returns `true` if convex mesh `m` and capsule `cap` intersect or touch (3D GJK). */
@@ -5375,17 +5398,17 @@ export class Collision3D {
 
   /** Returns `true` if `ray` intersects convex mesh `m`. */
   static rayIntersectsConvexMesh(ray: ReadonlyRay3D, m: ReadonlyConvexMesh): boolean {
-    return Collision3D.rayIntersectConvexMesh(ray, m) !== null;
+    return Collision3D.rayIntersectConvexMesh(ray, m, discardVec3) !== null;
   }
 
   /** Returns `true` if segment `seg` intersects convex mesh `m`. */
   static segmentIntersectsConvexMesh(seg: ReadonlySegment3D, m: ReadonlyConvexMesh): boolean {
-    return Collision3D.segmentIntersectConvexMesh(seg, m) !== null;
+    return Collision3D.segmentIntersectConvexMesh(seg, m, discardVec3) !== null;
   }
 
   /** Returns `true` if infinite line `l` intersects convex mesh `m`. */
   static lineIntersectsConvexMesh(l: ReadonlyLine3D, m: ReadonlyConvexMesh): boolean {
-    return Collision3D.lineIntersectConvexMesh(l, m) !== null;
+    return Collision3D.lineIntersectConvexMesh(l, m, discardVec3) !== null;
   }
 
   /**
@@ -5729,7 +5752,7 @@ export class Collision3D {
     if (Mesh.isEmpty(m)) {
       return false;
     }
-    if (Collision3D.segmentIntersectMesh(seg, m) !== null) {
+    if (Collision3D.segmentIntersectMesh(seg, m, discardVec3) !== null) {
       return true;
     }
     return Mesh.containsPoint(m, seg.start);
@@ -5901,7 +5924,7 @@ export class Collision3D {
 
   /** Returns `true` if `ray` intersects any triangle of mesh `m`. */
   static rayIntersectsMesh(ray: ReadonlyRay3D, m: ReadonlyMesh): boolean {
-    return Collision3D.rayIntersectMesh(ray, m) !== null;
+    return Collision3D.rayIntersectMesh(ray, m, discardVec3) !== null;
   }
 
   /** Returns `true` if segment `seg` intersects or lies inside mesh `m`. */
@@ -5911,7 +5934,7 @@ export class Collision3D {
 
   /** Returns `true` if infinite line `l` intersects any triangle of mesh `m`. */
   static lineIntersectsMesh(l: ReadonlyLine3D, m: ReadonlyMesh): boolean {
-    return Collision3D.lineIntersectMesh(l, m) !== null;
+    return Collision3D.lineIntersectMesh(l, m, discardVec3) !== null;
   }
 
   /**

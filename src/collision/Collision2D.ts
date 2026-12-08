@@ -27,6 +27,31 @@ const EPSILON = 1e-12;
 const BEZIER_FLATNESS_SQ = 1e-10;
 const BEZIER_MAX_DEPTH = 14;
 
+/** Write-only discard sink for boolean `*Intersects*` wrappers (never read, never returned). */
+const discardVec2 = new Vec2();
+
+function pointToSegmentDistSq2D(
+  px: number,
+  py: number,
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+): number {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const lenSq = dx * dx + dy * dy;
+  let t = 0;
+  if (lenSq > 0) {
+    t = ((px - ax) * dx + (py - ay) * dy) / lenSq;
+    if (t < 0) t = 0;
+    else if (t > 1) t = 1;
+  }
+  const ex = px - (ax + dx * t);
+  const ey = py - (ay + dy * t);
+  return ex * ex + ey * ey;
+}
+
 function orientedCapsule2DToCapsule(cap: ReadonlyOrientedCapsule2D): ReadonlyCapsule2D {
   const ux = -Math.sin(cap.rotation) * cap.halfHeight;
   const uy = Math.cos(cap.rotation) * cap.halfHeight;
@@ -397,27 +422,14 @@ function segmentToSegmentDistanceSq2D(
   dx: number,
   dy: number,
 ): number {
-  if (segmentIntersect2D(ax, ay, bx, by, cx, cy, dx, dy) !== null) {
+  if (segmentIntersect2D(ax, ay, bx, by, cx, cy, dx, dy, discardVec2) !== null) {
     return 0;
   }
-  const d1 = Segment2D.distanceToPoint(
-    { start: { x: ax, y: ay }, end: { x: bx, y: by } },
-    { x: cx, y: cy },
-  );
-  const d2 = Segment2D.distanceToPoint(
-    { start: { x: ax, y: ay }, end: { x: bx, y: by } },
-    { x: dx, y: dy },
-  );
-  const d3 = Segment2D.distanceToPoint(
-    { start: { x: cx, y: cy }, end: { x: dx, y: dy } },
-    { x: ax, y: ay },
-  );
-  const d4 = Segment2D.distanceToPoint(
-    { start: { x: cx, y: cy }, end: { x: dx, y: dy } },
-    { x: bx, y: by },
-  );
-  const m = Math.min(d1, d2, d3, d4);
-  return m * m;
+  const d1 = pointToSegmentDistSq2D(cx, cy, ax, ay, bx, by);
+  const d2 = pointToSegmentDistSq2D(dx, dy, ax, ay, bx, by);
+  const d3 = pointToSegmentDistSq2D(ax, ay, cx, cy, dx, dy);
+  const d4 = pointToSegmentDistSq2D(bx, by, cx, cy, dx, dy);
+  return Math.min(d1, d2, d3, d4);
 }
 
 function pointOnSegment2D(
@@ -728,11 +740,11 @@ export class Collision2D {
       return false;
     }
     const rSq = c.radius * c.radius;
-    const d0 = Segment2D.distanceToPointSq({ start: t.a, end: t.b }, c.center);
+    const d0 = pointToSegmentDistSq2D(c.center.x, c.center.y, t.a.x, t.a.y, t.b.x, t.b.y);
     if (d0 < rSq) return false;
-    const d1 = Segment2D.distanceToPointSq({ start: t.b, end: t.c }, c.center);
+    const d1 = pointToSegmentDistSq2D(c.center.x, c.center.y, t.b.x, t.b.y, t.c.x, t.c.y);
     if (d1 < rSq) return false;
-    const d2 = Segment2D.distanceToPointSq({ start: t.c, end: t.a }, c.center);
+    const d2 = pointToSegmentDistSq2D(c.center.x, c.center.y, t.c.x, t.c.y, t.a.x, t.a.y);
     return d2 >= rSq;
   }
 
@@ -950,12 +962,12 @@ export class Collision2D {
 
   /** Returns `true` if ray `ray` intersects circle `c` (`false` if empty). */
   static rayIntersectsCircle(ray: ReadonlyRay2D, c: ReadonlyCircle): boolean {
-    return Collision2D.rayIntersectCircle(ray, c) !== null;
+    return Collision2D.rayIntersectCircle(ray, c, discardVec2) !== null;
   }
 
   /** Returns `true` if ray `ray` intersects box `r` (`false` if empty). */
   static rayIntersectsBox(ray: ReadonlyRay2D, r: ReadonlyBox2D): boolean {
-    return Collision2D.rayIntersectBox(ray, r) !== null;
+    return Collision2D.rayIntersectBox(ray, r, discardVec2) !== null;
   }
 
   /** Returns `true` if ray `ray` intersects line segment `s`. */
@@ -976,12 +988,12 @@ export class Collision2D {
 
   /** Returns `true` if ray `ray` intersects triangle `t`. */
   static rayIntersectsTriangle(ray: ReadonlyRay2D, t: ReadonlyTriangle2D): boolean {
-    return Collision2D.rayIntersectTriangle(ray, t) !== null;
+    return Collision2D.rayIntersectTriangle(ray, t, discardVec2) !== null;
   }
 
   /** Returns `true` if rays `a` and `b` intersect. */
   static rayIntersectsRay(a: ReadonlyRay2D, b: ReadonlyRay2D): boolean {
-    return Collision2D.rayIntersectRay(a, b) !== null;
+    return Collision2D.rayIntersectRay(a, b, discardVec2) !== null;
   }
 
   //////// Hit-point queries
@@ -1318,8 +1330,18 @@ export class Collision2D {
     if (cap.radius < 0 || c.radius < 0) {
       return false;
     }
-    const d = Segment2D.distanceToPoint({ start: cap.start, end: cap.end }, c.center);
-    return d <= cap.radius + c.radius;
+    const rSum = cap.radius + c.radius;
+    return (
+      pointToSegmentDistSq2D(
+        c.center.x,
+        c.center.y,
+        cap.start.x,
+        cap.start.y,
+        cap.end.x,
+        cap.end.y,
+      ) <=
+      rSum * rSum
+    );
   }
 
   /** Returns `true` if capsules `a` and `b` intersect. */
@@ -1569,17 +1591,17 @@ export class Collision2D {
 
   /** Returns `true` if `ray` intersects `cap`. */
   static rayIntersectsCapsule(ray: ReadonlyRay2D, cap: ReadonlyCapsule2D): boolean {
-    return Collision2D.rayIntersectCapsule(ray, cap) !== null;
+    return Collision2D.rayIntersectCapsule(ray, cap, discardVec2) !== null;
   }
 
   /** Returns `true` if `ray` intersects `e`. */
   static rayIntersectsEllipse(ray: ReadonlyRay2D, e: ReadonlyEllipse): boolean {
-    return Collision2D.rayIntersectEllipse(ray, e) !== null;
+    return Collision2D.rayIntersectEllipse(ray, e, discardVec2) !== null;
   }
 
   /** Returns `true` if `ray` intersects `poly`. */
   static rayIntersectsPolygon(ray: ReadonlyRay2D, poly: ReadonlyPolygon): boolean {
-    return Collision2D.rayIntersectPolygon(ray, poly) !== null;
+    return Collision2D.rayIntersectPolygon(ray, poly, discardVec2) !== null;
   }
 
   /** Computes the closest intersection point of `ray` with `cap` into `out`, or `null` if disjoint. */
@@ -1778,7 +1800,7 @@ export class Collision2D {
 
   /** Returns `true` if infinite lines `a` and `b` intersect (not parallel, or parallel and coincident). */
   static lineIntersectsLine(a: ReadonlyLine2D, b: ReadonlyLine2D): boolean {
-    return Collision2D.lineIntersectLine(a, b) !== null;
+    return Collision2D.lineIntersectLine(a, b, discardVec2) !== null;
   }
 
   /** Returns `true` if infinite line `l` intersects line segment `s`. */
@@ -1799,7 +1821,7 @@ export class Collision2D {
 
   /** Returns `true` if infinite line `l` intersects ray `ray`. */
   static lineIntersectsRay(l: ReadonlyLine2D, ray: ReadonlyRay2D): boolean {
-    return Collision2D.lineIntersectRay(l, ray) !== null;
+    return Collision2D.lineIntersectRay(l, ray, discardVec2) !== null;
   }
 
   /** Returns `true` if infinite line `l` intersects circle `c` (`false` if empty). */
@@ -1812,27 +1834,27 @@ export class Collision2D {
 
   /** Returns `true` if infinite line `l` intersects box `r` (`false` if empty). */
   static lineIntersectsBox(l: ReadonlyLine2D, r: ReadonlyBox2D): boolean {
-    return Collision2D.lineIntersectBox(l, r) !== null;
+    return Collision2D.lineIntersectBox(l, r, discardVec2) !== null;
   }
 
   /** Returns `true` if infinite line `l` intersects triangle `t`. */
   static lineIntersectsTriangle(l: ReadonlyLine2D, t: ReadonlyTriangle2D): boolean {
-    return Collision2D.lineIntersectTriangle(l, t) !== null;
+    return Collision2D.lineIntersectTriangle(l, t, discardVec2) !== null;
   }
 
   /** Returns `true` if infinite line `l` intersects capsule `cap` (`false` if empty). */
   static lineIntersectsCapsule(l: ReadonlyLine2D, cap: ReadonlyCapsule2D): boolean {
-    return Collision2D.lineIntersectCapsule(l, cap) !== null;
+    return Collision2D.lineIntersectCapsule(l, cap, discardVec2) !== null;
   }
 
   /** Returns `true` if infinite line `l` intersects ellipse `e` (`false` if empty). */
   static lineIntersectsEllipse(l: ReadonlyLine2D, e: ReadonlyEllipse): boolean {
-    return Collision2D.lineIntersectEllipse(l, e) !== null;
+    return Collision2D.lineIntersectEllipse(l, e, discardVec2) !== null;
   }
 
   /** Returns `true` if infinite line `l` intersects polygon `poly`. */
   static lineIntersectsPolygon(l: ReadonlyLine2D, poly: ReadonlyPolygon): boolean {
-    return Collision2D.lineIntersectPolygon(l, poly) !== null;
+    return Collision2D.lineIntersectPolygon(l, poly, discardVec2) !== null;
   }
 
   /**
@@ -2572,12 +2594,12 @@ export class Collision2D {
 
   /** Returns `true` if `ray` intersects `obb`. */
   static rayIntersectsOBB(ray: ReadonlyRay2D, obb: ReadonlyOBB2D): boolean {
-    return Collision2D.rayIntersectOBB(ray, obb) !== null;
+    return Collision2D.rayIntersectOBB(ray, obb, discardVec2) !== null;
   }
 
   /** Returns `true` if infinite line `l` intersects `obb`. */
   static lineIntersectsOBB(l: ReadonlyLine2D, obb: ReadonlyOBB2D): boolean {
-    return Collision2D.lineIntersectOBB(l, obb) !== null;
+    return Collision2D.lineIntersectOBB(l, obb, discardVec2) !== null;
   }
 
   /**
@@ -3090,7 +3112,7 @@ export class Collision2D {
 
   /** Returns `true` if Bézier curve `b` intersects line segment `s`. */
   static bezierIntersectsSegment(b: ReadonlyBezier2D, s: ReadonlySegment2D): boolean {
-    return Collision2D.segmentIntersectBezier(s, b) !== null;
+    return Collision2D.segmentIntersectBezier(s, b, discardVec2) !== null;
   }
 
   /** Returns `true` if Bézier curve `b` intersects circle `c`. */
@@ -3209,12 +3231,12 @@ export class Collision2D {
 
   /** Returns `true` if `ray` intersects Bézier curve `b`. */
   static rayIntersectsBezier(ray: ReadonlyRay2D, b: ReadonlyBezier2D): boolean {
-    return Collision2D.rayIntersectBezier(ray, b) !== null;
+    return Collision2D.rayIntersectBezier(ray, b, discardVec2) !== null;
   }
 
   /** Returns `true` if infinite line `l` intersects Bézier curve `b`. */
   static lineIntersectsBezier(l: ReadonlyLine2D, b: ReadonlyBezier2D): boolean {
-    return Collision2D.lineIntersectBezier(l, b) !== null;
+    return Collision2D.lineIntersectBezier(l, b, discardVec2) !== null;
   }
 
   /**
