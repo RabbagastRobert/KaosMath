@@ -384,7 +384,7 @@ export class Transform2D implements Transform2DLike {
   }
 
   /** Converts this transform to a 4x4 column-major matrix (`z` translation optional, `sz = 1`) into `out`. */
-  toMat4(out = new Mat4(), z = 0): Mat4 {
+  toMat4(z = 0, out = new Mat4()): Mat4 {
     const c = Math.cos(this.rotation);
     const s = Math.sin(this.rotation);
     const sx = this.scale.x;
@@ -758,7 +758,7 @@ export class Transform2D implements Transform2DLike {
   }
 
   /** Converts `t` to a `Mat4` into `out`. */
-  static toMat4(t: ReadonlyTransform2D, out = new Mat4(), z = 0): Mat4 {
+  static toMat4(t: ReadonlyTransform2D, z = 0, out = new Mat4()): Mat4 {
     const c = Math.cos(t.rotation);
     const s = Math.sin(t.rotation);
     const sx = t.scale.x;

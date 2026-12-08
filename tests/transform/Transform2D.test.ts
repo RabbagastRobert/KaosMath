@@ -213,8 +213,8 @@ describe("Transform2D", () => {
       const expectedMat4 = Mat4.fromTranslation(7, -2, 5)
         .rotateZ(0.6)
         .scaleBy({ x: 3, y: 0.5, z: 1 });
-      expect(t.toMat4(new Mat4(), 5).approxEquals(expectedMat4)).toBe(true);
-      expect(Transform2D.toMat4(t, new Mat4(), 5).approxEquals(expectedMat4)).toBe(true);
+      expect(t.toMat4(5, new Mat4()).approxEquals(expectedMat4)).toBe(true);
+      expect(Transform2D.toMat4(t, 5, new Mat4()).approxEquals(expectedMat4)).toBe(true);
     });
 
     it("decomposes Mat3 via fromMat3 including reflections and zero scale", () => {

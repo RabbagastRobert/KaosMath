@@ -493,8 +493,8 @@ export class Bezier2D implements Bezier2DLike {
   }
 
   /** Evaluates the point at arc-length distance `s` along this curve into `out`. */
-  atArcLength(s: number, out = new Vec2(), steps = 16): Vec2 {
-    return Bezier2D.atArcLength(this, s, out, steps);
+  atArcLength(s: number, steps = 16, out = new Vec2()): Vec2 {
+    return Bezier2D.atArcLength(this, s, steps, out);
   }
 
   /** Writes the exact tight axis-aligned bounding box of this curve into `out`. */
@@ -637,8 +637,8 @@ export class Bezier2D implements Bezier2DLike {
   }
 
   /** Writes the closest point on this curve to `p` into `out`. */
-  closestPointToPoint(p: ReadonlyVec2, out = new Vec2(), samples = 32): Vec2 {
-    return Bezier2D.closestPointToPoint(this, p, out, samples);
+  closestPointToPoint(p: ReadonlyVec2, samples = 32, out = new Vec2()): Vec2 {
+    return Bezier2D.closestPointToPoint(this, p, samples, out);
   }
 
   /** Returns the squared Euclidean distance from this curve to `p`. */
@@ -828,7 +828,7 @@ export class Bezier2D implements Bezier2DLike {
   }
 
   /** Evaluates the point at arc-length distance `s` along `b` into `out`. */
-  static atArcLength(b: ReadonlyBezier2D, s: number, out = new Vec2(), steps = 16): Vec2 {
+  static atArcLength(b: ReadonlyBezier2D, s: number, steps = 16, out = new Vec2()): Vec2 {
     const t = Bezier2D.arcLengthToParameter(b, s, steps);
     return Bezier2D.at(b, t, out);
   }
@@ -961,8 +961,8 @@ export class Bezier2D implements Bezier2DLike {
   static closestPointToPoint(
     b: ReadonlyBezier2D,
     p: ReadonlyVec2,
-    out = new Vec2(),
     samples = 32,
+    out = new Vec2(),
   ): Vec2 {
     const t = Bezier2D.closestPointToPointParameter(b, p, samples);
     return Bezier2D.at(b, t, out);

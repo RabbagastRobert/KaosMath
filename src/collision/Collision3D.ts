@@ -5009,7 +5009,7 @@ export class Collision3D {
     b: ReadonlyBezier3D,
     epsilon = Bezier3D.EPSILON,
   ): boolean {
-    return Collision3D.rayIntersectBezier(ray, b, discardVec3, epsilon) !== null;
+    return Collision3D.rayIntersectBezier(ray, b, epsilon, discardVec3) !== null;
   }
 
   /** Returns `true` if segment `seg` comes within `epsilon` of Bézier curve `b`. */
@@ -5018,7 +5018,7 @@ export class Collision3D {
     b: ReadonlyBezier3D,
     epsilon = Bezier3D.EPSILON,
   ): boolean {
-    return Collision3D.segmentIntersectBezier(seg, b, discardVec3, epsilon) !== null;
+    return Collision3D.segmentIntersectBezier(seg, b, epsilon, discardVec3) !== null;
   }
 
   /** Returns `true` if infinite line `l` comes within `epsilon` of Bézier curve `b`. */
@@ -5027,7 +5027,7 @@ export class Collision3D {
     b: ReadonlyBezier3D,
     epsilon = Bezier3D.EPSILON,
   ): boolean {
-    return Collision3D.lineIntersectBezier(l, b, discardVec3, epsilon) !== null;
+    return Collision3D.lineIntersectBezier(l, b, epsilon, discardVec3) !== null;
   }
 
   /**
@@ -5037,8 +5037,8 @@ export class Collision3D {
   static rayIntersectBezier(
     ray: ReadonlyRay3D,
     b: ReadonlyBezier3D,
-    out = new Vec3(),
     epsilon = Bezier3D.EPSILON,
+    out = new Vec3(),
   ): Vec3 | null {
     return linearIntersectBezier3D(
       ray.origin.x,
@@ -5062,8 +5062,8 @@ export class Collision3D {
   static segmentIntersectBezier(
     seg: ReadonlySegment3D,
     b: ReadonlyBezier3D,
-    out = new Vec3(),
     epsilon = Bezier3D.EPSILON,
+    out = new Vec3(),
   ): Vec3 | null {
     return linearIntersectBezier3D(
       seg.start.x,
@@ -5087,8 +5087,8 @@ export class Collision3D {
   static lineIntersectBezier(
     l: ReadonlyLine3D,
     b: ReadonlyBezier3D,
-    out = new Vec3(),
     epsilon = Bezier3D.EPSILON,
+    out = new Vec3(),
   ): Vec3 | null {
     return linearIntersectBezier3D(
       l.origin.x,

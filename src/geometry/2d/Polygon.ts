@@ -215,8 +215,9 @@ export class Polygon implements PolygonLike {
    * Reads `count` 2D vertices (`[x0, y0, x1, y1, ...]`) from an interleaved array/TypedArray
    * starting at `offset`. If `count` is omitted, reads `(array.length - offset) >> 1` vertices.
    */
-  fromArray(array: ArrayLike<number>, count?: number, offset = 0): this {
-    const numVerts = count ?? Math.max(0, Math.floor((array.length - offset) / 2));
+  fromArray(array: ArrayLike<number>, offset = 0, count?: number): this {
+    const avail = Math.max(0, Math.floor((array.length - offset) / 2));
+    const numVerts = count === undefined ? avail : Math.max(0, Math.min(count, avail));
     this.vertices.length = numVerts;
     for (let i = 0; i < numVerts; i++) {
       const idx = offset + i * 2;
@@ -622,11 +623,11 @@ export class Polygon implements PolygonLike {
   /** Reads `count` 2D vertices from an interleaved array/TypedArray starting at `offset` into `out`. */
   static fromArray(
     array: ArrayLike<number>,
-    count?: number,
     offset = 0,
+    count?: number,
     out = new Polygon(),
   ): Polygon {
-    return out.fromArray(array, count, offset);
+    return out.fromArray(array, offset, count);
   }
 
   //////// Static operations (non-mutating, optional `out` target)
