@@ -33,12 +33,67 @@ function setNormalizedPlane(p: Plane, nx: number, ny: number, nz: number, c: num
   const len = Math.hypot(nx, ny, nz);
   if (len === 0) {
     p.normal.set(0, 0, 0);
-    p.constant = c;
+    // An infinite far plane has zero normal and strictly negative constant (always inside: d = -Infinity).
+    p.constant = c < 0 ? Number.NEGATIVE_INFINITY : c;
     return;
   }
   const inv = 1 / len;
   p.normal.set(nx * inv, ny * inv, nz * inv);
   p.constant = c * inv;
+}
+
+function isInfiniteFarPlane(far: ReadonlyPlane): boolean {
+  return (
+    far.normal.x === 0 &&
+    far.normal.y === 0 &&
+    far.normal.z === 0 &&
+    far.constant === Number.NEGATIVE_INFINITY
+  );
+}
+
+function projectInfiniteCorner(
+  p1: ReadonlyPlane,
+  p2: ReadonlyPlane,
+  near: ReadonlyPlane,
+  nearCorner: ReadonlyVec3,
+  out: Vec3,
+): Vec3 {
+  const n1 = p1.normal;
+  const n2 = p2.normal;
+  let dx = n1.y * n2.z - n1.z * n2.y;
+  let dy = n1.z * n2.x - n1.x * n2.z;
+  let dz = n1.x * n2.y - n1.y * n2.x;
+  const len = Math.hypot(dx, dy, dz);
+  if (len <= DET_EPS) {
+    return out.set(nearCorner.x, nearCorner.y, nearCorner.z);
+  }
+  const invLen = 1 / len;
+  dx *= invLen;
+  dy *= invLen;
+  dz *= invLen;
+  // Outward near normal points behind the camera; forward into frustum has dot < 0.
+  if (dx * near.normal.x + dy * near.normal.y + dz * near.normal.z > 0) {
+    dx = -dx;
+    dy = -dy;
+    dz = -dz;
+  }
+  return out.set(
+    Math.abs(dx) <= DET_EPS
+      ? nearCorner.x
+      : dx > 0
+        ? Number.POSITIVE_INFINITY
+        : Number.NEGATIVE_INFINITY,
+    Math.abs(dy) <= DET_EPS
+      ? nearCorner.y
+      : dy > 0
+        ? Number.POSITIVE_INFINITY
+        : Number.NEGATIVE_INFINITY,
+    Math.abs(dz) <= DET_EPS
+      ? nearCorner.z
+      : dz > 0
+        ? Number.POSITIVE_INFINITY
+        : Number.NEGATIVE_INFINITY,
+  );
 }
 
 function intersectThreePlanes(
@@ -272,11 +327,34 @@ export class Frustum implements FrustumLike {
     return this;
   }
 
+  /**
+   * Extracts the 6 outward-facing unit planes from a view-projection (or projection) matrix `m`
+   * using reversed-Z clip-space depth `z in [0, 1]` (`near -> 1`, `far -> 0`, Gribb-Hartmann method).
+   */
+  fromMat4ReversedZO(m: ReadonlyMat4): this {
+    setNormalizedPlane(this.left, -m.m00 - m.m30, -m.m01 - m.m31, -m.m02 - m.m32, -m.m03 - m.m33);
+    setNormalizedPlane(this.right, m.m00 - m.m30, m.m01 - m.m31, m.m02 - m.m32, m.m03 - m.m33);
+    setNormalizedPlane(this.bottom, -m.m10 - m.m30, -m.m11 - m.m31, -m.m12 - m.m32, -m.m13 - m.m33);
+    setNormalizedPlane(this.top, m.m10 - m.m30, m.m11 - m.m31, m.m12 - m.m32, m.m13 - m.m33);
+    setNormalizedPlane(this.near, m.m20 - m.m30, m.m21 - m.m31, m.m22 - m.m32, m.m23 - m.m33);
+    setNormalizedPlane(this.far, -m.m20, -m.m21, -m.m22, -m.m23);
+    return this;
+  }
+
+  /** Returns `true` if this frustum has an infinite far plane (`far.normal = (0,0,0), far.constant = -Infinity`). */
+  hasInfiniteFar(): boolean {
+    return Frustum.hasInfiniteFar(this);
+  }
+
   //////// Derived geometry & transforms
 
   /**
    * Computes the 8 corners of this frustum via triple-plane intersections in order:
    * `[nearBL, nearBR, nearTR, nearTL, farBL, farBR, farTR, farTL]`.
+   *
+   * When `hasInfiniteFar()` is `true`, pass a finite `maxFarDistance` (depth beyond the near plane)
+   * to cap the 4 far corners on a parallel plane; otherwise far corners project to `±Infinity` along
+   * their respective corner rays.
    */
   getCorners(
     out: [Vec3, Vec3, Vec3, Vec3, Vec3, Vec3, Vec3, Vec3] = [
@@ -289,13 +367,17 @@ export class Frustum implements FrustumLike {
       new Vec3(),
       new Vec3(),
     ],
+    maxFarDistance?: number,
   ): [Vec3, Vec3, Vec3, Vec3, Vec3, Vec3, Vec3, Vec3] {
-    return Frustum.getCorners(this, out);
+    return Frustum.getCorners(this, out, maxFarDistance);
   }
 
-  /** Writes the axis-aligned bounding `Box3D` enclosing all 8 frustum corners into `out`. */
-  getBounds(out = new Box3D()): Box3D {
-    return Frustum.getBounds(this, out);
+  /**
+   * Writes the axis-aligned bounding `Box3D` enclosing all 8 frustum corners into `out`.
+   * For infinite-far frustums, pass a finite `maxFarDistance` to cap the far plane depth.
+   */
+  getBounds(out = new Box3D(), maxFarDistance?: number): Box3D {
+    return Frustum.getBounds(this, out, maxFarDistance);
   }
 
   /** Translates all 6 planes by `offset`. */
@@ -387,6 +469,16 @@ export class Frustum implements FrustumLike {
     return out.fromMat4ZO(m);
   }
 
+  /** Extracts a frustum from a reversed-Z `Mat4` (`near -> 1`, `far -> 0`) into `out`. */
+  static fromMat4ReversedZO(m: ReadonlyMat4, out = new Frustum()): Frustum {
+    return out.fromMat4ReversedZO(m);
+  }
+
+  /** Returns `true` if `f` has an infinite far plane. */
+  static hasInfiniteFar(f: ReadonlyFrustum): boolean {
+    return isInfiniteFarPlane(f.far);
+  }
+
   /** Reads 24 numbers from `array` starting at `offset` into `out`. */
   static fromArray(array: ArrayLike<number>, offset = 0, out = new Frustum()): Frustum {
     return out.fromArray(array, offset);
@@ -411,7 +503,11 @@ export class Frustum implements FrustumLike {
     return out.copy(f).transformByMat4(m);
   }
 
-  /** Computes the 8 corners of `f` into `out`. */
+  /**
+   * Computes the 8 corners of `f` into `out`.
+   * For infinite-far frustums, pass a finite `maxFarDistance` (depth beyond the near plane)
+   * to cap far corners on a parallel plane; otherwise far corners project to `±Infinity`.
+   */
   static getCorners(
     f: ReadonlyFrustum,
     out: [Vec3, Vec3, Vec3, Vec3, Vec3, Vec3, Vec3, Vec3] = [
@@ -424,22 +520,75 @@ export class Frustum implements FrustumLike {
       new Vec3(),
       new Vec3(),
     ],
+    maxFarDistance?: number,
   ): [Vec3, Vec3, Vec3, Vec3, Vec3, Vec3, Vec3, Vec3] {
     intersectThreePlanes(f.left, f.bottom, f.near, out[0]);
     intersectThreePlanes(f.right, f.bottom, f.near, out[1]);
     intersectThreePlanes(f.right, f.top, f.near, out[2]);
     intersectThreePlanes(f.left, f.top, f.near, out[3]);
-    intersectThreePlanes(f.left, f.bottom, f.far, out[4]);
-    intersectThreePlanes(f.right, f.bottom, f.far, out[5]);
-    intersectThreePlanes(f.right, f.top, f.far, out[6]);
-    intersectThreePlanes(f.left, f.top, f.far, out[7]);
+
+    if (isInfiniteFarPlane(f.far)) {
+      if (maxFarDistance !== undefined && Number.isFinite(maxFarDistance)) {
+        const capPlane: ReadonlyPlane = {
+          normal: { x: -f.near.normal.x, y: -f.near.normal.y, z: -f.near.normal.z },
+          constant: -f.near.constant - maxFarDistance,
+        };
+        intersectThreePlanes(f.left, f.bottom, capPlane, out[4]);
+        intersectThreePlanes(f.right, f.bottom, capPlane, out[5]);
+        intersectThreePlanes(f.right, f.top, capPlane, out[6]);
+        intersectThreePlanes(f.left, f.top, capPlane, out[7]);
+      } else {
+        projectInfiniteCorner(f.left, f.bottom, f.near, out[0], out[4]);
+        projectInfiniteCorner(f.right, f.bottom, f.near, out[1], out[5]);
+        projectInfiniteCorner(f.right, f.top, f.near, out[2], out[6]);
+        projectInfiniteCorner(f.left, f.top, f.near, out[3], out[7]);
+      }
+    } else {
+      intersectThreePlanes(f.left, f.bottom, f.far, out[4]);
+      intersectThreePlanes(f.right, f.bottom, f.far, out[5]);
+      intersectThreePlanes(f.right, f.top, f.far, out[6]);
+      intersectThreePlanes(f.left, f.top, f.far, out[7]);
+    }
     return out;
   }
 
-  /** Writes the axis-aligned bounding `Box3D` of `f`'s 8 corners into `out`. */
-  static getBounds(f: ReadonlyFrustum, out = new Box3D()): Box3D {
-    const corners = Frustum.getCorners(f);
-    return out.fromPoints(corners);
+  /**
+   * Writes the axis-aligned bounding `Box3D` of `f`'s 8 corners into `out`.
+   * For infinite-far frustums, pass a finite `maxFarDistance` to cap the far plane depth.
+   */
+  static getBounds(f: ReadonlyFrustum, out = new Box3D(), maxFarDistance?: number): Box3D {
+    out.makeEmpty();
+    const corner = new Vec3();
+    const farCorner = new Vec3();
+    const infFar = isInfiniteFarPlane(f.far);
+    const hasCap = infFar && maxFarDistance !== undefined && Number.isFinite(maxFarDistance);
+    const capPlane: ReadonlyPlane | null = hasCap
+      ? {
+          normal: { x: -f.near.normal.x, y: -f.near.normal.y, z: -f.near.normal.z },
+          constant: -f.near.constant - maxFarDistance,
+        }
+      : null;
+
+    const addPair = (p1: ReadonlyPlane, p2: ReadonlyPlane): void => {
+      intersectThreePlanes(p1, p2, f.near, corner);
+      out.expandByPoint(corner);
+      if (infFar) {
+        if (capPlane !== null) {
+          intersectThreePlanes(p1, p2, capPlane, farCorner);
+        } else {
+          projectInfiniteCorner(p1, p2, f.near, corner, farCorner);
+        }
+      } else {
+        intersectThreePlanes(p1, p2, f.far, farCorner);
+      }
+      out.expandByPoint(farCorner);
+    };
+
+    addPair(f.left, f.bottom);
+    addPair(f.right, f.bottom);
+    addPair(f.right, f.top);
+    addPair(f.left, f.top);
+    return out;
   }
 
   /** Returns the maximum signed plane distance across all 6 outward planes of `f` to `p`. */
