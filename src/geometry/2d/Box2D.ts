@@ -29,6 +29,8 @@ export class Box2D implements Box2DLike {
 
   /** Default epsilon for approximate floating-point comparisons. */
   static readonly EPSILON = 1e-6;
+  /** Number of scalar components written by `toArray()` / read by `fromArray()`. */
+  static readonly STRIDE = 4;
 
   /** Frozen zero-area box at the origin (`min = (0, 0)`, `max = (0, 0)`). */
   static readonly ZERO: ReadonlyBox2D = (() => {
@@ -48,8 +50,8 @@ export class Box2D implements Box2DLike {
 
   //////// Properties
 
-  min: Vec2;
-  max: Vec2;
+  readonly min: Vec2;
+  readonly max: Vec2;
 
   //////// Constructor
 

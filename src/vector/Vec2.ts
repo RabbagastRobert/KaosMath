@@ -20,6 +20,8 @@ export class Vec2 implements Vec2Like {
 
   /** Default epsilon for approximate floating-point comparisons. */
   static readonly EPSILON = 1e-6;
+  /** Number of scalar components written by `toArray()` / read by `fromArray()`. */
+  static readonly STRIDE = 2;
 
   /** Frozen `(0, 0)` vector. */
   static readonly ZERO: ReadonlyVec2 = Object.freeze(new Vec2(0, 0));

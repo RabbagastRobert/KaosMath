@@ -35,6 +35,8 @@ export class Cone implements ConeLike {
 
   /** Default epsilon for approximate floating-point comparisons. */
   static readonly EPSILON = 1e-6;
+  /** Number of scalar components written by `toArray()` / read by `fromArray()`. */
+  static readonly STRIDE = 8;
 
   /** Frozen zero-size cone at the origin (`apex = (0, 0, 0)`, `direction = (0, -1, 0)`, `height = 0`, `radius = 0`). */
   static readonly ZERO: ReadonlyCone = (() => {
@@ -54,8 +56,8 @@ export class Cone implements ConeLike {
 
   //////// Properties
 
-  apex: Vec3;
-  direction: Vec3;
+  readonly apex: Vec3;
+  readonly direction: Vec3;
   height: number;
   radius: number;
 

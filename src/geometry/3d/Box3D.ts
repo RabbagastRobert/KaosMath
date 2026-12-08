@@ -29,6 +29,8 @@ export class Box3D implements Box3DLike {
 
   /** Default epsilon for approximate floating-point comparisons. */
   static readonly EPSILON = 1e-6;
+  /** Number of scalar components written by `toArray()` / read by `fromArray()`. */
+  static readonly STRIDE = 6;
 
   /** Frozen zero-volume box at the origin (`min = (0, 0, 0)`, `max = (0, 0, 0)`). */
   static readonly ZERO: ReadonlyBox3D = (() => {
@@ -48,8 +50,8 @@ export class Box3D implements Box3DLike {
 
   //////// Properties
 
-  min: Vec3;
-  max: Vec3;
+  readonly min: Vec3;
+  readonly max: Vec3;
 
   //////// Constructor
 

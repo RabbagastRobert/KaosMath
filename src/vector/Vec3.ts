@@ -22,6 +22,8 @@ export class Vec3 implements Vec3Like {
 
   /** Default epsilon for approximate floating-point comparisons. */
   static readonly EPSILON = 1e-6;
+  /** Number of scalar components written by `toArray()` / read by `fromArray()`. */
+  static readonly STRIDE = 3;
 
   /** Frozen `(0, 0, 0)` vector. */
   static readonly ZERO: ReadonlyVec3 = Object.freeze(new Vec3(0, 0, 0));

@@ -30,6 +30,8 @@ export class Circle implements CircleLike {
 
   /** Default epsilon for approximate floating-point comparisons. */
   static readonly EPSILON = 1e-6;
+  /** Number of scalar components written by `toArray()` / read by `fromArray()`. */
+  static readonly STRIDE = 3;
 
   /** Frozen zero-radius circle at the origin (`center = (0, 0)`, `radius = 0`). */
   static readonly ZERO: ReadonlyCircle = (() => {
@@ -47,7 +49,7 @@ export class Circle implements CircleLike {
 
   //////// Properties
 
-  center: Vec2;
+  readonly center: Vec2;
   radius: number;
 
   //////// Constructor

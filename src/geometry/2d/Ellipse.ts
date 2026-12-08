@@ -130,6 +130,8 @@ export class Ellipse implements EllipseLike {
 
   /** Default epsilon for approximate floating-point comparisons. */
   static readonly EPSILON = 1e-6;
+  /** Number of scalar components written by `toArray()` / read by `fromArray()`. */
+  static readonly STRIDE = 5;
 
   /** Frozen zero-size ellipse at the origin (`center = (0, 0)`, `radiusX = 0`, `radiusY = 0`, `rotation = 0`). */
   static readonly ZERO: ReadonlyEllipse = (() => {
@@ -147,7 +149,7 @@ export class Ellipse implements EllipseLike {
 
   //////// Properties
 
-  center: Vec2;
+  readonly center: Vec2;
   radiusX: number;
   radiusY: number;
   rotation: number;

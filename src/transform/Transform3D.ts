@@ -31,6 +31,8 @@ export class Transform3D implements Transform3DLike {
 
   /** Default epsilon for approximate floating-point comparisons. */
   static readonly EPSILON = 1e-6;
+  /** Number of scalar components written by `toArray()` / read by `fromArray()`. */
+  static readonly STRIDE = 10;
 
   /** Frozen identity transform (`position = (0, 0, 0)`, `rotation = (0, 0, 0, 1)`, `scale = (1, 1, 1)`). */
   static readonly IDENTITY: ReadonlyTransform3D = (() => {
@@ -43,9 +45,9 @@ export class Transform3D implements Transform3DLike {
 
   //////// Properties
 
-  position: Vec3;
-  rotation: Quat;
-  scale: Vec3;
+  readonly position: Vec3;
+  readonly rotation: Quat;
+  readonly scale: Vec3;
 
   //////// Constructor
 

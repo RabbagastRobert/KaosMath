@@ -28,6 +28,8 @@ export class Plane implements PlaneLike {
 
   /** Default epsilon for approximate floating-point comparisons. */
   static readonly EPSILON = 1e-6;
+  /** Number of scalar components written by `toArray()` / read by `fromArray()`. */
+  static readonly STRIDE = 4;
 
   /** Frozen XY plane at the origin (`normal = (0, 0, 1)`, `constant = 0`). */
   static readonly XY: ReadonlyPlane = (() => {
@@ -52,7 +54,7 @@ export class Plane implements PlaneLike {
 
   //////// Properties
 
-  normal: Vec3;
+  readonly normal: Vec3;
   constant: number;
 
   //////// Constructor

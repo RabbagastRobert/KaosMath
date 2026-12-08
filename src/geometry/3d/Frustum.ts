@@ -220,6 +220,8 @@ export class Frustum implements FrustumLike {
 
   /** Default epsilon for approximate floating-point comparisons. */
   static readonly EPSILON = 1e-6;
+  /** Number of scalar components written by `toArray()` / read by `fromArray()`. */
+  static readonly STRIDE = 24;
 
   /** Frozen unit cube frustum spanning `[-1, 1]^3` with outward-pointing unit normals. */
   static readonly UNIT: ReadonlyFrustum = (() => {
@@ -248,12 +250,12 @@ export class Frustum implements FrustumLike {
 
   //////// Properties
 
-  left: Plane;
-  right: Plane;
-  bottom: Plane;
-  top: Plane;
-  near: Plane;
-  far: Plane;
+  readonly left: Plane;
+  readonly right: Plane;
+  readonly bottom: Plane;
+  readonly top: Plane;
+  readonly near: Plane;
+  readonly far: Plane;
 
   //////// Constructor
 

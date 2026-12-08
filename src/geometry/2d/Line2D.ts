@@ -29,6 +29,8 @@ export class Line2D implements Line2DLike {
 
   /** Default epsilon for approximate floating-point comparisons. */
   static readonly EPSILON = 1e-6;
+  /** Number of scalar components written by `toArray()` / read by `fromArray()`. */
+  static readonly STRIDE = 4;
 
   /** Frozen infinite line through the origin along `+X` (`origin = (0, 0)`, `direction = (1, 0)`). */
   static readonly UNIT_X: ReadonlyLine2D = (() => {
@@ -48,8 +50,8 @@ export class Line2D implements Line2DLike {
 
   //////// Properties
 
-  origin: Vec2;
-  direction: Vec2;
+  readonly origin: Vec2;
+  readonly direction: Vec2;
 
   //////// Constructor
 

@@ -24,6 +24,8 @@ export class Segment2D implements Segment2DLike {
 
   /** Default epsilon for approximate floating-point comparisons. */
   static readonly EPSILON = 1e-6;
+  /** Number of scalar components written by `toArray()` / read by `fromArray()`. */
+  static readonly STRIDE = 4;
 
   /** Frozen zero-length line segment at the origin (`start = (0, 0)`, `end = (0, 0)`). */
   static readonly ZERO: ReadonlySegment2D = (() => {
@@ -43,8 +45,8 @@ export class Segment2D implements Segment2DLike {
 
   //////// Properties
 
-  start: Vec2;
-  end: Vec2;
+  readonly start: Vec2;
+  readonly end: Vec2;
 
   //////// Constructor
 

@@ -119,6 +119,8 @@ export class OrientedCapsule3D implements OrientedCapsule3DLike {
 
   /** Default epsilon for approximate floating-point comparisons. */
   static readonly EPSILON = 1e-6;
+  /** Number of scalar components written by `toArray()` / read by `fromArray()`. */
+  static readonly STRIDE = 9;
 
   /** Frozen zero-size capsule at the origin (`center = (0, 0, 0)`, `halfHeight = 0`, `radius = 0`, `rotation = (0, 0, 0, 1)`). */
   static readonly ZERO: ReadonlyOrientedCapsule3D = (() => {
@@ -138,10 +140,10 @@ export class OrientedCapsule3D implements OrientedCapsule3DLike {
 
   //////// Properties
 
-  center: Vec3;
+  readonly center: Vec3;
   halfHeight: number;
   radius: number;
-  rotation: Quat;
+  readonly rotation: Quat;
 
   //////// Constructor
 

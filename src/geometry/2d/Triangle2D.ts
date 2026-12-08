@@ -29,6 +29,8 @@ export class Triangle2D implements Triangle2DLike {
 
   /** Default epsilon for approximate floating-point comparisons. */
   static readonly EPSILON = 1e-6;
+  /** Number of scalar components written by `toArray()` / read by `fromArray()`. */
+  static readonly STRIDE = 6;
 
   /** Frozen degenerate triangle at the origin (`a = b = c = (0, 0)`). */
   static readonly ZERO: ReadonlyTriangle2D = (() => {
@@ -50,9 +52,9 @@ export class Triangle2D implements Triangle2DLike {
 
   //////// Properties
 
-  a: Vec2;
-  b: Vec2;
-  c: Vec2;
+  readonly a: Vec2;
+  readonly b: Vec2;
+  readonly c: Vec2;
 
   //////// Constructor
 

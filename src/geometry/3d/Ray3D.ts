@@ -26,6 +26,8 @@ export class Ray3D implements Ray3DLike {
 
   /** Default epsilon for approximate floating-point comparisons. */
   static readonly EPSILON = 1e-6;
+  /** Number of scalar components written by `toArray()` / read by `fromArray()`. */
+  static readonly STRIDE = 6;
 
   /** Frozen ray at the origin pointing forward along `-Z` (`origin = (0, 0, 0)`, `direction = (0, 0, -1)`). */
   static readonly FORWARD: ReadonlyRay3D = (() => {
@@ -61,8 +63,8 @@ export class Ray3D implements Ray3DLike {
 
   //////// Properties
 
-  origin: Vec3;
-  direction: Vec3;
+  readonly origin: Vec3;
+  readonly direction: Vec3;
 
   //////// Constructor
 

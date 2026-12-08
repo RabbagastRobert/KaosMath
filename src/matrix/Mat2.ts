@@ -35,6 +35,8 @@ export class Mat2 implements Mat2Like {
 
   /** Default epsilon for approximate floating-point comparisons. */
   static readonly EPSILON = 1e-6;
+  /** Number of scalar components written by `toArray()` / read by `fromArray()`. */
+  static readonly STRIDE = 4;
 
   /** Frozen 2x2 identity matrix. */
   static readonly IDENTITY: ReadonlyMat2 = Object.freeze(new Mat2(1, 0, 0, 1));

@@ -30,6 +30,8 @@ export class Triangle3D implements Triangle3DLike {
 
   /** Default epsilon for approximate floating-point comparisons. */
   static readonly EPSILON = 1e-6;
+  /** Number of scalar components written by `toArray()` / read by `fromArray()`. */
+  static readonly STRIDE = 9;
 
   /** Frozen degenerate triangle at the origin (`a = b = c = (0, 0, 0)`). */
   static readonly ZERO: ReadonlyTriangle3D = (() => {
@@ -51,9 +53,9 @@ export class Triangle3D implements Triangle3DLike {
 
   //////// Properties
 
-  a: Vec3;
-  b: Vec3;
-  c: Vec3;
+  readonly a: Vec3;
+  readonly b: Vec3;
+  readonly c: Vec3;
 
   //////// Constructor
 

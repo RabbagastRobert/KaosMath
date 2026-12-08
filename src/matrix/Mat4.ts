@@ -67,6 +67,8 @@ export class Mat4 implements Mat4Like {
 
   /** Default epsilon for approximate floating-point comparisons. */
   static readonly EPSILON = 1e-6;
+  /** Number of scalar components written by `toArray()` / read by `fromArray()`. */
+  static readonly STRIDE = 16;
 
   /** Frozen 4x4 identity matrix. */
   static readonly IDENTITY: ReadonlyMat4 = Object.freeze(

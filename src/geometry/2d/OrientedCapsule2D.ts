@@ -106,6 +106,8 @@ export class OrientedCapsule2D implements OrientedCapsule2DLike {
 
   /** Default epsilon for approximate floating-point comparisons. */
   static readonly EPSILON = 1e-6;
+  /** Number of scalar components written by `toArray()` / read by `fromArray()`. */
+  static readonly STRIDE = 5;
 
   /** Frozen zero-size capsule at the origin (`center = (0, 0)`, `halfHeight = 0`, `radius = 0`, `rotation = 0`). */
   static readonly ZERO: ReadonlyOrientedCapsule2D = (() => {
@@ -123,7 +125,7 @@ export class OrientedCapsule2D implements OrientedCapsule2DLike {
 
   //////// Properties
 
-  center: Vec2;
+  readonly center: Vec2;
   halfHeight: number;
   radius: number;
   rotation: number;

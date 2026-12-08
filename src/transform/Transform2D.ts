@@ -32,6 +32,8 @@ export class Transform2D implements Transform2DLike {
 
   /** Default epsilon for approximate floating-point comparisons. */
   static readonly EPSILON = 1e-6;
+  /** Number of scalar components written by `toArray()` / read by `fromArray()`. */
+  static readonly STRIDE = 5;
 
   /** Frozen identity transform (`position = (0, 0)`, `rotation = 0`, `scale = (1, 1)`). */
   static readonly IDENTITY: ReadonlyTransform2D = (() => {
@@ -43,9 +45,9 @@ export class Transform2D implements Transform2DLike {
 
   //////// Properties
 
-  position: Vec2;
+  readonly position: Vec2;
   rotation: number;
-  scale: Vec2;
+  readonly scale: Vec2;
 
   //////// Constructor
 

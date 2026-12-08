@@ -56,6 +56,8 @@ export class Capsule3D implements Capsule3DLike {
 
   /** Default epsilon for approximate floating-point comparisons. */
   static readonly EPSILON = 1e-6;
+  /** Number of scalar components written by `toArray()` / read by `fromArray()`. */
+  static readonly STRIDE = 7;
 
   /** Frozen zero-size capsule at the origin (`start = (0, 0, 0)`, `end = (0, 0, 0)`, `radius = 0`). */
   static readonly ZERO: ReadonlyCapsule3D = (() => {
@@ -75,8 +77,8 @@ export class Capsule3D implements Capsule3DLike {
 
   //////// Properties
 
-  start: Vec3;
-  end: Vec3;
+  readonly start: Vec3;
+  readonly end: Vec3;
   radius: number;
 
   //////// Constructor

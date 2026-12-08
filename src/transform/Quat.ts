@@ -39,6 +39,8 @@ export class Quat implements QuatLike {
 
   /** Default epsilon for approximate floating-point comparisons. */
   static readonly EPSILON = 1e-6;
+  /** Number of scalar components written by `toArray()` / read by `fromArray()`. */
+  static readonly STRIDE = 4;
 
   /** Frozen identity quaternion `(0, 0, 0, 1)`. */
   static readonly IDENTITY: ReadonlyQuat = Object.freeze(new Quat(0, 0, 0, 1));

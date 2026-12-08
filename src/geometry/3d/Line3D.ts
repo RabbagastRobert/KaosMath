@@ -29,6 +29,8 @@ export class Line3D implements Line3DLike {
 
   /** Default epsilon for approximate floating-point comparisons. */
   static readonly EPSILON = 1e-6;
+  /** Number of scalar components written by `toArray()` / read by `fromArray()`. */
+  static readonly STRIDE = 6;
 
   /** Frozen infinite line through the origin along `+X` (`origin = (0, 0, 0)`, `direction = (1, 0, 0)`). */
   static readonly UNIT_X: ReadonlyLine3D = (() => {
@@ -56,8 +58,8 @@ export class Line3D implements Line3DLike {
 
   //////// Properties
 
-  origin: Vec3;
-  direction: Vec3;
+  readonly origin: Vec3;
+  readonly direction: Vec3;
 
   //////// Constructor
 

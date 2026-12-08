@@ -26,6 +26,8 @@ export class Vec4 implements Vec4Like {
 
   /** Default epsilon for approximate floating-point comparisons. */
   static readonly EPSILON = 1e-6;
+  /** Number of scalar components written by `toArray()` / read by `fromArray()`. */
+  static readonly STRIDE = 4;
 
   /** Frozen `(0, 0, 0, 0)` vector. */
   static readonly ZERO: ReadonlyVec4 = Object.freeze(new Vec4(0, 0, 0, 0));

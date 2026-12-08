@@ -206,6 +206,8 @@ export class Bezier2D implements Bezier2DLike {
 
   /** Default epsilon for approximate floating-point comparisons. */
   static readonly EPSILON = 1e-6;
+  /** Number of scalar components written by `toArray()` / read by `fromArray()`. */
+  static readonly STRIDE = 8;
 
   /** Frozen degenerate curve with all control points at the origin. */
   static readonly ZERO: ReadonlyBezier2D = (() => {
@@ -234,10 +236,10 @@ export class Bezier2D implements Bezier2DLike {
 
   //////// Properties
 
-  p0: Vec2;
-  p1: Vec2;
-  p2: Vec2;
-  p3: Vec2;
+  readonly p0: Vec2;
+  readonly p1: Vec2;
+  readonly p2: Vec2;
+  readonly p3: Vec2;
 
   //////// Constructor
 

@@ -51,6 +51,8 @@ export class Mat3 implements Mat3Like {
 
   /** Default epsilon for approximate floating-point comparisons. */
   static readonly EPSILON = 1e-6;
+  /** Number of scalar components written by `toArray()` / read by `fromArray()`. */
+  static readonly STRIDE = 9;
 
   /** Frozen 3x3 identity matrix. */
   static readonly IDENTITY: ReadonlyMat3 = Object.freeze(new Mat3(1, 0, 0, 0, 1, 0, 0, 0, 1));

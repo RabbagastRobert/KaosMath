@@ -31,6 +31,8 @@ export class Sphere implements SphereLike {
 
   /** Default epsilon for approximate floating-point comparisons. */
   static readonly EPSILON = 1e-6;
+  /** Number of scalar components written by `toArray()` / read by `fromArray()`. */
+  static readonly STRIDE = 4;
 
   /** Frozen zero-radius sphere at the origin (`center = (0, 0, 0)`, `radius = 0`). */
   static readonly ZERO: ReadonlySphere = (() => {
@@ -48,7 +50,7 @@ export class Sphere implements SphereLike {
 
   //////// Properties
 
-  center: Vec3;
+  readonly center: Vec3;
   radius: number;
 
   //////// Constructor
