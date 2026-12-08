@@ -209,11 +209,41 @@ function linearIntersectBezier2D(
     Math.abs(d2) <= 1e-9 &&
     Math.abs(d3) <= 1e-9
   ) {
-    // Collinear curve: find min/max projection u along the line
+    // Collinear curve: compute exact [lo, hi] of u(t) = ((B(t) - O) · D) / |D|^2 over t in [0, 1],
+    // accounting for interior extrema when p1/p2 overshoot p0/p3.
     const u0 = ((b.p0.x - ox) * dx + (b.p0.y - oy) * dy) / lenSq;
-    const u1 = ((b.p3.x - ox) * dx + (b.p3.y - oy) * dy) / lenSq;
-    const lo = Math.min(u0, u1);
-    const hi = Math.max(u0, u1);
+    const u1 = ((b.p1.x - ox) * dx + (b.p1.y - oy) * dy) / lenSq;
+    const u2 = ((b.p2.x - ox) * dx + (b.p2.y - oy) * dy) / lenSq;
+    const u3 = ((b.p3.x - ox) * dx + (b.p3.y - oy) * dy) / lenSq;
+    let lo = Math.min(u0, u3);
+    let hi = Math.max(u0, u3);
+
+    // Derivative u'(t) = 3 * (a*t^2 + 2*b*t + c) = 0
+    const qa = -u0 + 3 * u1 - 3 * u2 + u3;
+    const qb = 2 * (u0 - 2 * u1 + u2);
+    const qc = u1 - u0;
+    const evalU = (t: number): void => {
+      if (t > 0 && t < 1) {
+        const mt = 1 - t;
+        const val = mt * mt * mt * u0 + 3 * mt * mt * t * u1 + 3 * mt * t * t * u2 + t * t * t * u3;
+        if (val < lo) lo = val;
+        if (val > hi) hi = val;
+      }
+    };
+    if (Math.abs(qa) <= 1e-12) {
+      if (Math.abs(qb) > 1e-12) {
+        evalU(-qc / qb);
+      }
+    } else {
+      const disc = qb * qb - 4 * qa * qc;
+      if (disc >= 0) {
+        const sqrtDisc = Math.sqrt(disc);
+        const inv2a = 1 / (2 * qa);
+        evalU((-qb - sqrtDisc) * inv2a);
+        evalU((-qb + sqrtDisc) * inv2a);
+      }
+    }
+
     if (hi < minU - 1e-9 || lo > maxU + 1e-9) {
       return null;
     }
@@ -653,21 +683,24 @@ export class Collision2D {
     const d1 = abx * (p.y - t.a.y) - aby * (p.x - t.a.x);
     const d2 = bcx * (p.y - t.b.y) - bcy * (p.x - t.b.x);
     const d3 = cax * (p.y - t.c.y) - cay * (p.x - t.c.x);
-
-    const hasNeg = d1 < 0 || d2 < 0 || d3 < 0;
-    const hasPos = d1 > 0 || d2 > 0 || d3 > 0;
-    if (hasNeg && hasPos) {
+    if (!Number.isFinite(d1) || !Number.isFinite(d2) || !Number.isFinite(d3)) {
       return false;
     }
-    if (d1 === 0 && d2 === 0 && d3 === 0) {
-      // Degenerate (collinear) triangle: check if p lies on any edge
+
+    const area2 = Math.abs(abx * (t.c.y - t.a.y) - aby * (t.c.x - t.a.x));
+    const perimSq = abx * abx + aby * aby + bcx * bcx + bcy * bcy + cax * cax + cay * cay;
+    if (area2 <= EPSILON * perimSq) {
+      // Degenerate (collinear or collapsed) triangle: check if p lies on any edge
       return (
         pointOnSegment2D(p.x, p.y, t.a.x, t.a.y, t.b.x, t.b.y) ||
         pointOnSegment2D(p.x, p.y, t.b.x, t.b.y, t.c.x, t.c.y) ||
         pointOnSegment2D(p.x, p.y, t.c.x, t.c.y, t.a.x, t.a.y)
       );
     }
-    return true;
+
+    const hasNeg = d1 < 0 || d2 < 0 || d3 < 0;
+    const hasPos = d1 > 0 || d2 > 0 || d3 > 0;
+    return !(hasNeg && hasPos);
   }
 
   /** Returns `true` if line segment `s` is completely contained within triangle `t`. */
@@ -775,7 +808,14 @@ export class Collision2D {
 
   /** Returns `true` if line segment `s` intersects or is inside box `r` (`false` if empty). */
   static segmentIntersectsBox(s: ReadonlySegment2D, r: ReadonlyBox2D): boolean {
-    if (r.max.x < r.min.x || r.max.y < r.min.y) {
+    if (!(
+      r.min.x <= r.max.x &&
+      r.min.y <= r.max.y &&
+      Number.isFinite(s.start.x) &&
+      Number.isFinite(s.start.y) &&
+      Number.isFinite(s.end.x) &&
+      Number.isFinite(s.end.y)
+    )) {
       return false;
     }
     const dx = s.end.x - s.start.x;
@@ -784,7 +824,7 @@ export class Collision2D {
     let tMax = 1;
 
     if (dx === 0) {
-      if (s.start.x < r.min.x || s.start.x > r.max.x) return false;
+      if (!(s.start.x >= r.min.x && s.start.x <= r.max.x)) return false;
     } else {
       const invD = 1 / dx;
       let t1 = (r.min.x - s.start.x) * invD;
@@ -796,11 +836,11 @@ export class Collision2D {
       }
       if (t1 > tMin) tMin = t1;
       if (t2 < tMax) tMax = t2;
-      if (tMin > tMax) return false;
+      if (!(tMin <= tMax)) return false;
     }
 
     if (dy === 0) {
-      if (s.start.y < r.min.y || s.start.y > r.max.y) return false;
+      if (!(s.start.y >= r.min.y && s.start.y <= r.max.y)) return false;
     } else {
       const invD = 1 / dy;
       let t1 = (r.min.y - s.start.y) * invD;
@@ -812,7 +852,7 @@ export class Collision2D {
       }
       if (t1 > tMin) tMin = t1;
       if (t2 < tMax) tMax = t2;
-      if (tMin > tMax) return false;
+      if (!(tMin <= tMax)) return false;
     }
 
     return true;
