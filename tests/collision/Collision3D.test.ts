@@ -6,6 +6,7 @@ import { Cone } from "../../src/geometry/3d/Cone.js";
 import { Box3D } from "../../src/geometry/3d/Box3D.js";
 import { Cylinder } from "../../src/geometry/3d/Cylinder.js";
 import { Frustum } from "../../src/geometry/3d/Frustum.js";
+import { Line3D } from "../../src/geometry/3d/Line3D.js";
 import { Plane } from "../../src/geometry/3d/Plane.js";
 import { Ray3D } from "../../src/geometry/3d/Ray3D.js";
 import { Segment3D } from "../../src/geometry/3d/Segment3D.js";
@@ -562,5 +563,135 @@ describe("Collision3D", () => {
       ).toBe(true);
     });
 
+    it("tests infinite Line3D intersections and hit points", () => {
+      // Origin at z = -10 pointing along -Z: targets at z = -5 are at negative t!
+      const line = new Line3D({ x: 0, y: 0, z: -10 }, { x: 0, y: 0, z: -1 });
+      const s = new Sphere({ x: 0, y: 0, z: -5 }, 2);
+      const c = new Box3D({ x: -2, y: -2, z: -7 }, { x: 2, y: 2, z: -3 });
+      const cyl = new Cylinder({ x: 0, y: 0, z: -5 }, 2, 4);
+      const plane = new Plane({ x: 0, y: 0, z: 1 }, 5); // z = -5
+      const tri = new Triangle3D(
+        { x: -2, y: -2, z: -5 },
+        { x: 2, y: -2, z: -5 },
+        { x: 0, y: 2, z: -5 },
+      );
+
+      // Plane
+      expect(Collision3D.lineIntersectsPlane(line, plane)).toBe(true);
+      expect(Collision3D.lineIntersectPlane(line, plane)?.approxEquals({ x: 0, y: 0, z: -5 })).toBe(
+        true,
+      );
+      expect(
+        Collision3D.lineIntersectsPlane(
+          new Line3D({ x: 0, y: 0, z: 0 }, { x: 1, y: 0, z: 0 }),
+          plane,
+        ),
+      ).toBe(false);
+
+      // Sphere
+      expect(Collision3D.lineIntersectsSphere(line, s)).toBe(true);
+      expect(Collision3D.lineIntersectSphere(line, s)?.approxEquals({ x: 0, y: 0, z: -3 })).toBe(
+        true,
+      );
+      expect(
+        Collision3D.lineIntersectsSphere(
+          new Line3D({ x: 5, y: 0, z: 0 }, { x: 0, y: 0, z: -1 }),
+          s,
+        ),
+      ).toBe(false);
+
+      // Box3D
+      expect(Collision3D.lineIntersectsBox(line, c)).toBe(true);
+      expect(Collision3D.lineIntersectBox(line, c)?.approxEquals({ x: 0, y: 0, z: -3 })).toBe(true);
+      expect(
+        Collision3D.lineIntersectsBox(new Line3D({ x: 5, y: 0, z: 0 }, { x: 0, y: 0, z: -1 }), c),
+      ).toBe(false);
+
+      // Cylinder
+      expect(Collision3D.lineIntersectsCylinder(line, cyl)).toBe(true);
+      expect(
+        Collision3D.lineIntersectCylinder(line, cyl)?.approxEquals({ x: 0, y: 0, z: -3 }),
+      ).toBe(true);
+
+      // Triangle3D (with and without backface culling)
+      expect(Collision3D.lineIntersectsTriangle(line, tri)).toBe(true);
+      expect(
+        Collision3D.lineIntersectTriangle(line, tri)?.approxEquals({ x: 0, y: 0, z: -5 }),
+      ).toBe(true);
+      const backTri = tri.clone().flip();
+      expect(Collision3D.lineIntersectsTriangle(line, backTri, false)).toBe(true);
+      expect(Collision3D.lineIntersectsTriangle(line, backTri, true)).toBe(false);
+
+      // Capsule3D
+      const cap = new Capsule3D({ x: 0, y: -2, z: 0 }, { x: 0, y: 2, z: 0 }, 1);
+      const lCap = new Line3D({ x: 5, y: 0, z: 0 }, { x: 1, y: 0, z: 0 });
+      expect(Collision3D.lineIntersectsCapsule(lCap, cap)).toBe(true);
+      expect(Collision3D.lineIntersectCapsule(lCap, cap)?.approxEquals({ x: -1, y: 0, z: 0 })).toBe(
+        true,
+      );
+      expect(
+        Collision3D.lineIntersectsCapsule(
+          new Line3D({ x: 0, y: 0, z: 3 }, { x: 1, y: 0, z: 0 }),
+          cap,
+        ),
+      ).toBe(false);
+
+      // Cone
+      const cone = new Cone({ x: 0, y: 4, z: 0 }, { x: 0, y: -1, z: 0 }, 4, 2);
+      const lCone = new Line3D({ x: 5, y: 2, z: 0 }, { x: 1, y: 0, z: 0 });
+      expect(Collision3D.lineIntersectsCone(lCone, cone)).toBe(true);
+      expect(Collision3D.lineIntersectCone(lCone, cone)?.approxEquals({ x: -1, y: 2, z: 0 })).toBe(
+        true,
+      );
+      expect(
+        Collision3D.lineIntersectsCone(
+          new Line3D({ x: 0, y: 6, z: 0 }, { x: 1, y: 0, z: 0 }),
+          cone,
+        ),
+      ).toBe(false);
+
+      // Line vs Line (intersecting, skew, parallel disjoint, coincident)
+      const la = new Line3D({ x: 0, y: 0, z: 0 }, { x: 1, y: 0, z: 0 });
+      const lb = new Line3D({ x: 3, y: 5, z: 0 }, { x: 0, y: 1, z: 0 });
+      expect(Collision3D.lineIntersectsLine(la, lb)).toBe(true);
+      expect(Collision3D.lineIntersectLine(la, lb)?.approxEquals({ x: 3, y: 0, z: 0 })).toBe(true);
+      expect(
+        Collision3D.lineIntersectsLine(la, new Line3D({ x: 3, y: 5, z: 1 }, { x: 0, y: 1, z: 0 })),
+      ).toBe(false); // skew
+      expect(
+        Collision3D.lineIntersectsLine(la, new Line3D({ x: 0, y: 1, z: 0 }, { x: 1, y: 0, z: 0 })),
+      ).toBe(false); // parallel disjoint
+      expect(
+        Collision3D.lineIntersectsLine(
+          la,
+          new Line3D({ x: -4, y: 0, z: 0 }, { x: -1, y: 0, z: 0 }),
+        ),
+      ).toBe(true); // coincident
+
+      // Line vs Segment
+      expect(
+        Collision3D.lineIntersectSegment(
+          la,
+          new Segment3D({ x: -2, y: -3, z: 0 }, { x: -2, y: 3, z: 0 }),
+        )?.approxEquals({ x: -2, y: 0, z: 0 }),
+      ).toBe(true);
+      expect(
+        Collision3D.lineIntersectsSegment(
+          la,
+          new Segment3D({ x: -2, y: 1, z: 0 }, { x: -2, y: 3, z: 0 }),
+        ),
+      ).toBe(false);
+
+      // Line vs Ray
+      expect(
+        Collision3D.lineIntersectRay(
+          la,
+          new Ray3D({ x: -5, y: -2, z: 0 }, { x: 0, y: 1, z: 0 }),
+        )?.approxEquals({ x: -5, y: 0, z: 0 }),
+      ).toBe(true);
+      expect(
+        Collision3D.lineIntersectsRay(la, new Ray3D({ x: -5, y: 2, z: 0 }, { x: 0, y: 1, z: 0 })),
+      ).toBe(false);
+    });
   });
 });

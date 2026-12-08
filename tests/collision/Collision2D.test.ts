@@ -4,6 +4,7 @@ import { Collision2D } from "../../src/collision/Collision2D.js";
 import { Capsule2D } from "../../src/geometry/2d/Capsule2D.js";
 import { Circle } from "../../src/geometry/2d/Circle.js";
 import { Ellipse } from "../../src/geometry/2d/Ellipse.js";
+import { Line2D } from "../../src/geometry/2d/Line2D.js";
 import { Polygon } from "../../src/geometry/2d/Polygon.js";
 import { Ray2D } from "../../src/geometry/2d/Ray2D.js";
 import { Segment2D } from "../../src/geometry/2d/Segment2D.js";
@@ -445,5 +446,91 @@ describe("Collision2D", () => {
       ).toBe(true);
     });
 
+    it("tests infinite Line2D intersections and hit points", () => {
+      // Line vs Line (intersecting, parallel disjoint, coincident)
+      const lx = new Line2D({ x: 10, y: 0 }, { x: 1, y: 0 });
+      const ly = new Line2D({ x: 3, y: 10 }, { x: 0, y: 1 });
+      expect(Collision2D.lineIntersectsLine(lx, ly)).toBe(true);
+      expect(Collision2D.lineIntersectLine(lx, ly)?.approxEquals({ x: 3, y: 0 })).toBe(true);
+      expect(Collision2D.lineIntersectsLine(lx, new Line2D({ x: 0, y: 2 }, { x: 1, y: 0 }))).toBe(
+        false,
+      );
+      expect(Collision2D.lineIntersectsLine(lx, new Line2D({ x: -5, y: 0 }, { x: -1, y: 0 }))).toBe(
+        true,
+      );
+
+      // Line vs Segment (hit at negative t and miss)
+      expect(
+        Collision2D.lineIntersectSegment(
+          lx,
+          new Segment2D({ x: -4, y: -2 }, { x: -4, y: 2 }),
+        )?.approxEquals({ x: -4, y: 0 }),
+      ).toBe(true);
+      expect(
+        Collision2D.lineIntersectsSegment(lx, new Segment2D({ x: -4, y: 1 }, { x: -4, y: 3 })),
+      ).toBe(false);
+
+      // Line vs Ray
+      expect(
+        Collision2D.lineIntersectRay(lx, new Ray2D({ x: -2, y: -5 }, { x: 0, y: 1 }))?.approxEquals(
+          { x: -2, y: 0 },
+        ),
+      ).toBe(true);
+      expect(Collision2D.lineIntersectsRay(lx, new Ray2D({ x: -2, y: 5 }, { x: 0, y: 1 }))).toBe(
+        false,
+      );
+
+      // Line vs Circle (origin past circle -> negative t still hits!)
+      const c = new Circle({ x: 5, y: 0 }, 2);
+      expect(Collision2D.lineIntersectsCircle(lx, c)).toBe(true);
+      expect(Collision2D.lineIntersectCircle(lx, c)?.approxEquals({ x: 3, y: 0 })).toBe(true);
+      expect(Collision2D.lineIntersectsCircle(new Line2D({ x: 0, y: 3 }, { x: 1, y: 0 }), c)).toBe(
+        false,
+      );
+
+      // Line vs Box (origin past box -> negative t still hits!)
+      const r = new Box2D({ x: 2, y: -2 }, { x: 6, y: 2 });
+      expect(Collision2D.lineIntersectsBox(lx, r)).toBe(true);
+      expect(Collision2D.lineIntersectBox(lx, r)?.approxEquals({ x: 2, y: 0 })).toBe(true);
+      expect(Collision2D.lineIntersectsBox(new Line2D({ x: 0, y: 3 }, { x: 1, y: 0 }), r)).toBe(
+        false,
+      );
+
+      // Line vs Triangle
+      const tri = new Triangle2D({ x: 0, y: 0 }, { x: 4, y: 0 }, { x: 2, y: 4 });
+      const lTri = new Line2D({ x: 10, y: 2 }, { x: 1, y: 0 });
+      expect(Collision2D.lineIntersectsTriangle(lTri, tri)).toBe(true);
+      expect(Collision2D.lineIntersectTriangle(lTri, tri)?.approxEquals({ x: 1, y: 2 })).toBe(true);
+      expect(
+        Collision2D.lineIntersectsTriangle(new Line2D({ x: 0, y: 5 }, { x: 1, y: 0 }), tri),
+      ).toBe(false);
+
+      // Line vs Capsule2D
+      const cap = new Capsule2D({ x: 0, y: 0 }, { x: 4, y: 0 }, 1);
+      expect(Collision2D.lineIntersectsCapsule(lx, cap)).toBe(true);
+      expect(Collision2D.lineIntersectCapsule(lx, cap)?.approxEquals({ x: -1, y: 0 })).toBe(true);
+      expect(
+        Collision2D.lineIntersectsCapsule(new Line2D({ x: 0, y: 2 }, { x: 1, y: 0 }), cap),
+      ).toBe(false);
+
+      // Line vs Ellipse
+      const ell = new Ellipse({ x: 0, y: 0 }, 4, 2, 0);
+      expect(Collision2D.lineIntersectsEllipse(lx, ell)).toBe(true);
+      expect(Collision2D.lineIntersectEllipse(lx, ell)?.approxEquals({ x: -4, y: 0 })).toBe(true);
+      expect(
+        Collision2D.lineIntersectsEllipse(new Line2D({ x: 0, y: 3 }, { x: 1, y: 0 }), ell),
+      ).toBe(false);
+
+      // Line vs Polygon
+      const poly = Polygon.fromBox(new Box2D({ x: 0, y: 0 }, { x: 4, y: 4 }));
+      const lPoly = new Line2D({ x: 10, y: 2 }, { x: 1, y: 0 });
+      expect(Collision2D.lineIntersectsPolygon(lPoly, poly)).toBe(true);
+      expect(Collision2D.lineIntersectPolygon(lPoly, poly)?.approxEquals({ x: 0, y: 2 })).toBe(
+        true,
+      );
+      expect(
+        Collision2D.lineIntersectsPolygon(new Line2D({ x: 0, y: 5 }, { x: 1, y: 0 }), poly),
+      ).toBe(false);
+    });
   });
 });
