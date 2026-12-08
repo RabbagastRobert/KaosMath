@@ -1,12 +1,214 @@
 import type { ReadonlyCuboid } from "../geometry/Cuboid.js";
+import type { ReadonlyCylinder } from "../geometry/Cylinder.js";
+import { Cylinder } from "../geometry/Cylinder.js";
+import type { ReadonlyLine3D } from "../geometry/Line3D.js";
+import { Line3D } from "../geometry/Line3D.js";
+import type { ReadonlyPlane } from "../geometry/Plane.js";
+import type { ReadonlyRay3D } from "../geometry/Ray3D.js";
 import type { ReadonlySphere } from "../geometry/Sphere.js";
+import type { ReadonlyTriangle3D } from "../geometry/Triangle3D.js";
+import { Triangle3D } from "../geometry/Triangle3D.js";
 import type { ReadonlyVec3 } from "../vector/Vec3.js";
+import { Vec3 } from "../vector/Vec3.js";
+
+const EPSILON = 1e-12;
+
+function satAxisTest(
+  ax: number,
+  ay: number,
+  az: number,
+  v0x: number,
+  v0y: number,
+  v0z: number,
+  v1x: number,
+  v1y: number,
+  v1z: number,
+  v2x: number,
+  v2y: number,
+  v2z: number,
+  hx: number,
+  hy: number,
+  hz: number,
+): boolean {
+  const p0 = ax * v0x + ay * v0y + az * v0z;
+  const p1 = ax * v1x + ay * v1y + az * v1z;
+  const p2 = ax * v2x + ay * v2y + az * v2z;
+  const r = hx * Math.abs(ax) + hy * Math.abs(ay) + hz * Math.abs(az);
+  return Math.max(-Math.max(p0, p1, p2), Math.min(p0, p1, p2)) <= r;
+}
+
+function rayCylinderInterval(
+  ox: number,
+  oy: number,
+  oz: number,
+  dx: number,
+  dy: number,
+  dz: number,
+  r: number,
+  hh: number,
+): [number, number] | null {
+  const a = dx * dx + dz * dz;
+  const b = ox * dx + oz * dz;
+  const c = ox * ox + oz * oz - r * r;
+
+  let tCylMin = -Infinity;
+  let tCylMax = Infinity;
+
+  if (a === 0) {
+    if (c > 0) return null;
+  } else {
+    const disc = b * b - a * c;
+    if (disc < 0) return null;
+    const sqrtDisc = Math.sqrt(disc);
+    tCylMin = (-b - sqrtDisc) / a;
+    tCylMax = (-b + sqrtDisc) / a;
+  }
+
+  let tYMin = -Infinity;
+  let tYMax = Infinity;
+
+  if (dy === 0) {
+    if (oy < -hh || oy > hh) return null;
+  } else {
+    const invDy = 1 / dy;
+    const t1 = (-hh - oy) * invDy;
+    const t2 = (hh - oy) * invDy;
+    if (t1 < t2) {
+      tYMin = t1;
+      tYMax = t2;
+    } else {
+      tYMin = t2;
+      tYMax = t1;
+    }
+  }
+
+  const tMin = tCylMin > tYMin ? tCylMin : tYMin;
+  const tMax = tCylMax < tYMax ? tCylMax : tYMax;
+  if (tMin > tMax) {
+    return null;
+  }
+  return [tMin, tMax];
+}
+
+function rayCuboidInterval(
+  ox: number,
+  oy: number,
+  oz: number,
+  dx: number,
+  dy: number,
+  dz: number,
+  c: ReadonlyCuboid,
+): [number, number] | null {
+  let tMin = -Infinity;
+  let tMax = Infinity;
+
+  if (dx === 0) {
+    if (ox < c.min.x || ox > c.max.x) return null;
+  } else {
+    const invD = 1 / dx;
+    let t1 = (c.min.x - ox) * invD;
+    let t2 = (c.max.x - ox) * invD;
+    if (t1 > t2) {
+      const tmp = t1;
+      t1 = t2;
+      t2 = tmp;
+    }
+    if (t1 > tMin) tMin = t1;
+    if (t2 < tMax) tMax = t2;
+    if (tMin > tMax) return null;
+  }
+
+  if (dy === 0) {
+    if (oy < c.min.y || oy > c.max.y) return null;
+  } else {
+    const invD = 1 / dy;
+    let t1 = (c.min.y - oy) * invD;
+    let t2 = (c.max.y - oy) * invD;
+    if (t1 > t2) {
+      const tmp = t1;
+      t1 = t2;
+      t2 = tmp;
+    }
+    if (t1 > tMin) tMin = t1;
+    if (t2 < tMax) tMax = t2;
+    if (tMin > tMax) return null;
+  }
+
+  if (dz === 0) {
+    if (oz < c.min.z || oz > c.max.z) return null;
+  } else {
+    const invD = 1 / dz;
+    let t1 = (c.min.z - oz) * invD;
+    let t2 = (c.max.z - oz) * invD;
+    if (t1 > t2) {
+      const tmp = t1;
+      t1 = t2;
+      t2 = tmp;
+    }
+    if (t1 > tMin) tMin = t1;
+    if (t2 < tMax) tMax = t2;
+    if (tMin > tMax) return null;
+  }
+
+  return [tMin, tMax];
+}
+
+function rayTriangleParam(
+  ox: number,
+  oy: number,
+  oz: number,
+  dx: number,
+  dy: number,
+  dz: number,
+  tri: ReadonlyTriangle3D,
+  backfaceCulling: boolean,
+): number {
+  const e1x = tri.b.x - tri.a.x;
+  const e1y = tri.b.y - tri.a.y;
+  const e1z = tri.b.z - tri.a.z;
+  const e2x = tri.c.x - tri.a.x;
+  const e2y = tri.c.y - tri.a.y;
+  const e2z = tri.c.z - tri.a.z;
+
+  const px = dy * e2z - dz * e2y;
+  const py = dz * e2x - dx * e2z;
+  const pz = dx * e2y - dy * e2x;
+
+  const det = e1x * px + e1y * py + e1z * pz;
+  if (backfaceCulling) {
+    if (det <= EPSILON) return -1;
+  } else {
+    if (Math.abs(det) <= EPSILON) return -1;
+  }
+
+  const invDet = 1 / det;
+  const tx = ox - tri.a.x;
+  const ty = oy - tri.a.y;
+  const tz = oz - tri.a.z;
+
+  const u = (tx * px + ty * py + tz * pz) * invDet;
+  if (u < -EPSILON || u > 1 + EPSILON) {
+    return -1;
+  }
+
+  const qx = ty * e1z - tz * e1y;
+  const qy = tz * e1x - tx * e1z;
+  const qz = tx * e1y - ty * e1x;
+
+  const v = (dx * qx + dy * qy + dz * qz) * invDet;
+  if (v < -EPSILON || u + v > 1 + EPSILON) {
+    return -1;
+  }
+
+  const t = (e2x * qx + e2y * qy + e2z * qz) * invDet;
+  return t >= -EPSILON ? (t < 0 ? 0 : t) : -1;
+}
 
 /**
- * 3D collision detection utilities for containment and intersection queries.
+ * 3D collision detection utilities for containment, intersection, and hit-point queries.
  *
  * All queries treat boundaries inclusively (touching shapes return `true`) and
- * return `false` whenever any participating shape is empty.
+ * return `false` / `null` whenever any participating shape is empty.
  */
 export class Collision3D {
   private constructor() {}
@@ -45,6 +247,30 @@ export class Collision3D {
     const dy = Math.max(Math.abs(c.min.y - s.center.y), Math.abs(c.max.y - s.center.y));
     const dz = Math.max(Math.abs(c.min.z - s.center.z), Math.abs(c.max.z - s.center.z));
     return dx * dx + dy * dy + dz * dz <= s.radius * s.radius;
+  }
+
+  /** Returns `true` if cylinder `cyl` is completely contained within sphere `s` (`false` if either is empty). */
+  static sphereContainsCylinder(s: ReadonlySphere, cyl: ReadonlyCylinder): boolean {
+    if (s.radius < 0 || cyl.radius < 0 || cyl.height < 0) {
+      return false;
+    }
+    const rXZ = Math.hypot(cyl.center.x - s.center.x, cyl.center.z - s.center.z) + cyl.radius;
+    const dy = Math.abs(cyl.center.y - s.center.y) + cyl.height * 0.5;
+    return rXZ * rXZ + dy * dy <= s.radius * s.radius;
+  }
+
+  /** Returns `true` if line segment `l` is completely contained within sphere `s` (`false` if empty). */
+  static sphereContainsLine(s: ReadonlySphere, l: ReadonlyLine3D): boolean {
+    return Collision3D.sphereContainsPoint(s, l.start) && Collision3D.sphereContainsPoint(s, l.end);
+  }
+
+  /** Returns `true` if triangle `t` is completely contained within sphere `s` (`false` if empty). */
+  static sphereContainsTriangle(s: ReadonlySphere, t: ReadonlyTriangle3D): boolean {
+    return (
+      Collision3D.sphereContainsPoint(s, t.a) &&
+      Collision3D.sphereContainsPoint(s, t.b) &&
+      Collision3D.sphereContainsPoint(s, t.c)
+    );
   }
 
   /** Returns `true` if `p` is inside or on the boundary of cuboid `c` (`false` if empty). */
@@ -99,7 +325,125 @@ export class Collision3D {
     );
   }
 
-  //////// Intersection
+  /** Returns `true` if cylinder `cyl` is completely contained within cuboid `c` (`false` if either is empty). */
+  static cuboidContainsCylinder(c: ReadonlyCuboid, cyl: ReadonlyCylinder): boolean {
+    if (
+      c.max.x < c.min.x ||
+      c.max.y < c.min.y ||
+      c.max.z < c.min.z ||
+      cyl.radius < 0 ||
+      cyl.height < 0
+    ) {
+      return false;
+    }
+    const hh = cyl.height * 0.5;
+    return (
+      cyl.center.x - cyl.radius >= c.min.x &&
+      cyl.center.x + cyl.radius <= c.max.x &&
+      cyl.center.y - hh >= c.min.y &&
+      cyl.center.y + hh <= c.max.y &&
+      cyl.center.z - cyl.radius >= c.min.z &&
+      cyl.center.z + cyl.radius <= c.max.z
+    );
+  }
+
+  /** Returns `true` if line segment `l` is completely contained within cuboid `c` (`false` if empty). */
+  static cuboidContainsLine(c: ReadonlyCuboid, l: ReadonlyLine3D): boolean {
+    return Collision3D.cuboidContainsPoint(c, l.start) && Collision3D.cuboidContainsPoint(c, l.end);
+  }
+
+  /** Returns `true` if triangle `t` is completely contained within cuboid `c` (`false` if empty). */
+  static cuboidContainsTriangle(c: ReadonlyCuboid, t: ReadonlyTriangle3D): boolean {
+    return (
+      Collision3D.cuboidContainsPoint(c, t.a) &&
+      Collision3D.cuboidContainsPoint(c, t.b) &&
+      Collision3D.cuboidContainsPoint(c, t.c)
+    );
+  }
+
+  /** Returns `true` if `p` is inside or on the boundary of cylinder `cyl` (`false` if empty). */
+  static cylinderContainsPoint(cyl: ReadonlyCylinder, p: ReadonlyVec3): boolean {
+    if (cyl.radius < 0 || cyl.height < 0) {
+      return false;
+    }
+    if (Math.abs(p.y - cyl.center.y) > cyl.height * 0.5) {
+      return false;
+    }
+    const dx = p.x - cyl.center.x;
+    const dz = p.z - cyl.center.z;
+    return dx * dx + dz * dz <= cyl.radius * cyl.radius;
+  }
+
+  /** Returns `true` if cylinder `b` is completely contained within cylinder `a` (`false` if either is empty). */
+  static cylinderContainsCylinder(a: ReadonlyCylinder, b: ReadonlyCylinder): boolean {
+    if (a.radius < 0 || a.height < 0 || b.radius < 0 || b.height < 0 || b.radius > a.radius) {
+      return false;
+    }
+    const aMinY = a.center.y - a.height * 0.5;
+    const aMaxY = a.center.y + a.height * 0.5;
+    const bMinY = b.center.y - b.height * 0.5;
+    const bMaxY = b.center.y + b.height * 0.5;
+    if (bMinY < aMinY || bMaxY > aMaxY) {
+      return false;
+    }
+    const diff = a.radius - b.radius;
+    const dx = b.center.x - a.center.x;
+    const dz = b.center.z - a.center.z;
+    return dx * dx + dz * dz <= diff * diff;
+  }
+
+  /** Returns `true` if sphere `s` is completely contained within cylinder `cyl` (`false` if either is empty). */
+  static cylinderContainsSphere(cyl: ReadonlyCylinder, s: ReadonlySphere): boolean {
+    if (cyl.radius < 0 || cyl.height < 0 || s.radius < 0 || s.radius > cyl.radius) {
+      return false;
+    }
+    if (Math.abs(s.center.y - cyl.center.y) + s.radius > cyl.height * 0.5) {
+      return false;
+    }
+    const diff = cyl.radius - s.radius;
+    const dx = s.center.x - cyl.center.x;
+    const dz = s.center.z - cyl.center.z;
+    return dx * dx + dz * dz <= diff * diff;
+  }
+
+  /** Returns `true` if cuboid `c` is completely contained within cylinder `cyl` (`false` if either is empty). */
+  static cylinderContainsCuboid(cyl: ReadonlyCylinder, c: ReadonlyCuboid): boolean {
+    if (
+      cyl.radius < 0 ||
+      cyl.height < 0 ||
+      c.max.x < c.min.x ||
+      c.max.y < c.min.y ||
+      c.max.z < c.min.z
+    ) {
+      return false;
+    }
+    const hh = cyl.height * 0.5;
+    if (c.min.y < cyl.center.y - hh || c.max.y > cyl.center.y + hh) {
+      return false;
+    }
+    const dx = Math.max(Math.abs(c.min.x - cyl.center.x), Math.abs(c.max.x - cyl.center.x));
+    const dz = Math.max(Math.abs(c.min.z - cyl.center.z), Math.abs(c.max.z - cyl.center.z));
+    return dx * dx + dz * dz <= cyl.radius * cyl.radius;
+  }
+
+  /** Returns `true` if line segment `l` is completely contained within cylinder `cyl` (`false` if empty). */
+  static cylinderContainsLine(cyl: ReadonlyCylinder, l: ReadonlyLine3D): boolean {
+    return (
+      Collision3D.cylinderContainsPoint(cyl, l.start) &&
+      Collision3D.cylinderContainsPoint(cyl, l.end)
+    );
+  }
+
+  /** Returns `true` if triangle `t` is completely contained within cylinder `cyl` (`false` if empty). */
+  static cylinderContainsTriangle(cyl: ReadonlyCylinder, t: ReadonlyTriangle3D): boolean {
+    return (
+      Collision3D.cylinderContainsPoint(cyl, t.a) &&
+      Collision3D.cylinderContainsPoint(cyl, t.b) &&
+      Collision3D.cylinderContainsPoint(cyl, t.c)
+    );
+  }
+
+  //////// Intersection (boolean)
 
   /** Returns `true` if spheres `a` and `b` overlap or touch (`false` if either is empty). */
   static sphereIntersectsSphere(a: ReadonlySphere, b: ReadonlySphere): boolean {
@@ -147,5 +491,630 @@ export class Collision3D {
       b.max.z >= a.min.z &&
       b.min.z <= a.max.z
     );
+  }
+
+  /** Returns `true` if cylinders `a` and `b` overlap or touch (`false` if either is empty). */
+  static cylinderIntersectsCylinder(a: ReadonlyCylinder, b: ReadonlyCylinder): boolean {
+    if (a.radius < 0 || a.height < 0 || b.radius < 0 || b.height < 0) {
+      return false;
+    }
+    if (Math.abs(a.center.y - b.center.y) > (a.height + b.height) * 0.5) {
+      return false;
+    }
+    const rSum = a.radius + b.radius;
+    const dx = b.center.x - a.center.x;
+    const dz = b.center.z - a.center.z;
+    return dx * dx + dz * dz <= rSum * rSum;
+  }
+
+  /** Returns `true` if cylinder `cyl` and sphere `s` overlap or touch (`false` if either is empty). */
+  static cylinderIntersectsSphere(cyl: ReadonlyCylinder, s: ReadonlySphere): boolean {
+    if (cyl.radius < 0 || cyl.height < 0 || s.radius < 0) {
+      return false;
+    }
+    const closest = Cylinder.clampPoint(cyl, s.center);
+    const dx = s.center.x - closest.x;
+    const dy = s.center.y - closest.y;
+    const dz = s.center.z - closest.z;
+    return dx * dx + dy * dy + dz * dz <= s.radius * s.radius;
+  }
+
+  /** Returns `true` if cylinder `cyl` and cuboid `c` overlap or touch (`false` if either is empty). */
+  static cylinderIntersectsCuboid(cyl: ReadonlyCylinder, c: ReadonlyCuboid): boolean {
+    if (
+      cyl.radius < 0 ||
+      cyl.height < 0 ||
+      c.max.x < c.min.x ||
+      c.max.y < c.min.y ||
+      c.max.z < c.min.z
+    ) {
+      return false;
+    }
+    const hh = cyl.height * 0.5;
+    if (c.max.y < cyl.center.y - hh || c.min.y > cyl.center.y + hh) {
+      return false;
+    }
+    const clampedX = Math.max(c.min.x, Math.min(c.max.x, cyl.center.x));
+    const clampedZ = Math.max(c.min.z, Math.min(c.max.z, cyl.center.z));
+    const dx = cyl.center.x - clampedX;
+    const dz = cyl.center.z - clampedZ;
+    return dx * dx + dz * dz <= cyl.radius * cyl.radius;
+  }
+
+  /** Returns `true` if plane `p` intersects or touches sphere `s` (`false` if sphere is empty). */
+  static planeIntersectsSphere(p: ReadonlyPlane, s: ReadonlySphere): boolean {
+    if (s.radius < 0) {
+      return false;
+    }
+    const nLen = Math.hypot(p.normal.x, p.normal.y, p.normal.z);
+    if (nLen === 0) {
+      return false;
+    }
+    const dist = Math.abs(
+      p.normal.x * s.center.x + p.normal.y * s.center.y + p.normal.z * s.center.z + p.constant,
+    );
+    return dist <= s.radius * nLen;
+  }
+
+  /** Returns `true` if plane `p` intersects or touches cuboid `c` (`false` if cuboid is empty). */
+  static planeIntersectsCuboid(p: ReadonlyPlane, c: ReadonlyCuboid): boolean {
+    if (c.max.x < c.min.x || c.max.y < c.min.y || c.max.z < c.min.z) {
+      return false;
+    }
+    if (p.normal.x === 0 && p.normal.y === 0 && p.normal.z === 0) {
+      return false;
+    }
+    const cx = (c.min.x + c.max.x) * 0.5;
+    const cy = (c.min.y + c.max.y) * 0.5;
+    const cz = (c.min.z + c.max.z) * 0.5;
+    const hx = (c.max.x - c.min.x) * 0.5;
+    const hy = (c.max.y - c.min.y) * 0.5;
+    const hz = (c.max.z - c.min.z) * 0.5;
+    const r = hx * Math.abs(p.normal.x) + hy * Math.abs(p.normal.y) + hz * Math.abs(p.normal.z);
+    const dist = Math.abs(p.normal.x * cx + p.normal.y * cy + p.normal.z * cz + p.constant);
+    return dist <= r;
+  }
+
+  /** Returns `true` if plane `p` intersects or touches cylinder `cyl` (`false` if cylinder is empty). */
+  static planeIntersectsCylinder(p: ReadonlyPlane, cyl: ReadonlyCylinder): boolean {
+    if (cyl.radius < 0 || cyl.height < 0) {
+      return false;
+    }
+    if (p.normal.x === 0 && p.normal.y === 0 && p.normal.z === 0) {
+      return false;
+    }
+    const r =
+      cyl.radius * Math.hypot(p.normal.x, p.normal.z) + cyl.height * 0.5 * Math.abs(p.normal.y);
+    const dist = Math.abs(
+      p.normal.x * cyl.center.x +
+        p.normal.y * cyl.center.y +
+        p.normal.z * cyl.center.z +
+        p.constant,
+    );
+    return dist <= r;
+  }
+
+  /** Returns `true` if plane `p` intersects or touches line segment `l`. */
+  static planeIntersectsLine(p: ReadonlyPlane, l: ReadonlyLine3D): boolean {
+    if (p.normal.x === 0 && p.normal.y === 0 && p.normal.z === 0) {
+      return false;
+    }
+    const d0 =
+      p.normal.x * l.start.x + p.normal.y * l.start.y + p.normal.z * l.start.z + p.constant;
+    const d1 = p.normal.x * l.end.x + p.normal.y * l.end.y + p.normal.z * l.end.z + p.constant;
+    return (d0 <= 0 && d1 >= 0) || (d0 >= 0 && d1 <= 0);
+  }
+
+  /** Returns `true` if plane `p` intersects or touches triangle `t`. */
+  static planeIntersectsTriangle(p: ReadonlyPlane, t: ReadonlyTriangle3D): boolean {
+    if (p.normal.x === 0 && p.normal.y === 0 && p.normal.z === 0) {
+      return false;
+    }
+    const da = p.normal.x * t.a.x + p.normal.y * t.a.y + p.normal.z * t.a.z + p.constant;
+    const db = p.normal.x * t.b.x + p.normal.y * t.b.y + p.normal.z * t.b.z + p.constant;
+    const dc = p.normal.x * t.c.x + p.normal.y * t.c.y + p.normal.z * t.c.z + p.constant;
+    return !((da > 0 && db > 0 && dc > 0) || (da < 0 && db < 0 && dc < 0));
+  }
+
+  /** Returns `true` if planes `a` and `b` intersect (not parallel, or parallel and coincident). */
+  static planeIntersectsPlane(a: ReadonlyPlane, b: ReadonlyPlane): boolean {
+    const aLen = Math.hypot(a.normal.x, a.normal.y, a.normal.z);
+    const bLen = Math.hypot(b.normal.x, b.normal.y, b.normal.z);
+    if (aLen === 0 || bLen === 0) {
+      return false;
+    }
+    const cx = a.normal.y * b.normal.z - a.normal.z * b.normal.y;
+    const cy = a.normal.z * b.normal.x - a.normal.x * b.normal.z;
+    const cz = a.normal.x * b.normal.y - a.normal.y * b.normal.x;
+    if (Math.hypot(cx, cy, cz) > EPSILON * aLen * bLen) {
+      return true;
+    }
+    // Parallel: check coincidence
+    const dot = a.normal.x * b.normal.x + a.normal.y * b.normal.y + a.normal.z * b.normal.z;
+    const sign = dot >= 0 ? 1 : -1;
+    return Math.abs(a.constant / aLen - (sign * b.constant) / bLen) <= EPSILON;
+  }
+
+  /** Returns `true` if line segment `l` intersects or is inside sphere `s` (`false` if empty). */
+  static lineIntersectsSphere(l: ReadonlyLine3D, s: ReadonlySphere): boolean {
+    if (s.radius < 0) {
+      return false;
+    }
+    return Line3D.distanceToPointSq(l, s.center) <= s.radius * s.radius;
+  }
+
+  /** Returns `true` if line segment `l` intersects or is inside cuboid `c` (`false` if empty). */
+  static lineIntersectsCuboid(l: ReadonlyLine3D, c: ReadonlyCuboid): boolean {
+    if (c.max.x < c.min.x || c.max.y < c.min.y || c.max.z < c.min.z) {
+      return false;
+    }
+    const interval = rayCuboidInterval(
+      l.start.x,
+      l.start.y,
+      l.start.z,
+      l.end.x - l.start.x,
+      l.end.y - l.start.y,
+      l.end.z - l.start.z,
+      c,
+    );
+    return interval !== null && interval[1] >= 0 && interval[0] <= 1;
+  }
+
+  /** Returns `true` if line segment `l` intersects or is inside cylinder `cyl` (`false` if empty). */
+  static lineIntersectsCylinder(l: ReadonlyLine3D, cyl: ReadonlyCylinder): boolean {
+    if (cyl.radius < 0 || cyl.height < 0) {
+      return false;
+    }
+    const interval = rayCylinderInterval(
+      l.start.x - cyl.center.x,
+      l.start.y - cyl.center.y,
+      l.start.z - cyl.center.z,
+      l.end.x - l.start.x,
+      l.end.y - l.start.y,
+      l.end.z - l.start.z,
+      cyl.radius,
+      cyl.height * 0.5,
+    );
+    return interval !== null && interval[1] >= 0 && interval[0] <= 1;
+  }
+
+  /** Returns `true` if line segment `l` intersects triangle `t`. */
+  static lineIntersectsTriangle(
+    l: ReadonlyLine3D,
+    t: ReadonlyTriangle3D,
+    backfaceCulling = false,
+  ): boolean {
+    const param = rayTriangleParam(
+      l.start.x,
+      l.start.y,
+      l.start.z,
+      l.end.x - l.start.x,
+      l.end.y - l.start.y,
+      l.end.z - l.start.z,
+      t,
+      backfaceCulling,
+    );
+    return param >= 0 && param <= 1;
+  }
+
+  /** Returns `true` if triangle `t` and sphere `s` overlap or touch (`false` if sphere is empty). */
+  static triangleIntersectsSphere(t: ReadonlyTriangle3D, s: ReadonlySphere): boolean {
+    if (s.radius < 0) {
+      return false;
+    }
+    const closest = Triangle3D.closestPointToPoint(t, s.center);
+    const dx = s.center.x - closest.x;
+    const dy = s.center.y - closest.y;
+    const dz = s.center.z - closest.z;
+    return dx * dx + dy * dy + dz * dz <= s.radius * s.radius;
+  }
+
+  /**
+   * Returns `true` if triangle `t` and cuboid `c` overlap or touch (`false` if cuboid is empty).
+   * Uses the 13-axis Separating Axis Theorem (Akenine-Möller).
+   */
+  static triangleIntersectsCuboid(t: ReadonlyTriangle3D, c: ReadonlyCuboid): boolean {
+    if (c.max.x < c.min.x || c.max.y < c.min.y || c.max.z < c.min.z) {
+      return false;
+    }
+    const cx = (c.min.x + c.max.x) * 0.5;
+    const cy = (c.min.y + c.max.y) * 0.5;
+    const cz = (c.min.z + c.max.z) * 0.5;
+    const hx = (c.max.x - c.min.x) * 0.5;
+    const hy = (c.max.y - c.min.y) * 0.5;
+    const hz = (c.max.z - c.min.z) * 0.5;
+
+    const v0x = t.a.x - cx;
+    const v0y = t.a.y - cy;
+    const v0z = t.a.z - cz;
+    const v1x = t.b.x - cx;
+    const v1y = t.b.y - cy;
+    const v1z = t.b.z - cz;
+    const v2x = t.c.x - cx;
+    const v2y = t.c.y - cy;
+    const v2z = t.c.z - cz;
+
+    // 3 AABB face normals
+    if (Math.min(v0x, v1x, v2x) > hx || Math.max(v0x, v1x, v2x) < -hx) return false;
+    if (Math.min(v0y, v1y, v2y) > hy || Math.max(v0y, v1y, v2y) < -hy) return false;
+    if (Math.min(v0z, v1z, v2z) > hz || Math.max(v0z, v1z, v2z) < -hz) return false;
+
+    const f0x = v1x - v0x;
+    const f0y = v1y - v0y;
+    const f0z = v1z - v0z;
+    const f1x = v2x - v1x;
+    const f1y = v2y - v1y;
+    const f1z = v2z - v1z;
+    const f2x = v0x - v2x;
+    const f2y = v0y - v2y;
+    const f2z = v0z - v2z;
+
+    // 9 edge x AABB-axis cross products
+    if (!satAxisTest(0, -f0z, f0y, v0x, v0y, v0z, v1x, v1y, v1z, v2x, v2y, v2z, hx, hy, hz))
+      return false;
+    if (!satAxisTest(0, -f1z, f1y, v0x, v0y, v0z, v1x, v1y, v1z, v2x, v2y, v2z, hx, hy, hz))
+      return false;
+    if (!satAxisTest(0, -f2z, f2y, v0x, v0y, v0z, v1x, v1y, v1z, v2x, v2y, v2z, hx, hy, hz))
+      return false;
+
+    if (!satAxisTest(f0z, 0, -f0x, v0x, v0y, v0z, v1x, v1y, v1z, v2x, v2y, v2z, hx, hy, hz))
+      return false;
+    if (!satAxisTest(f1z, 0, -f1x, v0x, v0y, v0z, v1x, v1y, v1z, v2x, v2y, v2z, hx, hy, hz))
+      return false;
+    if (!satAxisTest(f2z, 0, -f2x, v0x, v0y, v0z, v1x, v1y, v1z, v2x, v2y, v2z, hx, hy, hz))
+      return false;
+
+    if (!satAxisTest(-f0y, f0x, 0, v0x, v0y, v0z, v1x, v1y, v1z, v2x, v2y, v2z, hx, hy, hz))
+      return false;
+    if (!satAxisTest(-f1y, f1x, 0, v0x, v0y, v0z, v1x, v1y, v1z, v2x, v2y, v2z, hx, hy, hz))
+      return false;
+    if (!satAxisTest(-f2y, f2x, 0, v0x, v0y, v0z, v1x, v1y, v1z, v2x, v2y, v2z, hx, hy, hz))
+      return false;
+
+    // Triangle face normal
+    const nx = f0y * f1z - f0z * f1y;
+    const ny = f0z * f1x - f0x * f1z;
+    const nz = f0x * f1y - f0y * f1x;
+    return satAxisTest(nx, ny, nz, v0x, v0y, v0z, v1x, v1y, v1z, v2x, v2y, v2z, hx, hy, hz);
+  }
+
+  /** Returns `true` if ray `ray` intersects plane `p`. */
+  static rayIntersectsPlane(ray: ReadonlyRay3D, p: ReadonlyPlane): boolean {
+    const denom =
+      p.normal.x * ray.direction.x + p.normal.y * ray.direction.y + p.normal.z * ray.direction.z;
+    const dist =
+      p.normal.x * ray.origin.x +
+      p.normal.y * ray.origin.y +
+      p.normal.z * ray.origin.z +
+      p.constant;
+    if (Math.abs(denom) <= EPSILON) {
+      return (
+        Math.abs(dist) <= EPSILON && (p.normal.x !== 0 || p.normal.y !== 0 || p.normal.z !== 0)
+      );
+    }
+    return -dist / denom >= 0;
+  }
+
+  /** Returns `true` if ray `ray` intersects sphere `s` (`false` if empty). */
+  static rayIntersectsSphere(ray: ReadonlyRay3D, s: ReadonlySphere): boolean {
+    return Collision3D.rayIntersectSphere(ray, s) !== null;
+  }
+
+  /** Returns `true` if ray `ray` intersects cuboid `c` (`false` if empty). */
+  static rayIntersectsCuboid(ray: ReadonlyRay3D, c: ReadonlyCuboid): boolean {
+    return Collision3D.rayIntersectCuboid(ray, c) !== null;
+  }
+
+  /** Returns `true` if ray `ray` intersects cylinder `cyl` (`false` if empty). */
+  static rayIntersectsCylinder(ray: ReadonlyRay3D, cyl: ReadonlyCylinder): boolean {
+    return Collision3D.rayIntersectCylinder(ray, cyl) !== null;
+  }
+
+  /** Returns `true` if ray `ray` intersects triangle `t`. */
+  static rayIntersectsTriangle(
+    ray: ReadonlyRay3D,
+    t: ReadonlyTriangle3D,
+    backfaceCulling = false,
+  ): boolean {
+    return (
+      rayTriangleParam(
+        ray.origin.x,
+        ray.origin.y,
+        ray.origin.z,
+        ray.direction.x,
+        ray.direction.y,
+        ray.direction.z,
+        t,
+        backfaceCulling,
+      ) >= 0
+    );
+  }
+
+  //////// Hit-point queries
+
+  /** Computes the hit point of `ray` against plane `p` into `out`, or `null` if no hit. */
+  static rayIntersectPlane(ray: ReadonlyRay3D, p: ReadonlyPlane, out = new Vec3()): Vec3 | null {
+    if (p.normal.x === 0 && p.normal.y === 0 && p.normal.z === 0) {
+      return null;
+    }
+    const denom =
+      p.normal.x * ray.direction.x + p.normal.y * ray.direction.y + p.normal.z * ray.direction.z;
+    const dist =
+      p.normal.x * ray.origin.x +
+      p.normal.y * ray.origin.y +
+      p.normal.z * ray.origin.z +
+      p.constant;
+    if (Math.abs(denom) <= EPSILON) {
+      return Math.abs(dist) <= EPSILON ? out.set(ray.origin.x, ray.origin.y, ray.origin.z) : null;
+    }
+    const t = -dist / denom;
+    if (t < 0) {
+      return null;
+    }
+    return out.set(
+      ray.origin.x + ray.direction.x * t,
+      ray.origin.y + ray.direction.y * t,
+      ray.origin.z + ray.direction.z * t,
+    );
+  }
+
+  /**
+   * Computes the nearest forward hit point of `ray` against sphere `s` into `out`, or `null` if no hit.
+   * If `ray.origin` is inside `s`, returns the exit point on the surface.
+   */
+  static rayIntersectSphere(ray: ReadonlyRay3D, s: ReadonlySphere, out = new Vec3()): Vec3 | null {
+    if (s.radius < 0) {
+      return null;
+    }
+    const ocx = ray.origin.x - s.center.x;
+    const ocy = ray.origin.y - s.center.y;
+    const ocz = ray.origin.z - s.center.z;
+    const dx = ray.direction.x;
+    const dy = ray.direction.y;
+    const dz = ray.direction.z;
+    const a = dx * dx + dy * dy + dz * dz;
+    const b = ocx * dx + ocy * dy + ocz * dz;
+    const k = ocx * ocx + ocy * ocy + ocz * ocz - s.radius * s.radius;
+
+    if (a === 0) {
+      return k <= 0 ? out.set(ray.origin.x, ray.origin.y, ray.origin.z) : null;
+    }
+
+    const disc = b * b - a * k;
+    if (disc < 0) {
+      return null;
+    }
+    const sqrtDisc = Math.sqrt(disc);
+    const t0 = (-b - sqrtDisc) / a;
+    const t1 = (-b + sqrtDisc) / a;
+    if (t1 < 0) {
+      return null;
+    }
+    const t = t0 >= 0 ? t0 : t1;
+    return out.set(ray.origin.x + dx * t, ray.origin.y + dy * t, ray.origin.z + dz * t);
+  }
+
+  /**
+   * Computes the nearest forward hit point of `ray` against cuboid `c` into `out`, or `null` if no hit.
+   * If `ray.origin` is inside `c`, returns the exit point on the surface.
+   */
+  static rayIntersectCuboid(ray: ReadonlyRay3D, c: ReadonlyCuboid, out = new Vec3()): Vec3 | null {
+    if (c.max.x < c.min.x || c.max.y < c.min.y || c.max.z < c.min.z) {
+      return null;
+    }
+    const dx = ray.direction.x;
+    const dy = ray.direction.y;
+    const dz = ray.direction.z;
+    if (dx === 0 && dy === 0 && dz === 0) {
+      return Collision3D.cuboidContainsPoint(c, ray.origin)
+        ? out.set(ray.origin.x, ray.origin.y, ray.origin.z)
+        : null;
+    }
+    const interval = rayCuboidInterval(ray.origin.x, ray.origin.y, ray.origin.z, dx, dy, dz, c);
+    if (interval === null || interval[1] < 0) {
+      return null;
+    }
+    const t = interval[0] >= 0 ? interval[0] : interval[1];
+    return out.set(ray.origin.x + dx * t, ray.origin.y + dy * t, ray.origin.z + dz * t);
+  }
+
+  /**
+   * Computes the nearest forward hit point of `ray` against cylinder `cyl` into `out`, or `null` if no hit.
+   * If `ray.origin` is inside `cyl`, returns the exit point on the surface.
+   */
+  static rayIntersectCylinder(
+    ray: ReadonlyRay3D,
+    cyl: ReadonlyCylinder,
+    out = new Vec3(),
+  ): Vec3 | null {
+    if (cyl.radius < 0 || cyl.height < 0) {
+      return null;
+    }
+    const dx = ray.direction.x;
+    const dy = ray.direction.y;
+    const dz = ray.direction.z;
+    if (dx === 0 && dy === 0 && dz === 0) {
+      return Collision3D.cylinderContainsPoint(cyl, ray.origin)
+        ? out.set(ray.origin.x, ray.origin.y, ray.origin.z)
+        : null;
+    }
+    const interval = rayCylinderInterval(
+      ray.origin.x - cyl.center.x,
+      ray.origin.y - cyl.center.y,
+      ray.origin.z - cyl.center.z,
+      dx,
+      dy,
+      dz,
+      cyl.radius,
+      cyl.height * 0.5,
+    );
+    if (interval === null || interval[1] < 0) {
+      return null;
+    }
+    const t = interval[0] >= 0 ? interval[0] : interval[1];
+    return out.set(ray.origin.x + dx * t, ray.origin.y + dy * t, ray.origin.z + dz * t);
+  }
+
+  /** Computes the hit point of `ray` against triangle `t` into `out`, or `null` if no hit. */
+  static rayIntersectTriangle(
+    ray: ReadonlyRay3D,
+    t: ReadonlyTriangle3D,
+    backfaceCulling = false,
+    out = new Vec3(),
+  ): Vec3 | null {
+    const param = rayTriangleParam(
+      ray.origin.x,
+      ray.origin.y,
+      ray.origin.z,
+      ray.direction.x,
+      ray.direction.y,
+      ray.direction.z,
+      t,
+      backfaceCulling,
+    );
+    if (param < 0) {
+      return null;
+    }
+    return out.set(
+      ray.origin.x + ray.direction.x * param,
+      ray.origin.y + ray.direction.y * param,
+      ray.origin.z + ray.direction.z * param,
+    );
+  }
+
+  /** Computes the intersection point of line segment `l` and plane `p` into `out`, or `null` if disjoint. */
+  static lineIntersectPlane(l: ReadonlyLine3D, p: ReadonlyPlane, out = new Vec3()): Vec3 | null {
+    if (p.normal.x === 0 && p.normal.y === 0 && p.normal.z === 0) {
+      return null;
+    }
+    const dx = l.end.x - l.start.x;
+    const dy = l.end.y - l.start.y;
+    const dz = l.end.z - l.start.z;
+    const denom = p.normal.x * dx + p.normal.y * dy + p.normal.z * dz;
+    const dist =
+      p.normal.x * l.start.x + p.normal.y * l.start.y + p.normal.z * l.start.z + p.constant;
+
+    if (Math.abs(denom) <= EPSILON) {
+      return Math.abs(dist) <= EPSILON ? out.set(l.start.x, l.start.y, l.start.z) : null;
+    }
+    const t = -dist / denom;
+    if (t < 0 || t > 1) {
+      return null;
+    }
+    return out.set(l.start.x + dx * t, l.start.y + dy * t, l.start.z + dz * t);
+  }
+
+  /**
+   * Computes the first intersection point of line segment `l` with sphere `s` into `out`, or `null` if disjoint.
+   * If `l` starts inside `s`, returns the exit point if it exits `s`, or `l.start` if fully enclosed.
+   */
+  static lineIntersectSphere(l: ReadonlyLine3D, s: ReadonlySphere, out = new Vec3()): Vec3 | null {
+    if (s.radius < 0) {
+      return null;
+    }
+    const ocx = l.start.x - s.center.x;
+    const ocy = l.start.y - s.center.y;
+    const ocz = l.start.z - s.center.z;
+    const dx = l.end.x - l.start.x;
+    const dy = l.end.y - l.start.y;
+    const dz = l.end.z - l.start.z;
+    const a = dx * dx + dy * dy + dz * dz;
+    const b = ocx * dx + ocy * dy + ocz * dz;
+    const k = ocx * ocx + ocy * ocy + ocz * ocz - s.radius * s.radius;
+
+    if (a === 0) {
+      return k <= 0 ? out.set(l.start.x, l.start.y, l.start.z) : null;
+    }
+
+    const disc = b * b - a * k;
+    if (disc < 0) {
+      return null;
+    }
+    const sqrtDisc = Math.sqrt(disc);
+    const t0 = (-b - sqrtDisc) / a;
+    const t1 = (-b + sqrtDisc) / a;
+    if (t1 < 0 || t0 > 1) {
+      return null;
+    }
+    const t = t0 >= 0 ? t0 : t1 <= 1 ? t1 : 0;
+    return out.set(l.start.x + dx * t, l.start.y + dy * t, l.start.z + dz * t);
+  }
+
+  /**
+   * Computes the first intersection point of line segment `l` with cuboid `c` into `out`, or `null` if disjoint.
+   * If `l` starts inside `c`, returns the exit point if it exits `c`, or `l.start` if fully enclosed.
+   */
+  static lineIntersectCuboid(l: ReadonlyLine3D, c: ReadonlyCuboid, out = new Vec3()): Vec3 | null {
+    if (c.max.x < c.min.x || c.max.y < c.min.y || c.max.z < c.min.z) {
+      return null;
+    }
+    const dx = l.end.x - l.start.x;
+    const dy = l.end.y - l.start.y;
+    const dz = l.end.z - l.start.z;
+    if (dx === 0 && dy === 0 && dz === 0) {
+      return Collision3D.cuboidContainsPoint(c, l.start)
+        ? out.set(l.start.x, l.start.y, l.start.z)
+        : null;
+    }
+    const interval = rayCuboidInterval(l.start.x, l.start.y, l.start.z, dx, dy, dz, c);
+    if (interval === null || interval[1] < 0 || interval[0] > 1) {
+      return null;
+    }
+    const t = interval[0] >= 0 ? interval[0] : interval[1] <= 1 ? interval[1] : 0;
+    return out.set(l.start.x + dx * t, l.start.y + dy * t, l.start.z + dz * t);
+  }
+
+  /**
+   * Computes the first intersection point of line segment `l` with cylinder `cyl` into `out`, or `null` if disjoint.
+   * If `l` starts inside `cyl`, returns the exit point if it exits `cyl`, or `l.start` if fully enclosed.
+   */
+  static lineIntersectCylinder(
+    l: ReadonlyLine3D,
+    cyl: ReadonlyCylinder,
+    out = new Vec3(),
+  ): Vec3 | null {
+    if (cyl.radius < 0 || cyl.height < 0) {
+      return null;
+    }
+    const dx = l.end.x - l.start.x;
+    const dy = l.end.y - l.start.y;
+    const dz = l.end.z - l.start.z;
+    if (dx === 0 && dy === 0 && dz === 0) {
+      return Collision3D.cylinderContainsPoint(cyl, l.start)
+        ? out.set(l.start.x, l.start.y, l.start.z)
+        : null;
+    }
+    const interval = rayCylinderInterval(
+      l.start.x - cyl.center.x,
+      l.start.y - cyl.center.y,
+      l.start.z - cyl.center.z,
+      dx,
+      dy,
+      dz,
+      cyl.radius,
+      cyl.height * 0.5,
+    );
+    if (interval === null || interval[1] < 0 || interval[0] > 1) {
+      return null;
+    }
+    const t = interval[0] >= 0 ? interval[0] : interval[1] <= 1 ? interval[1] : 0;
+    return out.set(l.start.x + dx * t, l.start.y + dy * t, l.start.z + dz * t);
+  }
+
+  /** Computes the intersection point of line segment `l` with triangle `t` into `out`, or `null` if disjoint. */
+  static lineIntersectTriangle(
+    l: ReadonlyLine3D,
+    t: ReadonlyTriangle3D,
+    backfaceCulling = false,
+    out = new Vec3(),
+  ): Vec3 | null {
+    const dx = l.end.x - l.start.x;
+    const dy = l.end.y - l.start.y;
+    const dz = l.end.z - l.start.z;
+    const param = rayTriangleParam(l.start.x, l.start.y, l.start.z, dx, dy, dz, t, backfaceCulling);
+    if (param < 0 || param > 1) {
+      return null;
+    }
+    return out.set(l.start.x + dx * param, l.start.y + dy * param, l.start.z + dz * param);
   }
 }

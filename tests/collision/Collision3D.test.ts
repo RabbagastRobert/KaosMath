@@ -2,7 +2,13 @@ import { describe, expect, it } from "vitest";
 
 import { Collision3D } from "../../src/collision/Collision3D.js";
 import { Cuboid } from "../../src/geometry/Cuboid.js";
+import { Cylinder } from "../../src/geometry/Cylinder.js";
+import { Line3D } from "../../src/geometry/Line3D.js";
+import { Plane } from "../../src/geometry/Plane.js";
+import { Ray3D } from "../../src/geometry/Ray3D.js";
 import { Sphere } from "../../src/geometry/Sphere.js";
+import { Triangle3D } from "../../src/geometry/Triangle3D.js";
+import { Vec3 } from "../../src/vector/Vec3.js";
 
 describe("Collision3D", () => {
   describe("containment", () => {
@@ -267,6 +273,190 @@ describe("Collision3D", () => {
       const empty = new Cuboid().makeEmpty();
       expect(Collision3D.cuboidIntersectsCuboid(empty, c)).toBe(false);
       expect(Collision3D.cuboidIntersectsCuboid(c, empty)).toBe(false);
+    });
+
+    it("tests cylinder, line, and triangle containment", () => {
+      const s = new Sphere({ x: 0, y: 0, z: 0 }, 5);
+      const c = new Cuboid({ x: -5, y: -5, z: -5 }, { x: 5, y: 5, z: 5 });
+      const cyl = new Cylinder({ x: 0, y: 0, z: 0 }, 4, 8);
+
+      // Sphere contains cylinder (r=3, hh=4 -> 3^2 + 4^2 = 25 = 5^2)
+      expect(Collision3D.sphereContainsCylinder(s, new Cylinder({ x: 0, y: 0, z: 0 }, 3, 8))).toBe(
+        true,
+      );
+      expect(
+        Collision3D.sphereContainsCylinder(s, new Cylinder({ x: 0, y: 0, z: 0 }, 3.1, 8)),
+      ).toBe(false);
+
+      expect(Collision3D.cuboidContainsCylinder(c, new Cylinder({ x: 0, y: 0, z: 0 }, 5, 10))).toBe(
+        true,
+      );
+      expect(
+        Collision3D.cuboidContainsCylinder(c, new Cylinder({ x: 0, y: 0, z: 0 }, 5.1, 10)),
+      ).toBe(false);
+
+      expect(Collision3D.cylinderContainsPoint(cyl, { x: 3, y: 4, z: 0 })).toBe(true);
+      expect(Collision3D.cylinderContainsPoint(cyl, { x: 4.1, y: 0, z: 0 })).toBe(false);
+      expect(Collision3D.cylinderContainsPoint(cyl, { x: 0, y: 4.1, z: 0 })).toBe(false);
+
+      expect(
+        Collision3D.cylinderContainsCylinder(cyl, new Cylinder({ x: 1, y: 1, z: 0 }, 3, 6)),
+      ).toBe(true);
+      expect(Collision3D.cylinderContainsSphere(cyl, new Sphere({ x: 0, y: 0, z: 0 }, 4))).toBe(
+        true,
+      );
+      expect(
+        Collision3D.cylinderContainsCuboid(
+          cyl,
+          new Cuboid({ x: -2, y: -4, z: -2 }, { x: 2, y: 4, z: 2 }),
+        ),
+      ).toBe(true);
+      expect(
+        Collision3D.cylinderContainsLine(
+          cyl,
+          new Line3D({ x: -2, y: -2, z: 0 }, { x: 2, y: 2, z: 0 }),
+        ),
+      ).toBe(true);
+      expect(
+        Collision3D.cylinderContainsTriangle(
+          cyl,
+          new Triangle3D({ x: 0, y: 0, z: 0 }, { x: 2, y: 0, z: 0 }, { x: 0, y: 2, z: 0 }),
+        ),
+      ).toBe(true);
+
+      expect(
+        Collision3D.sphereContainsLine(s, new Line3D({ x: -3, y: 0, z: 0 }, { x: 0, y: 4, z: 0 })),
+      ).toBe(true);
+      expect(
+        Collision3D.cuboidContainsTriangle(
+          c,
+          new Triangle3D({ x: 0, y: 0, z: 0 }, { x: 5, y: 0, z: 0 }, { x: 0, y: 5, z: 0 }),
+        ),
+      ).toBe(true);
+    });
+
+    it("tests cylinder, plane, line, triangle, and ray intersections and hit points", () => {
+      const s = new Sphere({ x: 0, y: 0, z: -5 }, 2);
+      const c = new Cuboid({ x: -2, y: -2, z: -7 }, { x: 2, y: 2, z: -3 });
+      const cyl = new Cylinder({ x: 0, y: 0, z: -5 }, 2, 4);
+      const plane = new Plane({ x: 0, y: 0, z: 1 }, 5); // z = -5
+      const tri = new Triangle3D(
+        { x: -2, y: -2, z: -5 },
+        { x: 2, y: -2, z: -5 },
+        { x: 0, y: 2, z: -5 },
+      );
+
+      // Cylinder intersections
+      expect(
+        Collision3D.cylinderIntersectsCylinder(cyl, new Cylinder({ x: 4, y: 0, z: -5 }, 2, 4)),
+      ).toBe(true);
+      expect(
+        Collision3D.cylinderIntersectsCylinder(cyl, new Cylinder({ x: 4.1, y: 0, z: -5 }, 2, 4)),
+      ).toBe(false);
+      expect(Collision3D.cylinderIntersectsSphere(cyl, s)).toBe(true);
+      expect(Collision3D.cylinderIntersectsCuboid(cyl, c)).toBe(true);
+
+      // Plane intersections
+      expect(Collision3D.planeIntersectsSphere(plane, s)).toBe(true);
+      expect(Collision3D.planeIntersectsSphere(plane, new Sphere({ x: 0, y: 0, z: 0 }, 2))).toBe(
+        false,
+      );
+      expect(Collision3D.planeIntersectsCuboid(plane, c)).toBe(true);
+      expect(Collision3D.planeIntersectsCylinder(plane, cyl)).toBe(true);
+      expect(
+        Collision3D.planeIntersectsLine(
+          plane,
+          new Line3D({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: -10 }),
+        ),
+      ).toBe(true);
+      expect(Collision3D.planeIntersectsTriangle(plane, tri)).toBe(true);
+      expect(Collision3D.planeIntersectsPlane(Plane.XY, Plane.XZ)).toBe(true);
+      expect(
+        Collision3D.planeIntersectsPlane(
+          new Plane({ x: 0, y: 1, z: 0 }, 0),
+          new Plane({ x: 0, y: 1, z: 0 }, -5),
+        ),
+      ).toBe(false);
+      expect(
+        Collision3D.planeIntersectsPlane(
+          new Plane({ x: 0, y: 1, z: 0 }, -5),
+          new Plane({ x: 0, y: -1, z: 0 }, 5),
+        ),
+      ).toBe(true);
+
+      // Triangle intersections
+      expect(Collision3D.triangleIntersectsSphere(tri, s)).toBe(true);
+      expect(Collision3D.triangleIntersectsCuboid(tri, c)).toBe(true);
+      expect(
+        Collision3D.triangleIntersectsCuboid(
+          tri,
+          new Cuboid({ x: 10, y: 10, z: 10 }, { x: 12, y: 12, z: 12 }),
+        ),
+      ).toBe(false);
+
+      // Ray intersections and hit points
+      const ray = new Ray3D({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: -1 });
+      const out = new Vec3();
+
+      expect(Collision3D.rayIntersectsPlane(ray, plane)).toBe(true);
+      expect(Collision3D.rayIntersectPlane(ray, plane, out)).toBe(out);
+      expect(out.approxEquals({ x: 0, y: 0, z: -5 })).toBe(true);
+
+      expect(Collision3D.rayIntersectsSphere(ray, s)).toBe(true);
+      expect(Collision3D.rayIntersectSphere(ray, s)?.approxEquals({ x: 0, y: 0, z: -3 })).toBe(
+        true,
+      );
+
+      expect(Collision3D.rayIntersectsCuboid(ray, c)).toBe(true);
+      expect(Collision3D.rayIntersectCuboid(ray, c)?.approxEquals({ x: 0, y: 0, z: -3 })).toBe(
+        true,
+      );
+
+      expect(Collision3D.rayIntersectsCylinder(ray, cyl)).toBe(true);
+      expect(Collision3D.rayIntersectCylinder(ray, cyl)?.approxEquals({ x: 0, y: 0, z: -3 })).toBe(
+        true,
+      );
+      // Ray hitting top cap of cylinder
+      expect(
+        Collision3D.rayIntersectCylinder(
+          new Ray3D({ x: 0, y: 10, z: -5 }, { x: 0, y: -1, z: 0 }),
+          cyl,
+        )?.approxEquals({ x: 0, y: 2, z: -5 }),
+      ).toBe(true);
+
+      // Ray vs triangle (with and without backface culling)
+      expect(Collision3D.rayIntersectsTriangle(ray, tri)).toBe(true);
+      expect(Collision3D.rayIntersectTriangle(ray, tri)?.approxEquals({ x: 0, y: 0, z: -5 })).toBe(
+        true,
+      );
+      // Front face normal of `tri` is +Z, ray points -Z -> front-facing!
+      expect(Collision3D.rayIntersectsTriangle(ray, tri, true)).toBe(true);
+      // Reversed triangle has normal -Z -> back-facing to ray pointing -Z
+      const backTri = tri.clone().flip();
+      expect(Collision3D.rayIntersectsTriangle(ray, backTri, false)).toBe(true);
+      expect(Collision3D.rayIntersectsTriangle(ray, backTri, true)).toBe(false);
+
+      // Line segment intersections and hit points
+      const seg = new Line3D({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: -10 });
+      expect(Collision3D.lineIntersectsSphere(seg, s)).toBe(true);
+      expect(Collision3D.lineIntersectSphere(seg, s)?.approxEquals({ x: 0, y: 0, z: -3 })).toBe(
+        true,
+      );
+      expect(Collision3D.lineIntersectsCuboid(seg, c)).toBe(true);
+      expect(Collision3D.lineIntersectCuboid(seg, c)?.approxEquals({ x: 0, y: 0, z: -3 })).toBe(
+        true,
+      );
+      expect(Collision3D.lineIntersectsCylinder(seg, cyl)).toBe(true);
+      expect(Collision3D.lineIntersectCylinder(seg, cyl)?.approxEquals({ x: 0, y: 0, z: -3 })).toBe(
+        true,
+      );
+      expect(Collision3D.lineIntersectPlane(seg, plane)?.approxEquals({ x: 0, y: 0, z: -5 })).toBe(
+        true,
+      );
+      expect(Collision3D.lineIntersectsTriangle(seg, tri)).toBe(true);
+      expect(Collision3D.lineIntersectTriangle(seg, tri)?.approxEquals({ x: 0, y: 0, z: -5 })).toBe(
+        true,
+      );
     });
   });
 });
