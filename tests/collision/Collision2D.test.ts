@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import { Collision2D } from "../../src/collision/Collision2D.js";
+import { Capsule2D } from "../../src/geometry/Capsule2D.js";
 import { Circle } from "../../src/geometry/Circle.js";
+import { Ellipse } from "../../src/geometry/Ellipse.js";
 import { Line2D } from "../../src/geometry/Line2D.js";
+import { Polygon2D } from "../../src/geometry/Polygon2D.js";
 import { Ray2D } from "../../src/geometry/Ray2D.js";
 import { Rect } from "../../src/geometry/Rect.js";
 import { Triangle2D } from "../../src/geometry/Triangle2D.js";
@@ -348,6 +351,102 @@ describe("Collision2D", () => {
           new Ray2D({ x: 3, y: 2 }, { x: 0, y: 1 }),
         ),
       ).toBe(false);
+    });
+
+    it("tests Capsule2D, Ellipse, and Polygon2D containment, intersections, and raycasts", () => {
+      // Capsule2D
+      const cap = new Capsule2D({ x: 0, y: 0 }, { x: 4, y: 0 }, 1);
+      expect(Collision2D.capsuleContainsPoint(cap, { x: 2, y: 0.5 })).toBe(true);
+      expect(Collision2D.capsuleContainsPoint(cap, { x: 2, y: 1.5 })).toBe(false);
+      expect(Collision2D.capsuleContainsCircle(cap, new Circle({ x: 2, y: 0 }, 0.5))).toBe(true);
+      expect(Collision2D.capsuleContainsCircle(cap, new Circle({ x: 2, y: 0 }, 1.5))).toBe(false);
+      expect(Collision2D.circleContainsCapsule(new Circle({ x: 2, y: 0 }, 4), cap)).toBe(true);
+      expect(Collision2D.rectContainsCapsule(new Rect({ x: -2, y: -2 }, { x: 6, y: 2 }), cap)).toBe(
+        true,
+      );
+      expect(Collision2D.capsuleIntersectsCircle(cap, new Circle({ x: 6, y: 0 }, 1))).toBe(true);
+      expect(Collision2D.capsuleIntersectsCircle(cap, new Circle({ x: 7, y: 0 }, 1))).toBe(false);
+      expect(
+        Collision2D.capsuleIntersectsCapsule(cap, new Capsule2D({ x: 2, y: 2 }, { x: 2, y: 5 }, 1)),
+      ).toBe(true);
+      expect(
+        Collision2D.capsuleIntersectsCapsule(cap, new Capsule2D({ x: 2, y: 3 }, { x: 2, y: 5 }, 1)),
+      ).toBe(false);
+      expect(
+        Collision2D.capsuleIntersectsLine(cap, new Line2D({ x: 2, y: 0.5 }, { x: 2, y: 4 })),
+      ).toBe(true);
+      expect(
+        Collision2D.capsuleIntersectsRect(cap, new Rect({ x: 4.5, y: -1 }, { x: 6, y: 1 })),
+      ).toBe(true);
+      expect(
+        Collision2D.rayIntersectCapsule(
+          new Ray2D({ x: -3, y: 0 }, { x: 1, y: 0 }),
+          cap,
+        )?.approxEquals({ x: -1, y: 0 }),
+      ).toBe(true);
+      expect(
+        Collision2D.rayIntersectCapsule(
+          new Ray2D({ x: 2, y: 3 }, { x: 0, y: -1 }),
+          cap,
+        )?.approxEquals({ x: 2, y: 1 }),
+      ).toBe(true);
+
+      // Ellipse
+      const ell = new Ellipse({ x: 0, y: 0 }, 4, 2, 0);
+      expect(Collision2D.ellipseContainsPoint(ell, { x: 2, y: 1 })).toBe(true);
+      expect(Collision2D.ellipseContainsPoint(ell, { x: 4, y: 1 })).toBe(false);
+      expect(Collision2D.rectContainsEllipse(new Rect({ x: -4, y: -2 }, { x: 4, y: 2 }), ell)).toBe(
+        true,
+      );
+      expect(Collision2D.ellipseIntersectsCircle(ell, new Circle({ x: 5, y: 0 }, 1))).toBe(true);
+      expect(Collision2D.ellipseIntersectsCircle(ell, new Circle({ x: 6, y: 0 }, 1))).toBe(false);
+      expect(
+        Collision2D.ellipseIntersectsLine(ell, new Line2D({ x: -5, y: 1 }, { x: 5, y: 1 })),
+      ).toBe(true);
+      expect(Collision2D.ellipseIntersectsRect(ell, new Rect({ x: 3, y: 0 }, { x: 6, y: 2 }))).toBe(
+        true,
+      );
+      expect(
+        Collision2D.rayIntersectEllipse(
+          new Ray2D({ x: -6, y: 0 }, { x: 1, y: 0 }),
+          ell,
+        )?.approxEquals({ x: -4, y: 0 }),
+      ).toBe(true);
+
+      // Polygon2D
+      const poly = Polygon2D.fromRect(new Rect({ x: 0, y: 0 }, { x: 4, y: 4 }));
+      expect(Collision2D.polygonContainsPoint(poly, { x: 2, y: 2 })).toBe(true);
+      expect(Collision2D.polygonContainsPoint(poly, { x: 5, y: 2 })).toBe(false);
+      expect(Collision2D.polygonContainsCircle(poly, new Circle({ x: 2, y: 2 }, 1))).toBe(true);
+      expect(
+        Collision2D.rectContainsPolygon(new Rect({ x: -1, y: -1 }, { x: 5, y: 5 }), poly),
+      ).toBe(true);
+      expect(Collision2D.circleContainsPolygon(new Circle({ x: 2, y: 2 }, 4), poly)).toBe(true);
+      expect(Collision2D.polygonIntersectsCircle(poly, new Circle({ x: 5, y: 2 }, 1))).toBe(true);
+      expect(
+        Collision2D.polygonIntersectsLine(poly, new Line2D({ x: -1, y: 2 }, { x: 5, y: 2 })),
+      ).toBe(true);
+      expect(
+        Collision2D.polygonIntersectsRect(poly, new Rect({ x: 3, y: 3 }, { x: 6, y: 6 })),
+      ).toBe(true);
+      expect(
+        Collision2D.polygonIntersectsPolygon(
+          poly,
+          Polygon2D.fromRect(new Rect({ x: 3, y: 1 }, { x: 6, y: 3 })),
+        ),
+      ).toBe(true);
+      expect(
+        Collision2D.polygonIntersectsPolygon(
+          poly,
+          Polygon2D.fromRect(new Rect({ x: 5, y: 1 }, { x: 6, y: 3 })),
+        ),
+      ).toBe(false);
+      expect(
+        Collision2D.rayIntersectPolygon(
+          new Ray2D({ x: -2, y: 2 }, { x: 1, y: 0 }),
+          poly,
+        )?.approxEquals({ x: 0, y: 2 }),
+      ).toBe(true);
     });
   });
 });

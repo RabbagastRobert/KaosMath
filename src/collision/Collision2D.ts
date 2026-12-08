@@ -1,14 +1,54 @@
+import type { ReadonlyCapsule2D } from "../geometry/Capsule2D.js";
+import { Capsule2D } from "../geometry/Capsule2D.js";
 import type { ReadonlyCircle } from "../geometry/Circle.js";
+import type { ReadonlyEllipse } from "../geometry/Ellipse.js";
+import { Ellipse } from "../geometry/Ellipse.js";
 import type { ReadonlyLine2D } from "../geometry/Line2D.js";
 import { Line2D } from "../geometry/Line2D.js";
+import type { ReadonlyPolygon2D } from "../geometry/Polygon2D.js";
+import { Polygon2D } from "../geometry/Polygon2D.js";
 import type { ReadonlyRay2D } from "../geometry/Ray2D.js";
 import type { ReadonlyRect } from "../geometry/Rect.js";
+import { Rect } from "../geometry/Rect.js";
 import type { ReadonlyTriangle2D } from "../geometry/Triangle2D.js";
 import { Triangle2D } from "../geometry/Triangle2D.js";
 import type { ReadonlyVec2 } from "../vector/Vec2.js";
 import { Vec2 } from "../vector/Vec2.js";
 
 const EPSILON = 1e-12;
+
+function segmentToSegmentDistanceSq2D(
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+  cx: number,
+  cy: number,
+  dx: number,
+  dy: number,
+): number {
+  if (segmentIntersect2D(ax, ay, bx, by, cx, cy, dx, dy) !== null) {
+    return 0;
+  }
+  const d1 = Line2D.distanceToPoint(
+    { start: { x: ax, y: ay }, end: { x: bx, y: by } },
+    { x: cx, y: cy },
+  );
+  const d2 = Line2D.distanceToPoint(
+    { start: { x: ax, y: ay }, end: { x: bx, y: by } },
+    { x: dx, y: dy },
+  );
+  const d3 = Line2D.distanceToPoint(
+    { start: { x: cx, y: cy }, end: { x: dx, y: dy } },
+    { x: ax, y: ay },
+  );
+  const d4 = Line2D.distanceToPoint(
+    { start: { x: cx, y: cy }, end: { x: dx, y: dy } },
+    { x: bx, y: by },
+  );
+  const m = Math.min(d1, d2, d3, d4);
+  return m * m;
+}
 
 function pointOnSegment2D(
   px: number,
@@ -728,5 +768,583 @@ export class Collision2D {
       return out.set(a.origin.x + rx * tc, a.origin.y + ry * tc);
     }
     return null;
+  }
+
+  //////// Capsule2D, Ellipse, and Polygon2D queries
+
+  /** Returns `true` if `cap` contains `p`. */
+  static capsuleContainsPoint(cap: ReadonlyCapsule2D, p: ReadonlyVec2): boolean {
+    if (cap.radius < 0) {
+      return false;
+    }
+    return Capsule2D.signedDistanceToPoint(cap, p) <= 0;
+  }
+
+  /** Returns `true` if `cap` completely contains circle `c`. */
+  static capsuleContainsCircle(cap: ReadonlyCapsule2D, c: ReadonlyCircle): boolean {
+    if (cap.radius < 0 || c.radius < 0 || c.radius > cap.radius) {
+      return false;
+    }
+    return Capsule2D.signedDistanceToPoint(cap, c.center) <= -c.radius;
+  }
+
+  /** Returns `true` if `c` completely contains `cap`. */
+  static circleContainsCapsule(c: ReadonlyCircle, cap: ReadonlyCapsule2D): boolean {
+    if (c.radius < 0 || cap.radius < 0 || cap.radius > c.radius) {
+      return false;
+    }
+    const maxDist = c.radius - cap.radius;
+    const maxDistSq = maxDist * maxDist;
+    const dsx = cap.start.x - c.center.x;
+    const dsy = cap.start.y - c.center.y;
+    const dex = cap.end.x - c.center.x;
+    const dey = cap.end.y - c.center.y;
+    return dsx * dsx + dsy * dsy <= maxDistSq && dex * dex + dey * dey <= maxDistSq;
+  }
+
+  /** Returns `true` if `r` completely contains `cap`. */
+  static rectContainsCapsule(r: ReadonlyRect, cap: ReadonlyCapsule2D): boolean {
+    if (r.max.x < r.min.x || r.max.y < r.min.y || cap.radius < 0) {
+      return false;
+    }
+    const bounds = Capsule2D.getBounds(cap, new Rect());
+    return Collision2D.rectContainsRect(r, bounds);
+  }
+
+  /** Returns `true` if `e` contains `p`. */
+  static ellipseContainsPoint(e: ReadonlyEllipse, p: ReadonlyVec2): boolean {
+    if (e.radiusX < 0 || e.radiusY < 0) {
+      return false;
+    }
+    const dx = p.x - e.center.x;
+    const dy = p.y - e.center.y;
+    const c = Math.cos(e.rotation);
+    const s = Math.sin(e.rotation);
+    const lx = dx * c + dy * s;
+    const ly = -dx * s + dy * c;
+    if (e.radiusX === 0 && e.radiusY === 0) {
+      return lx === 0 && ly === 0;
+    }
+    if (e.radiusX === 0) {
+      return Math.abs(lx) <= EPSILON && Math.abs(ly) <= e.radiusY;
+    }
+    if (e.radiusY === 0) {
+      return Math.abs(ly) <= EPSILON && Math.abs(lx) <= e.radiusX;
+    }
+    const nx = lx / e.radiusX;
+    const ny = ly / e.radiusY;
+    return nx * nx + ny * ny <= 1;
+  }
+
+  /** Returns `true` if `r` completely contains `e`. */
+  static rectContainsEllipse(r: ReadonlyRect, e: ReadonlyEllipse): boolean {
+    if (r.max.x < r.min.x || r.max.y < r.min.y || e.radiusX < 0 || e.radiusY < 0) {
+      return false;
+    }
+    const bounds = Ellipse.getBounds(e, new Rect());
+    return Collision2D.rectContainsRect(r, bounds);
+  }
+
+  /** Returns `true` if `poly` contains `p`. */
+  static polygonContainsPoint(poly: ReadonlyPolygon2D, p: ReadonlyVec2): boolean {
+    if (poly.vertices.length < 3) {
+      return false;
+    }
+    return Polygon2D.signedDistanceToPoint(poly, p) <= 0;
+  }
+
+  /** Returns `true` if `poly` completely contains circle `c`. */
+  static polygonContainsCircle(poly: ReadonlyPolygon2D, c: ReadonlyCircle): boolean {
+    if (poly.vertices.length < 3 || c.radius < 0) {
+      return false;
+    }
+    return Polygon2D.signedDistanceToPoint(poly, c.center) <= -c.radius;
+  }
+
+  /** Returns `true` if `r` completely contains `poly`. */
+  static rectContainsPolygon(r: ReadonlyRect, poly: ReadonlyPolygon2D): boolean {
+    if (r.max.x < r.min.x || r.max.y < r.min.y || poly.vertices.length === 0) {
+      return false;
+    }
+    for (let i = 0; i < poly.vertices.length; i++) {
+      if (!Collision2D.rectContainsPoint(r, poly.vertices[i])) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /** Returns `true` if `c` completely contains `poly`. */
+  static circleContainsPolygon(c: ReadonlyCircle, poly: ReadonlyPolygon2D): boolean {
+    if (c.radius < 0 || poly.vertices.length === 0) {
+      return false;
+    }
+    for (let i = 0; i < poly.vertices.length; i++) {
+      if (!Collision2D.circleContainsPoint(c, poly.vertices[i])) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /** Returns `true` if `cap` intersects circle `c`. */
+  static capsuleIntersectsCircle(cap: ReadonlyCapsule2D, c: ReadonlyCircle): boolean {
+    if (cap.radius < 0 || c.radius < 0) {
+      return false;
+    }
+    const d = Line2D.distanceToPoint({ start: cap.start, end: cap.end }, c.center);
+    return d <= cap.radius + c.radius;
+  }
+
+  /** Returns `true` if capsules `a` and `b` intersect. */
+  static capsuleIntersectsCapsule(a: ReadonlyCapsule2D, b: ReadonlyCapsule2D): boolean {
+    if (a.radius < 0 || b.radius < 0) {
+      return false;
+    }
+    const rSum = a.radius + b.radius;
+    const distSq = segmentToSegmentDistanceSq2D(
+      a.start.x,
+      a.start.y,
+      a.end.x,
+      a.end.y,
+      b.start.x,
+      b.start.y,
+      b.end.x,
+      b.end.y,
+    );
+    return distSq <= rSum * rSum;
+  }
+
+  /** Returns `true` if `cap` intersects line segment `l`. */
+  static capsuleIntersectsLine(cap: ReadonlyCapsule2D, l: ReadonlyLine2D): boolean {
+    if (cap.radius < 0) {
+      return false;
+    }
+    const distSq = segmentToSegmentDistanceSq2D(
+      cap.start.x,
+      cap.start.y,
+      cap.end.x,
+      cap.end.y,
+      l.start.x,
+      l.start.y,
+      l.end.x,
+      l.end.y,
+    );
+    return distSq <= cap.radius * cap.radius;
+  }
+
+  /** Returns `true` if `cap` intersects `Rect` `r`. */
+  static capsuleIntersectsRect(cap: ReadonlyCapsule2D, r: ReadonlyRect): boolean {
+    if (cap.radius < 0 || r.max.x < r.min.x || r.max.y < r.min.y) {
+      return false;
+    }
+    const seg = { start: cap.start, end: cap.end };
+    if (Collision2D.lineIntersectsRect(seg, r)) {
+      return true;
+    }
+    const rSq = cap.radius * cap.radius;
+    const edges: [number, number, number, number][] = [
+      [r.min.x, r.min.y, r.max.x, r.min.y],
+      [r.max.x, r.min.y, r.max.x, r.max.y],
+      [r.max.x, r.max.y, r.min.x, r.max.y],
+      [r.min.x, r.max.y, r.min.x, r.min.y],
+    ];
+    for (let i = 0; i < 4; i++) {
+      const [cx, cy, dx, dy] = edges[i];
+      if (
+        segmentToSegmentDistanceSq2D(
+          cap.start.x,
+          cap.start.y,
+          cap.end.x,
+          cap.end.y,
+          cx,
+          cy,
+          dx,
+          dy,
+        ) <= rSq
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** Returns `true` if `e` intersects circle `c`. */
+  static ellipseIntersectsCircle(e: ReadonlyEllipse, c: ReadonlyCircle): boolean {
+    if (e.radiusX < 0 || e.radiusY < 0 || c.radius < 0) {
+      return false;
+    }
+    return Ellipse.distanceToPoint(e, c.center) <= c.radius;
+  }
+
+  /** Returns `true` if `e` intersects line segment `l`. */
+  static ellipseIntersectsLine(e: ReadonlyEllipse, l: ReadonlyLine2D): boolean {
+    if (e.radiusX < 0 || e.radiusY < 0) {
+      return false;
+    }
+    const c = Math.cos(e.rotation);
+    const s = Math.sin(e.rotation);
+    const dsx = l.start.x - e.center.x;
+    const dsy = l.start.y - e.center.y;
+    const dex = l.end.x - e.center.x;
+    const dey = l.end.y - e.center.y;
+
+    const lsx = dsx * c + dsy * s;
+    const lsy = -dsx * s + dsy * c;
+    const lex = dex * c + dey * s;
+    const ley = -dex * s + dey * c;
+
+    if (e.radiusX === 0 || e.radiusY === 0) {
+      return (
+        segmentToSegmentDistanceSq2D(
+          lsx,
+          lsy,
+          lex,
+          ley,
+          -e.radiusX,
+          -e.radiusY,
+          e.radiusX,
+          e.radiusY,
+        ) <= EPSILON
+      );
+    }
+
+    const usx = lsx / e.radiusX;
+    const usy = lsy / e.radiusY;
+    const uex = lex / e.radiusX;
+    const uey = ley / e.radiusY;
+    const d = Line2D.distanceToPoint(
+      { start: { x: usx, y: usy }, end: { x: uex, y: uey } },
+      { x: 0, y: 0 },
+    );
+    return d <= 1;
+  }
+
+  /** Returns `true` if `e` intersects `Rect` `r`. */
+  static ellipseIntersectsRect(e: ReadonlyEllipse, r: ReadonlyRect): boolean {
+    if (e.radiusX < 0 || e.radiusY < 0 || r.max.x < r.min.x || r.max.y < r.min.y) {
+      return false;
+    }
+    if (Collision2D.rectContainsPoint(r, e.center)) {
+      return true;
+    }
+    if (Collision2D.ellipseContainsPoint(e, r.min)) {
+      return true;
+    }
+    const edges: ReadonlyLine2D[] = [
+      { start: { x: r.min.x, y: r.min.y }, end: { x: r.max.x, y: r.min.y } },
+      { start: { x: r.max.x, y: r.min.y }, end: { x: r.max.x, y: r.max.y } },
+      { start: { x: r.max.x, y: r.max.y }, end: { x: r.min.x, y: r.max.y } },
+      { start: { x: r.min.x, y: r.max.y }, end: { x: r.min.x, y: r.min.y } },
+    ];
+    for (let i = 0; i < 4; i++) {
+      if (Collision2D.ellipseIntersectsLine(e, edges[i])) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** Returns `true` if `poly` intersects line segment `l`. */
+  static polygonIntersectsLine(poly: ReadonlyPolygon2D, l: ReadonlyLine2D): boolean {
+    const verts = poly.vertices;
+    const n = verts.length;
+    if (n === 0) {
+      return false;
+    }
+    if (
+      n >= 3 &&
+      (Collision2D.polygonContainsPoint(poly, l.start) ||
+        Collision2D.polygonContainsPoint(poly, l.end))
+    ) {
+      return true;
+    }
+    const edgeCount = n === 2 ? 1 : n;
+    for (let i = 0; i < edgeCount; i++) {
+      const a = verts[i];
+      const b = verts[(i + 1) % n];
+      if (segmentIntersect2D(l.start.x, l.start.y, l.end.x, l.end.y, a.x, a.y, b.x, b.y) !== null) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** Returns `true` if `poly` intersects circle `c`. */
+  static polygonIntersectsCircle(poly: ReadonlyPolygon2D, c: ReadonlyCircle): boolean {
+    if (poly.vertices.length === 0 || c.radius < 0) {
+      return false;
+    }
+    return Polygon2D.distanceToPoint(poly, c.center) <= c.radius;
+  }
+
+  /** Returns `true` if `poly` intersects `Rect` `r`. */
+  static polygonIntersectsRect(poly: ReadonlyPolygon2D, r: ReadonlyRect): boolean {
+    const verts = poly.vertices;
+    const n = verts.length;
+    if (n === 0 || r.max.x < r.min.x || r.max.y < r.min.y) {
+      return false;
+    }
+    for (let i = 0; i < n; i++) {
+      if (Collision2D.rectContainsPoint(r, verts[i])) {
+        return true;
+      }
+    }
+    if (n >= 3 && Collision2D.polygonContainsPoint(poly, r.min)) {
+      return true;
+    }
+    const edgeCount = n === 2 ? 1 : n;
+    for (let i = 0; i < edgeCount; i++) {
+      if (Collision2D.lineIntersectsRect({ start: verts[i], end: verts[(i + 1) % n] }, r)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** Returns `true` if polygons `a` and `b` intersect (supports convex and simple concave polygons). */
+  static polygonIntersectsPolygon(a: ReadonlyPolygon2D, b: ReadonlyPolygon2D): boolean {
+    const va = a.vertices;
+    const vb = b.vertices;
+    const na = va.length;
+    const nb = vb.length;
+    if (na === 0 || nb === 0) {
+      return false;
+    }
+    if (nb >= 3) {
+      for (let i = 0; i < na; i++) {
+        if (Collision2D.polygonContainsPoint(b, va[i])) {
+          return true;
+        }
+      }
+    }
+    if (na >= 3) {
+      for (let i = 0; i < nb; i++) {
+        if (Collision2D.polygonContainsPoint(a, vb[i])) {
+          return true;
+        }
+      }
+    }
+    const edgesA = na === 2 ? 1 : na;
+    const edgesB = nb === 2 ? 1 : nb;
+    for (let i = 0; i < edgesA; i++) {
+      const a0 = va[i];
+      const a1 = va[(i + 1) % na];
+      for (let j = 0; j < edgesB; j++) {
+        const b0 = vb[j];
+        const b1 = vb[(j + 1) % nb];
+        if (segmentIntersect2D(a0.x, a0.y, a1.x, a1.y, b0.x, b0.y, b1.x, b1.y) !== null) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /** Returns `true` if `ray` intersects `cap`. */
+  static rayIntersectsCapsule(ray: ReadonlyRay2D, cap: ReadonlyCapsule2D): boolean {
+    return Collision2D.rayIntersectCapsule(ray, cap) !== null;
+  }
+
+  /** Returns `true` if `ray` intersects `e`. */
+  static rayIntersectsEllipse(ray: ReadonlyRay2D, e: ReadonlyEllipse): boolean {
+    return Collision2D.rayIntersectEllipse(ray, e) !== null;
+  }
+
+  /** Returns `true` if `ray` intersects `poly`. */
+  static rayIntersectsPolygon(ray: ReadonlyRay2D, poly: ReadonlyPolygon2D): boolean {
+    return Collision2D.rayIntersectPolygon(ray, poly) !== null;
+  }
+
+  /** Computes the closest intersection point of `ray` with `cap` into `out`, or `null` if disjoint. */
+  static rayIntersectCapsule(
+    ray: ReadonlyRay2D,
+    cap: ReadonlyCapsule2D,
+    out = new Vec2(),
+  ): Vec2 | null {
+    if (cap.radius < 0) {
+      return null;
+    }
+    if (Collision2D.capsuleContainsPoint(cap, ray.origin)) {
+      return out.set(ray.origin.x, ray.origin.y);
+    }
+
+    const r = cap.radius;
+    const rdx = ray.direction.x;
+    const rdy = ray.direction.y;
+    const dLenSq = rdx * rdx + rdy * rdy;
+    if (dLenSq === 0) {
+      return null;
+    }
+
+    let bestT = Infinity;
+
+    // Test both endcap circles
+    const checkCircle = (cx: number, cy: number): void => {
+      const ox = ray.origin.x - cx;
+      const oy = ray.origin.y - cy;
+      const b = ox * rdx + oy * rdy;
+      const c = ox * ox + oy * oy - r * r;
+      const disc = b * b - dLenSq * c;
+      if (disc < 0) {
+        return;
+      }
+      const sqrtDisc = Math.sqrt(disc);
+      const t0 = (-b - sqrtDisc) / dLenSq;
+      const t1 = (-b + sqrtDisc) / dLenSq;
+      const t = t0 >= 0 ? t0 : t1 >= 0 ? t1 : Infinity;
+      if (t < bestT) {
+        bestT = t;
+      }
+    };
+
+    checkCircle(cap.start.x, cap.start.y);
+    checkCircle(cap.end.x, cap.end.y);
+
+    // Test both parallel side segments offset by ±r along the segment normal
+    const sx = cap.end.x - cap.start.x;
+    const sy = cap.end.y - cap.start.y;
+    const sLen = Math.hypot(sx, sy);
+    if (sLen > 0) {
+      const nx = (-sy / sLen) * r;
+      const ny = (sx / sLen) * r;
+      const tPos = rayIntersectSegmentParam(
+        ray.origin.x,
+        ray.origin.y,
+        rdx,
+        rdy,
+        cap.start.x + nx,
+        cap.start.y + ny,
+        cap.end.x + nx,
+        cap.end.y + ny,
+      );
+      if (tPos >= 0 && tPos < bestT) {
+        bestT = tPos;
+      }
+      const tNeg = rayIntersectSegmentParam(
+        ray.origin.x,
+        ray.origin.y,
+        rdx,
+        rdy,
+        cap.start.x - nx,
+        cap.start.y - ny,
+        cap.end.x - nx,
+        cap.end.y - ny,
+      );
+      if (tNeg >= 0 && tNeg < bestT) {
+        bestT = tNeg;
+      }
+    }
+
+    if (bestT === Infinity) {
+      return null;
+    }
+    return out.set(ray.origin.x + rdx * bestT, ray.origin.y + rdy * bestT);
+  }
+
+  /** Computes the closest intersection point of `ray` with `e` into `out`, or `null` if disjoint. */
+  static rayIntersectEllipse(
+    ray: ReadonlyRay2D,
+    e: ReadonlyEllipse,
+    out = new Vec2(),
+  ): Vec2 | null {
+    if (e.radiusX < 0 || e.radiusY < 0) {
+      return null;
+    }
+    if (Collision2D.ellipseContainsPoint(e, ray.origin)) {
+      return out.set(ray.origin.x, ray.origin.y);
+    }
+    if (e.radiusX === 0 && e.radiusY === 0) {
+      return null;
+    }
+
+    const c = Math.cos(e.rotation);
+    const s = Math.sin(e.rotation);
+    const dx = ray.origin.x - e.center.x;
+    const dy = ray.origin.y - e.center.y;
+    const lox = dx * c + dy * s;
+    const loy = -dx * s + dy * c;
+    const ldx = ray.direction.x * c + ray.direction.y * s;
+    const ldy = -ray.direction.x * s + ray.direction.y * c;
+
+    if (e.radiusX === 0 || e.radiusY === 0) {
+      const t = rayIntersectSegmentParam(
+        lox,
+        loy,
+        ldx,
+        ldy,
+        -e.radiusX,
+        -e.radiusY,
+        e.radiusX,
+        e.radiusY,
+      );
+      if (t < 0) {
+        return null;
+      }
+      return out.set(ray.origin.x + ray.direction.x * t, ray.origin.y + ray.direction.y * t);
+    }
+
+    const uox = lox / e.radiusX;
+    const uoy = loy / e.radiusY;
+    const udx = ldx / e.radiusX;
+    const udy = ldy / e.radiusY;
+
+    const a = udx * udx + udy * udy;
+    if (a === 0) {
+      return null;
+    }
+    const b = uox * udx + uoy * udy;
+    const k = uox * uox + uoy * uoy - 1;
+    const disc = b * b - a * k;
+    if (disc < 0) {
+      return null;
+    }
+    const sqrtDisc = Math.sqrt(disc);
+    const t0 = (-b - sqrtDisc) / a;
+    const t1 = (-b + sqrtDisc) / a;
+    const t = t0 >= 0 ? t0 : t1 >= 0 ? t1 : -1;
+    if (t < 0) {
+      return null;
+    }
+    return out.set(ray.origin.x + ray.direction.x * t, ray.origin.y + ray.direction.y * t);
+  }
+
+  /** Computes the closest intersection point of `ray` with `poly` into `out`, or `null` if disjoint. */
+  static rayIntersectPolygon(
+    ray: ReadonlyRay2D,
+    poly: ReadonlyPolygon2D,
+    out = new Vec2(),
+  ): Vec2 | null {
+    const verts = poly.vertices;
+    const n = verts.length;
+    if (n === 0) {
+      return null;
+    }
+    if (n >= 3 && Collision2D.polygonContainsPoint(poly, ray.origin)) {
+      return out.set(ray.origin.x, ray.origin.y);
+    }
+    let bestT = Infinity;
+    const edgeCount = n === 2 ? 1 : n;
+    for (let i = 0; i < edgeCount; i++) {
+      const a = verts[i];
+      const b = verts[(i + 1) % n];
+      const t = rayIntersectSegmentParam(
+        ray.origin.x,
+        ray.origin.y,
+        ray.direction.x,
+        ray.direction.y,
+        a.x,
+        a.y,
+        b.x,
+        b.y,
+      );
+      if (t >= 0 && t < bestT) {
+        bestT = t;
+      }
+    }
+    if (bestT === Infinity) {
+      return null;
+    }
+    return out.set(ray.origin.x + ray.direction.x * bestT, ray.origin.y + ray.direction.y * bestT);
   }
 }
