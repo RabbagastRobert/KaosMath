@@ -2883,7 +2883,7 @@ export class Collision3D {
 
   /**
    * Computes the nearest forward hit point of `ray` against sphere `s` into `out`, or `null` if no hit.
-   * If `ray.origin` is inside `s`, returns the exit point on the surface.
+   * If `ray.origin` is inside `s`, returns `ray.origin` (`t = 0`).
    */
   static rayIntersectSphere(ray: ReadonlyRay3D, s: ReadonlySphere, out = new Vec3()): Vec3 | null {
     if (s.radius < 0) {
@@ -2913,13 +2913,13 @@ export class Collision3D {
     if (t1 < 0) {
       return null;
     }
-    const t = t0 >= 0 ? t0 : t1;
+    const t = t0 >= 0 ? t0 : 0;
     return out.set(ray.origin.x + dx * t, ray.origin.y + dy * t, ray.origin.z + dz * t);
   }
 
   /**
    * Computes the nearest forward hit point of `ray` against box `c` into `out`, or `null` if no hit.
-   * If `ray.origin` is inside `c`, returns the exit point on the surface.
+   * If `ray.origin` is inside `c`, returns `ray.origin` (`t = 0`).
    */
   static rayIntersectBox(ray: ReadonlyRay3D, c: ReadonlyBox3D, out = new Vec3()): Vec3 | null {
     if (c.max.x < c.min.x || c.max.y < c.min.y || c.max.z < c.min.z) {
@@ -2937,13 +2937,13 @@ export class Collision3D {
     if (interval === null || interval[1] < 0) {
       return null;
     }
-    const t = interval[0] >= 0 ? interval[0] : interval[1];
+    const t = interval[0] >= 0 ? interval[0] : 0;
     return out.set(ray.origin.x + dx * t, ray.origin.y + dy * t, ray.origin.z + dz * t);
   }
 
   /**
    * Computes the nearest forward hit point of `ray` against cylinder `cyl` into `out`, or `null` if no hit.
-   * If `ray.origin` is inside `cyl`, returns the exit point on the surface.
+   * If `ray.origin` is inside `cyl`, returns `ray.origin` (`t = 0`).
    */
   static rayIntersectCylinder(
     ray: ReadonlyRay3D,
@@ -2974,7 +2974,7 @@ export class Collision3D {
     if (interval === null || interval[1] < 0) {
       return null;
     }
-    const t = interval[0] >= 0 ? interval[0] : interval[1];
+    const t = interval[0] >= 0 ? interval[0] : 0;
     return out.set(ray.origin.x + dx * t, ray.origin.y + dy * t, ray.origin.z + dz * t);
   }
 
@@ -3033,7 +3033,7 @@ export class Collision3D {
 
   /**
    * Computes the first intersection point of line segment `seg` with sphere `s` into `out`, or `null` if disjoint.
-   * If `seg` starts inside `s`, returns the exit point if it exits `s`, or `seg.start` if fully enclosed.
+   * If `seg.start` is inside `s`, returns `seg.start` (`t = 0`).
    */
   static segmentIntersectSphere(
     seg: ReadonlySegment3D,
@@ -3067,13 +3067,13 @@ export class Collision3D {
     if (t1 < 0 || t0 > 1) {
       return null;
     }
-    const t = t0 >= 0 ? t0 : t1 <= 1 ? t1 : 0;
+    const t = t0 >= 0 ? t0 : 0;
     return out.set(seg.start.x + dx * t, seg.start.y + dy * t, seg.start.z + dz * t);
   }
 
   /**
    * Computes the first intersection point of line segment `seg` with box `c` into `out`, or `null` if disjoint.
-   * If `seg` starts inside `c`, returns the exit point if it exits `c`, or `seg.start` if fully enclosed.
+   * If `seg.start` is inside `c`, returns `seg.start` (`t = 0`).
    */
   static segmentIntersectBox(
     seg: ReadonlySegment3D,
@@ -3095,13 +3095,13 @@ export class Collision3D {
     if (interval === null || interval[1] < 0 || interval[0] > 1) {
       return null;
     }
-    const t = interval[0] >= 0 ? interval[0] : interval[1] <= 1 ? interval[1] : 0;
+    const t = interval[0] >= 0 ? interval[0] : 0;
     return out.set(seg.start.x + dx * t, seg.start.y + dy * t, seg.start.z + dz * t);
   }
 
   /**
    * Computes the first intersection point of line segment `seg` with cylinder `cyl` into `out`, or `null` if disjoint.
-   * If `seg` starts inside `cyl`, returns the exit point if it exits `cyl`, or `seg.start` if fully enclosed.
+   * If `seg.start` is inside `cyl`, returns `seg.start` (`t = 0`).
    */
   static segmentIntersectCylinder(
     seg: ReadonlySegment3D,
@@ -3132,7 +3132,7 @@ export class Collision3D {
     if (interval === null || interval[1] < 0 || interval[0] > 1) {
       return null;
     }
-    const t = interval[0] >= 0 ? interval[0] : interval[1] <= 1 ? interval[1] : 0;
+    const t = interval[0] >= 0 ? interval[0] : 0;
     return out.set(seg.start.x + dx * t, seg.start.y + dy * t, seg.start.z + dz * t);
   }
 
@@ -5949,6 +5949,9 @@ export class Collision3D {
     if (!Collision3D.rayIntersectsBox(ray, box)) {
       return null;
     }
+    if (Mesh.containsPoint(m, ray.origin)) {
+      return out.set(ray.origin.x, ray.origin.y, ray.origin.z);
+    }
     return linearIntersectMesh3D(
       ray.origin.x,
       ray.origin.y,
@@ -5978,6 +5981,9 @@ export class Collision3D {
     const box = Mesh.getBounds(m);
     if (!Collision3D.segmentIntersectsBox(seg, box)) {
       return null;
+    }
+    if (Mesh.containsPoint(m, seg.start)) {
+      return out.set(seg.start.x, seg.start.y, seg.start.z);
     }
     return linearIntersectMesh3D(
       seg.start.x,

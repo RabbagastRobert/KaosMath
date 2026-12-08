@@ -1022,7 +1022,7 @@ export class Collision2D {
 
   /**
    * Computes the nearest forward hit point of `ray` against circle `c` into `out`, or `null` if no hit.
-   * If `ray.origin` is inside `c`, returns the exit point on the perimeter.
+   * If `ray.origin` is inside `c`, returns `ray.origin` (`t = 0`).
    */
   static rayIntersectCircle(ray: ReadonlyRay2D, c: ReadonlyCircle, out = new Vec2()): Vec2 | null {
     if (c.radius < 0) {
@@ -1050,13 +1050,13 @@ export class Collision2D {
     if (t1 < 0) {
       return null;
     }
-    const t = t0 >= 0 ? t0 : t1;
+    const t = t0 >= 0 ? t0 : 0;
     return out.set(ray.origin.x + dx * t, ray.origin.y + dy * t);
   }
 
   /**
    * Computes the nearest forward hit point of `ray` against box `r` into `out`, or `null` if no hit.
-   * If `ray.origin` is inside `r`, returns the exit point on the boundary.
+   * If `ray.origin` is inside `r`, returns `ray.origin` (`t = 0`).
    */
   static rayIntersectBox(ray: ReadonlyRay2D, r: ReadonlyBox2D, out = new Vec2()): Vec2 | null {
     if (r.max.x < r.min.x || r.max.y < r.min.y) {
@@ -1109,7 +1109,7 @@ export class Collision2D {
     if (tMax < 0) {
       return null;
     }
-    const t = tMin >= 0 ? tMin : tMax;
+    const t = tMin >= 0 ? tMin : 0;
     return out.set(ox + dx * t, oy + dy * t);
   }
 
@@ -1137,7 +1137,7 @@ export class Collision2D {
 
   /**
    * Computes the nearest forward hit point of `ray` against triangle `t` into `out`, or `null` if no hit.
-   * If `ray.origin` is inside `t`, returns the nearest exit point on an edge (or `origin` if direction is zero).
+   * If `ray.origin` is inside `t`, returns `ray.origin` (`t = 0`).
    */
   static rayIntersectTriangle(
     ray: ReadonlyRay2D,
@@ -1149,8 +1149,11 @@ export class Collision2D {
     const dx = ray.direction.x;
     const dy = ray.direction.y;
 
+    if (Collision2D.triangleContainsPoint(t, ray.origin)) {
+      return out.set(ox, oy);
+    }
     if (dx === 0 && dy === 0) {
-      return Collision2D.triangleContainsPoint(t, ray.origin) ? out.set(ox, oy) : null;
+      return null;
     }
 
     let bestT = Infinity;

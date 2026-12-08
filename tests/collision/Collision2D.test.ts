@@ -314,10 +314,10 @@ describe("Collision2D", () => {
       expect(Collision2D.rayIntersectCircle(ray, c, out)).toBe(out);
       expect(out.approxEquals({ x: 3, y: 0 })).toBe(true);
 
-      // Ray starting inside circle returns exit point
+      // Ray starting inside circle returns ray.origin (t = 0)
       expect(
         Collision2D.rayIntersectCircle(new Ray2D({ x: 5, y: 0 }, { x: 1, y: 0 }), c)?.approxEquals({
-          x: 7,
+          x: 5,
           y: 0,
         }),
       ).toBe(true);
