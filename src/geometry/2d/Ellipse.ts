@@ -572,6 +572,11 @@ export class Ellipse implements EllipseLike {
     return Ellipse.clampPoint(this, p, out);
   }
 
+  /** Writes the farthest point on this ellipse in `direction` (convex support point) into `out`. */
+  getSupport(direction: ReadonlyVec2, out = new Vec2()): Vec2 {
+    return Ellipse.getSupport(this, direction, out);
+  }
+
   //////// Comparisons & diagnostics
 
   /** Returns `true` if this ellipse is empty (`radiusX < 0 || radiusY < 0`). */
@@ -748,6 +753,30 @@ export class Ellipse implements EllipseLike {
       return out.set(p.x, p.y);
     }
     return out.set(e.center.x + bx * c - by * s, e.center.y + bx * s + by * c);
+  }
+
+  /** Writes the farthest point on `e` in `direction` (convex support point) into `out`. */
+  static getSupport(e: ReadonlyEllipse, direction: ReadonlyVec2, out = new Vec2()): Vec2 {
+    if (e.radiusX < 0 || e.radiusY < 0) {
+      return out.set(0, 0);
+    }
+    const dx = direction.x;
+    const dy = direction.y;
+    const c = Math.cos(e.rotation);
+    const s = Math.sin(e.rotation);
+    // Direction in local ellipse space
+    const lx = dx * c + dy * s;
+    const ly = -dx * s + dy * c;
+    const sx = e.radiusX * lx;
+    const sy = e.radiusY * ly;
+    const denom = Math.hypot(sx, sy);
+    if (denom === 0) {
+      return out.set(e.center.x, e.center.y);
+    }
+    const inv = 1 / denom;
+    const px = e.radiusX * sx * inv;
+    const py = e.radiusY * sy * inv;
+    return out.set(e.center.x + c * px - s * py, e.center.y + s * px + c * py);
   }
 
   //////// Static scalar & query operations

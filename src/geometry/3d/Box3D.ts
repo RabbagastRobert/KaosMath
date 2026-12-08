@@ -743,6 +743,11 @@ export class Box3D implements Box3DLike {
     );
   }
 
+  /** Writes the farthest point on this box in `direction` (convex support point) into `out`. */
+  getSupport(direction: ReadonlyVec3, out = new Vec3()): Vec3 {
+    return Box3D.getSupport(this, direction, out);
+  }
+
   //////// Comparisons & diagnostics
 
   /** Returns `true` if this box is empty (`max.x < min.x || max.y < min.y || max.z < min.z`). */
@@ -974,6 +979,21 @@ export class Box3D implements Box3DLike {
       w !== 0 ? (p.x - c.min.x) / w : 0,
       h !== 0 ? (p.y - c.min.y) / h : 0,
       d !== 0 ? (p.z - c.min.z) / d : 0,
+    );
+  }
+
+  /** Writes the farthest point on `c` in `direction` (convex support point) into `out`. */
+  static getSupport(c: ReadonlyBox3D, direction: ReadonlyVec3, out = new Vec3()): Vec3 {
+    if (c.max.x < c.min.x || c.max.y < c.min.y || c.max.z < c.min.z) {
+      return out.set(0, 0, 0);
+    }
+    const dx = direction.x;
+    const dy = direction.y;
+    const dz = direction.z;
+    return out.set(
+      dx >= 0 ? c.max.x : c.min.x,
+      dy >= 0 ? c.max.y : c.min.y,
+      dz >= 0 ? c.max.z : c.min.z,
     );
   }
 

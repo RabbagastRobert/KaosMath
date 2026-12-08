@@ -424,6 +424,14 @@ export class Frustum implements FrustumLike {
     return Frustum.signedDistanceToPoint(this, p);
   }
 
+  /**
+   * Writes the farthest corner of this frustum in `direction` (convex support point) into `out`.
+   * For infinite-far frustums, pass a finite `maxFarDistance`.
+   */
+  getSupport(direction: ReadonlyVec3, out = new Vec3(), maxFarDistance?: number): Vec3 {
+    return Frustum.getSupport(this, direction, out, maxFarDistance);
+  }
+
   //////// Comparisons & diagnostics
 
   /** Returns `true` if all 6 planes strictly equal `f`. */
@@ -601,6 +609,34 @@ export class Frustum implements FrustumLike {
       Plane.distanceToPoint(f.near, p),
       Plane.distanceToPoint(f.far, p),
     );
+  }
+
+  /**
+   * Writes the farthest corner of `f` in `direction` (convex support point) into `out`.
+   * For infinite-far frustums, pass a finite `maxFarDistance`.
+   */
+  static getSupport(
+    f: ReadonlyFrustum,
+    direction: ReadonlyVec3,
+    out = new Vec3(),
+    maxFarDistance?: number,
+  ): Vec3 {
+    const dx = direction.x;
+    const dy = direction.y;
+    const dz = direction.z;
+    const corners = Frustum.getCorners(f, undefined, maxFarDistance);
+    let bestIdx = 0;
+    let bestDot = corners[0].x * dx + corners[0].y * dy + corners[0].z * dz;
+    for (let i = 1; i < 8; i++) {
+      const c = corners[i];
+      const d = c.x * dx + c.y * dy + c.z * dz;
+      if (d > bestDot) {
+        bestDot = d;
+        bestIdx = i;
+      }
+    }
+    const best = corners[bestIdx];
+    return out.set(best.x, best.y, best.z);
   }
 
   /** Returns `true` if `a` strictly equals `b`. */

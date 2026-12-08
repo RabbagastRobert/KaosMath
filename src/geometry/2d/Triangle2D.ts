@@ -343,6 +343,11 @@ export class Triangle2D implements Triangle2DLike {
     return Triangle2D.signedDistanceToPoint(this, p);
   }
 
+  /** Writes the farthest vertex of this triangle in `direction` (convex support point) into `out`. */
+  getSupport(direction: ReadonlyVec2, out = new Vec2()): Vec2 {
+    return Triangle2D.getSupport(this, direction, out);
+  }
+
   //////// Comparisons & diagnostics
 
   /** Returns `true` if this triangle strictly equals `tri`. */
@@ -558,6 +563,22 @@ export class Triangle2D implements Triangle2DLike {
 
     // Inside face region
     return out.set(p.x, p.y);
+  }
+
+  /** Writes the farthest vertex of `tri` in `direction` (convex support point) into `out`. */
+  static getSupport(tri: ReadonlyTriangle2D, direction: ReadonlyVec2, out = new Vec2()): Vec2 {
+    const dx = direction.x;
+    const dy = direction.y;
+    const da = tri.a.x * dx + tri.a.y * dy;
+    const db = tri.b.x * dx + tri.b.y * dy;
+    const dc = tri.c.x * dx + tri.c.y * dy;
+    if (da >= db && da >= dc) {
+      return out.set(tri.a.x, tri.a.y);
+    }
+    if (db >= dc) {
+      return out.set(tri.b.x, tri.b.y);
+    }
+    return out.set(tri.c.x, tri.c.y);
   }
 
   //////// Static scalar & query operations

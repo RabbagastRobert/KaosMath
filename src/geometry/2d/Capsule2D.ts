@@ -448,6 +448,11 @@ export class Capsule2D implements Capsule2DLike {
     return Capsule2D.clampPoint(this, p, out);
   }
 
+  /** Writes the farthest point on this capsule in `direction` (convex support point) into `out`. */
+  getSupport(direction: ReadonlyVec2, out = new Vec2()): Vec2 {
+    return Capsule2D.getSupport(this, direction, out);
+  }
+
   //////// Comparisons & diagnostics
 
   /** Returns `true` if this capsule is empty (`radius < 0`). */
@@ -630,6 +635,25 @@ export class Capsule2D implements Capsule2DLike {
     }
     const factor = c.radius / Math.sqrt(distSq);
     return out.set(cx + ox * factor, cy + oy * factor);
+  }
+
+  /** Writes the farthest point on `c` in `direction` (convex support point) into `out`. */
+  static getSupport(c: ReadonlyCapsule2D, direction: ReadonlyVec2, out = new Vec2()): Vec2 {
+    if (c.radius < 0) {
+      return out.set(0, 0);
+    }
+    const dx = direction.x;
+    const dy = direction.y;
+    const dStart = c.start.x * dx + c.start.y * dy;
+    const dEnd = c.end.x * dx + c.end.y * dy;
+    const bx = dEnd > dStart ? c.end.x : c.start.x;
+    const by = dEnd > dStart ? c.end.y : c.start.y;
+    const len = Math.hypot(dx, dy);
+    if (len > 0) {
+      const scale = c.radius / len;
+      return out.set(bx + dx * scale, by + dy * scale);
+    }
+    return out.set(bx, by);
   }
 
   //////// Static scalar & query operations

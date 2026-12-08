@@ -330,6 +330,11 @@ export class Segment2D implements Segment2DLike {
     return Math.sqrt(this.distanceToPointSq(p));
   }
 
+  /** Writes the farthest endpoint of this segment in `direction` (convex support point) into `out`. */
+  getSupport(direction: ReadonlyVec2, out = new Vec2()): Vec2 {
+    return Segment2D.getSupport(this, direction, out);
+  }
+
   //////// Comparisons & diagnostics
 
   /** Returns `true` if this line segment strictly equals `s`. */
@@ -480,6 +485,18 @@ export class Segment2D implements Segment2DLike {
   ): Vec2 {
     const t = Segment2D.closestPointToPointParameter(s, p, clampToSegment);
     return Segment2D.at(s, t, out);
+  }
+
+  /** Writes the farthest endpoint of `seg` in `direction` (convex support point) into `out`. */
+  static getSupport(seg: ReadonlySegment2D, direction: ReadonlyVec2, out = new Vec2()): Vec2 {
+    const dx = direction.x;
+    const dy = direction.y;
+    const dStart = seg.start.x * dx + seg.start.y * dy;
+    const dEnd = seg.end.x * dx + seg.end.y * dy;
+    if (dEnd > dStart) {
+      return out.set(seg.end.x, seg.end.y);
+    }
+    return out.set(seg.start.x, seg.start.y);
   }
 
   //////// Static scalar & query operations

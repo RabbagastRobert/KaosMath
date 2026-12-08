@@ -596,6 +596,11 @@ export class Box2D implements Box2DLike {
     return out.set(w !== 0 ? (p.x - this.min.x) / w : 0, h !== 0 ? (p.y - this.min.y) / h : 0);
   }
 
+  /** Writes the farthest point on this box in `direction` (convex support point) into `out`. */
+  getSupport(direction: ReadonlyVec2, out = new Vec2()): Vec2 {
+    return Box2D.getSupport(this, direction, out);
+  }
+
   //////// Comparisons & diagnostics
 
   /** Returns `true` if this box is empty (`max.x < min.x || max.y < min.y`). */
@@ -812,6 +817,16 @@ export class Box2D implements Box2DLike {
     const w = r.max.x - r.min.x;
     const h = r.max.y - r.min.y;
     return out.set(w !== 0 ? (p.x - r.min.x) / w : 0, h !== 0 ? (p.y - r.min.y) / h : 0);
+  }
+
+  /** Writes the farthest point on `r` in `direction` (convex support point) into `out`. */
+  static getSupport(r: ReadonlyBox2D, direction: ReadonlyVec2, out = new Vec2()): Vec2 {
+    if (r.max.x < r.min.x || r.max.y < r.min.y) {
+      return out.set(0, 0);
+    }
+    const dx = direction.x;
+    const dy = direction.y;
+    return out.set(dx >= 0 ? r.max.x : r.min.x, dy >= 0 ? r.max.y : r.min.y);
   }
 
   //////// Static scalar & query operations

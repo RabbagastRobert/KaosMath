@@ -547,6 +547,11 @@ export class Cylinder implements CylinderLike {
     return Cylinder.clampPoint(this, p, out);
   }
 
+  /** Writes the farthest point on this cylinder in `direction` (convex support point) into `out`. */
+  getSupport(direction: ReadonlyVec3, out = new Vec3()): Vec3 {
+    return Cylinder.getSupport(this, direction, out);
+  }
+
   //////// Comparisons & diagnostics
 
   /** Returns `true` if this cylinder is empty (`radius < 0 || height < 0`). */
@@ -706,6 +711,23 @@ export class Cylinder implements CylinderLike {
     }
     const factor = c.radius / Math.sqrt(distSq);
     return out.set(c.center.x + dx * factor, y, c.center.z + dz * factor);
+  }
+
+  /** Writes the farthest point on `cyl` in `direction` (convex support point) into `out`. */
+  static getSupport(cyl: ReadonlyCylinder, direction: ReadonlyVec3, out = new Vec3()): Vec3 {
+    if (cyl.radius < 0 || cyl.height < 0) {
+      return out.set(0, 0, 0);
+    }
+    const dx = direction.x;
+    const dy = direction.y;
+    const dz = direction.z;
+    const y = cyl.center.y + (dy >= 0 ? cyl.height * 0.5 : -cyl.height * 0.5);
+    const rLen = Math.hypot(dx, dz);
+    if (rLen > 0) {
+      const scale = cyl.radius / rLen;
+      return out.set(cyl.center.x + dx * scale, y, cyl.center.z + dz * scale);
+    }
+    return out.set(cyl.center.x, y, cyl.center.z);
   }
 
   //////// Static scalar & query operations

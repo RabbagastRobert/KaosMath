@@ -363,6 +363,11 @@ export class Segment3D implements Segment3DLike {
     return Math.sqrt(this.distanceToPointSq(p));
   }
 
+  /** Writes the farthest endpoint of this segment in `direction` (convex support point) into `out`. */
+  getSupport(direction: ReadonlyVec3, out = new Vec3()): Vec3 {
+    return Segment3D.getSupport(this, direction, out);
+  }
+
   //////// Comparisons & diagnostics
 
   /** Returns `true` if this line segment strictly equals `s`. */
@@ -521,6 +526,19 @@ export class Segment3D implements Segment3DLike {
   ): Vec3 {
     const t = Segment3D.closestPointToPointParameter(s, p, clampToSegment);
     return Segment3D.at(s, t, out);
+  }
+
+  /** Writes the farthest endpoint of `seg` in `direction` (convex support point) into `out`. */
+  static getSupport(seg: ReadonlySegment3D, direction: ReadonlyVec3, out = new Vec3()): Vec3 {
+    const dx = direction.x;
+    const dy = direction.y;
+    const dz = direction.z;
+    const dStart = seg.start.x * dx + seg.start.y * dy + seg.start.z * dz;
+    const dEnd = seg.end.x * dx + seg.end.y * dy + seg.end.z * dz;
+    if (dEnd > dStart) {
+      return out.set(seg.end.x, seg.end.y, seg.end.z);
+    }
+    return out.set(seg.start.x, seg.start.y, seg.start.z);
   }
 
   //////// Static scalar & query operations

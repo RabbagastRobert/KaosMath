@@ -902,6 +902,11 @@ export class OrientedCapsule3D implements OrientedCapsule3DLike {
     return OrientedCapsule3D.intersects(this, c);
   }
 
+  /** Writes the farthest point on this oriented capsule in `direction` (convex support point) into `out`. */
+  getSupport(direction: ReadonlyVec3, out = new Vec3()): Vec3 {
+    return OrientedCapsule3D.getSupport(this, direction, out);
+  }
+
   //////// Comparisons & diagnostics
 
   /** Returns `true` if this capsule is empty (`radius < 0 || halfHeight < 0`). */
@@ -1305,6 +1310,36 @@ export class OrientedCapsule3D implements OrientedCapsule3DLike {
     }
     const factor = c.radius / Math.sqrt(distSq);
     return out.set(sx + ox * factor, sy + oy * factor, sz + oz * factor);
+  }
+
+  /** Writes the farthest point on `c` in `direction` (convex support point) into `out`. */
+  static getSupport(c: ReadonlyOrientedCapsule3D, direction: ReadonlyVec3, out = new Vec3()): Vec3 {
+    if (c.radius < 0 || c.halfHeight < 0) {
+      return out.set(0, 0, 0);
+    }
+    const dx = direction.x;
+    const dy = direction.y;
+    const dz = direction.z;
+    const qx = c.rotation.x;
+    const qy = c.rotation.y;
+    const qz = c.rotation.z;
+    const qw = c.rotation.w;
+    // Spine axis (local Y)
+    const ax = 2 * (qx * qy - qw * qz);
+    const ay = 1 - 2 * (qx * qx + qz * qz);
+    const az = 2 * (qy * qz + qw * qx);
+    const sign = dx * ax + dy * ay + dz * az >= 0 ? c.halfHeight : -c.halfHeight;
+    let px = c.center.x + ax * sign;
+    let py = c.center.y + ay * sign;
+    let pz = c.center.z + az * sign;
+    const len = Math.hypot(dx, dy, dz);
+    if (len > 0) {
+      const scale = c.radius / len;
+      px += dx * scale;
+      py += dy * scale;
+      pz += dz * scale;
+    }
+    return out.set(px, py, pz);
   }
 
   //////// Static scalar & query operations

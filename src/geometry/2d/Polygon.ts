@@ -547,6 +547,11 @@ export class Polygon implements PolygonLike {
     return Polygon.clampPoint(this, p, out);
   }
 
+  /** Writes the farthest vertex of this polygon in `direction` (convex support point) into `out`. */
+  getSupport(direction: ReadonlyVec2, out = new Vec2()): Vec2 {
+    return Polygon.getSupport(this, direction, out);
+  }
+
   //////// Comparisons & diagnostics
 
   /** Returns `true` if this polygon has no vertices (`vertices.length === 0`). */
@@ -714,6 +719,29 @@ export class Polygon implements PolygonLike {
     }
     closestPointOnBoundary(p.vertices, point.x, point.y, out);
     return out;
+  }
+
+  /** Writes the farthest vertex of `p` in `direction` (convex support point) into `out`. */
+  static getSupport(p: ReadonlyPolygon, direction: ReadonlyVec2, out = new Vec2()): Vec2 {
+    const verts = p.vertices;
+    const n = verts.length;
+    if (n === 0) {
+      return out.set(0, 0);
+    }
+    const dx = direction.x;
+    const dy = direction.y;
+    let bestIdx = 0;
+    let bestDot = verts[0].x * dx + verts[0].y * dy;
+    for (let i = 1; i < n; i++) {
+      const v = verts[i];
+      const d = v.x * dx + v.y * dy;
+      if (d > bestDot) {
+        bestDot = d;
+        bestIdx = i;
+      }
+    }
+    const best = verts[bestIdx];
+    return out.set(best.x, best.y);
   }
 
   //////// Static scalar & query operations

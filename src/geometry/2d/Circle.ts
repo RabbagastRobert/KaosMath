@@ -422,6 +422,11 @@ export class Circle implements CircleLike {
     return out.set(this.center.x + Math.cos(radians) * r, this.center.y + Math.sin(radians) * r);
   }
 
+  /** Writes the farthest point on this circle in `direction` (convex support point) into `out`. */
+  getSupport(direction: ReadonlyVec2, out = new Vec2()): Vec2 {
+    return Circle.getSupport(this, direction, out);
+  }
+
   //////// Comparisons & diagnostics
 
   /** Returns `true` if this circle is empty (`radius < 0`). */
@@ -566,6 +571,21 @@ export class Circle implements CircleLike {
   static pointAtAngle(c: ReadonlyCircle, radians: number, out = new Vec2()): Vec2 {
     const r = c.radius < 0 ? 0 : c.radius;
     return out.set(c.center.x + Math.cos(radians) * r, c.center.y + Math.sin(radians) * r);
+  }
+
+  /** Writes the farthest point on `c` in `direction` (convex support point) into `out`. */
+  static getSupport(c: ReadonlyCircle, direction: ReadonlyVec2, out = new Vec2()): Vec2 {
+    if (c.radius < 0) {
+      return out.set(0, 0);
+    }
+    const dx = direction.x;
+    const dy = direction.y;
+    const len = Math.hypot(dx, dy);
+    if (len > 0) {
+      const scale = c.radius / len;
+      return out.set(c.center.x + dx * scale, c.center.y + dy * scale);
+    }
+    return out.set(c.center.x, c.center.y);
   }
 
   //////// Static scalar & query operations

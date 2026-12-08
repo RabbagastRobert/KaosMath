@@ -567,6 +567,11 @@ export class OrientedCapsule2D implements OrientedCapsule2DLike {
     return OrientedCapsule2D.intersects(this, c);
   }
 
+  /** Writes the farthest point on this oriented capsule in `direction` (convex support point) into `out`. */
+  getSupport(direction: ReadonlyVec2, out = new Vec2()): Vec2 {
+    return OrientedCapsule2D.getSupport(this, direction, out);
+  }
+
   //////// Comparisons & diagnostics
 
   /** Returns `true` if this capsule is empty (`radius < 0 || halfHeight < 0`). */
@@ -859,6 +864,27 @@ export class OrientedCapsule2D implements OrientedCapsule2DLike {
     }
     const factor = c.radius / Math.sqrt(distSq);
     return out.set(sx + ox * factor, sy + oy * factor);
+  }
+
+  /** Writes the farthest point on `c` in `direction` (convex support point) into `out`. */
+  static getSupport(c: ReadonlyOrientedCapsule2D, direction: ReadonlyVec2, out = new Vec2()): Vec2 {
+    if (c.radius < 0 || c.halfHeight < 0) {
+      return out.set(0, 0);
+    }
+    const dx = direction.x;
+    const dy = direction.y;
+    const ax = -Math.sin(c.rotation);
+    const ay = Math.cos(c.rotation);
+    const sign = dx * ax + dy * ay >= 0 ? c.halfHeight : -c.halfHeight;
+    let px = c.center.x + ax * sign;
+    let py = c.center.y + ay * sign;
+    const len = Math.hypot(dx, dy);
+    if (len > 0) {
+      const scale = c.radius / len;
+      px += dx * scale;
+      py += dy * scale;
+    }
+    return out.set(px, py);
   }
 
   //////// Static scalar & query operations

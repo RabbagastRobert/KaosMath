@@ -1091,6 +1091,11 @@ export class OBB3D implements OBB3DLike {
     return OBB3D.intersects(this, b);
   }
 
+  /** Writes the farthest point on this OBB in `direction` (convex support point) into `out`. */
+  getSupport(direction: ReadonlyVec3, out = new Vec3()): Vec3 {
+    return OBB3D.getSupport(this, direction, out);
+  }
+
   //////// Comparisons & diagnostics
 
   /** Returns `true` if this box is empty (`halfExtents.x < 0 || halfExtents.y < 0 || halfExtents.z < 0`). */
@@ -1522,6 +1527,53 @@ export class OBB3D implements OBB3DLike {
       hx !== 0 ? (lx + hx) / (2 * hx) : 0,
       hy !== 0 ? (ly + hy) / (2 * hy) : 0,
       hz !== 0 ? (lz + hz) / (2 * hz) : 0,
+    );
+  }
+
+  /** Writes the farthest point on `b` in `direction` (convex support point) into `out`. */
+  static getSupport(b: ReadonlyOBB3D, direction: ReadonlyVec3, out = new Vec3()): Vec3 {
+    if (b.halfExtents.x < 0 || b.halfExtents.y < 0 || b.halfExtents.z < 0) {
+      return out.set(0, 0, 0);
+    }
+    const dx = direction.x;
+    const dy = direction.y;
+    const dz = direction.z;
+
+    const qx = b.rotation.x;
+    const qy = b.rotation.y;
+    const qz = b.rotation.z;
+    const qw = b.rotation.w;
+    const x2 = qx + qx;
+    const y2 = qy + qy;
+    const z2 = qz + qz;
+    const xx = qx * x2;
+    const xy = qx * y2;
+    const xz = qx * z2;
+    const yy = qy * y2;
+    const yz = qy * z2;
+    const zz = qz * z2;
+    const wx = qw * x2;
+    const wy = qw * y2;
+    const wz = qw * z2;
+
+    const u0x = 1 - (yy + zz);
+    const u0y = xy + wz;
+    const u0z = xz - wy;
+    const u1x = xy - wz;
+    const u1y = 1 - (xx + zz);
+    const u1z = yz + wx;
+    const u2x = xz + wy;
+    const u2y = yz - wx;
+    const u2z = 1 - (xx + yy);
+
+    const s0 = dx * u0x + dy * u0y + dz * u0z >= 0 ? b.halfExtents.x : -b.halfExtents.x;
+    const s1 = dx * u1x + dy * u1y + dz * u1z >= 0 ? b.halfExtents.y : -b.halfExtents.y;
+    const s2 = dx * u2x + dy * u2y + dz * u2z >= 0 ? b.halfExtents.z : -b.halfExtents.z;
+
+    return out.set(
+      b.center.x + u0x * s0 + u1x * s1 + u2x * s2,
+      b.center.y + u0y * s0 + u1y * s1 + u2y * s2,
+      b.center.z + u0z * s0 + u1z * s1 + u2z * s2,
     );
   }
 

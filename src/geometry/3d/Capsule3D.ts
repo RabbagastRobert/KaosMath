@@ -553,6 +553,11 @@ export class Capsule3D implements Capsule3DLike {
     return Capsule3D.clampPoint(this, p, out);
   }
 
+  /** Writes the farthest point on this capsule in `direction` (convex support point) into `out`. */
+  getSupport(direction: ReadonlyVec3, out = new Vec3()): Vec3 {
+    return Capsule3D.getSupport(this, direction, out);
+  }
+
   //////// Comparisons & diagnostics
 
   /** Returns `true` if this capsule is empty (`radius < 0`). */
@@ -779,6 +784,27 @@ export class Capsule3D implements Capsule3DLike {
     }
     const factor = c.radius / Math.sqrt(distSq);
     return out.set(cx + ox * factor, cy + oy * factor, cz + oz * factor);
+  }
+
+  /** Writes the farthest point on `c` in `direction` (convex support point) into `out`. */
+  static getSupport(c: ReadonlyCapsule3D, direction: ReadonlyVec3, out = new Vec3()): Vec3 {
+    if (c.radius < 0) {
+      return out.set(0, 0, 0);
+    }
+    const dx = direction.x;
+    const dy = direction.y;
+    const dz = direction.z;
+    const dStart = c.start.x * dx + c.start.y * dy + c.start.z * dz;
+    const dEnd = c.end.x * dx + c.end.y * dy + c.end.z * dz;
+    const bx = dEnd > dStart ? c.end.x : c.start.x;
+    const by = dEnd > dStart ? c.end.y : c.start.y;
+    const bz = dEnd > dStart ? c.end.z : c.start.z;
+    const len = Math.hypot(dx, dy, dz);
+    if (len > 0) {
+      const scale = c.radius / len;
+      return out.set(bx + dx * scale, by + dy * scale, bz + dz * scale);
+    }
+    return out.set(bx, by, bz);
   }
 
   //////// Static scalar & query operations

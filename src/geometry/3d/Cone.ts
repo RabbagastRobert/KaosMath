@@ -463,6 +463,11 @@ export class Cone implements ConeLike {
     return Cone.clampPoint(this, p, out);
   }
 
+  /** Writes the farthest point on this cone in `direction` (convex support point) into `out`. */
+  getSupport(direction: ReadonlyVec3, out = new Vec3()): Vec3 {
+    return Cone.getSupport(this, direction, out);
+  }
+
   //////// Comparisons & diagnostics
 
   /** Returns `true` if this cone is empty (`height < 0 || radius < 0`). */
@@ -691,6 +696,39 @@ export class Cone implements ConeLike {
       c.apex.y + dy * targetH + ry * radScale,
       c.apex.z + dz * targetH + rz * radScale,
     );
+  }
+
+  /** Writes the farthest point on `c` in `direction` (convex support point) into `out`. */
+  static getSupport(c: ReadonlyCone, direction: ReadonlyVec3, out = new Vec3()): Vec3 {
+    if (c.height < 0 || c.radius < 0) {
+      return out.set(0, 0, 0);
+    }
+    const dx = direction.x;
+    const dy = direction.y;
+    const dz = direction.z;
+    const [ax, ay, az] = normalizeDir(c.direction.x, c.direction.y, c.direction.z);
+    const apexDot = c.apex.x * dx + c.apex.y * dy + c.apex.z * dz;
+
+    const dDotA = dx * ax + dy * ay + dz * az;
+    const rx = dx - ax * dDotA;
+    const ry = dy - ay * dDotA;
+    const rz = dz - az * dDotA;
+    const rLen = Math.hypot(rx, ry, rz);
+
+    let bx = c.apex.x + ax * c.height;
+    let by = c.apex.y + ay * c.height;
+    let bz = c.apex.z + az * c.height;
+    if (rLen > 0) {
+      const scale = c.radius / rLen;
+      bx += rx * scale;
+      by += ry * scale;
+      bz += rz * scale;
+    }
+    const baseDot = bx * dx + by * dy + bz * dz;
+    if (apexDot >= baseDot) {
+      return out.set(c.apex.x, c.apex.y, c.apex.z);
+    }
+    return out.set(bx, by, bz);
   }
 
   //////// Static scalar & query operations

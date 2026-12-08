@@ -394,6 +394,11 @@ export class Triangle3D implements Triangle3DLike {
     return Triangle3D.distanceToPoint(this, p);
   }
 
+  /** Writes the farthest vertex of this triangle in `direction` (convex support point) into `out`. */
+  getSupport(direction: ReadonlyVec3, out = new Vec3()): Vec3 {
+    return Triangle3D.getSupport(this, direction, out);
+  }
+
   //////// Comparisons & diagnostics
 
   /** Returns `true` if this triangle strictly equals `tri`. */
@@ -610,6 +615,23 @@ export class Triangle3D implements Triangle3DLike {
       out,
     );
     return out;
+  }
+
+  /** Writes the farthest vertex of `tri` in `direction` (convex support point) into `out`. */
+  static getSupport(tri: ReadonlyTriangle3D, direction: ReadonlyVec3, out = new Vec3()): Vec3 {
+    const dx = direction.x;
+    const dy = direction.y;
+    const dz = direction.z;
+    const da = tri.a.x * dx + tri.a.y * dy + tri.a.z * dz;
+    const db = tri.b.x * dx + tri.b.y * dy + tri.b.z * dz;
+    const dc = tri.c.x * dx + tri.c.y * dy + tri.c.z * dz;
+    if (da >= db && da >= dc) {
+      return out.set(tri.a.x, tri.a.y, tri.a.z);
+    }
+    if (db >= dc) {
+      return out.set(tri.b.x, tri.b.y, tri.b.z);
+    }
+    return out.set(tri.c.x, tri.c.y, tri.c.z);
   }
 
   //////// Static scalar & query operations

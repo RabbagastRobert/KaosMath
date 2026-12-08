@@ -482,6 +482,11 @@ export class Sphere implements SphereLike {
     );
   }
 
+  /** Writes the farthest point on this sphere in `direction` (convex support point) into `out`. */
+  getSupport(direction: ReadonlyVec3, out = new Vec3()): Vec3 {
+    return Sphere.getSupport(this, direction, out);
+  }
+
   //////// Comparisons & diagnostics
 
   /** Returns `true` if this sphere is empty (`radius < 0`). */
@@ -647,6 +652,22 @@ export class Sphere implements SphereLike {
       s.center.y + Math.cos(phi) * r,
       s.center.z + sinPhiR * Math.cos(theta),
     );
+  }
+
+  /** Writes the farthest point on `s` in `direction` (convex support point) into `out`. */
+  static getSupport(s: ReadonlySphere, direction: ReadonlyVec3, out = new Vec3()): Vec3 {
+    if (s.radius < 0) {
+      return out.set(0, 0, 0);
+    }
+    const dx = direction.x;
+    const dy = direction.y;
+    const dz = direction.z;
+    const len = Math.hypot(dx, dy, dz);
+    if (len > 0) {
+      const scale = s.radius / len;
+      return out.set(s.center.x + dx * scale, s.center.y + dy * scale, s.center.z + dz * scale);
+    }
+    return out.set(s.center.x, s.center.y, s.center.z);
   }
 
   //////// Static scalar & query operations

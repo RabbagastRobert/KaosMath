@@ -585,6 +585,11 @@ export class OBB2D implements OBB2DLike {
     return OBB2D.intersects(this, b);
   }
 
+  /** Writes the farthest point on this OBB in `direction` (convex support point) into `out`. */
+  getSupport(direction: ReadonlyVec2, out = new Vec2()): Vec2 {
+    return OBB2D.getSupport(this, direction, out);
+  }
+
   //////// Comparisons & diagnostics
 
   /** Returns `true` if this box is empty (`halfExtents.x < 0 || halfExtents.y < 0`). */
@@ -830,6 +835,20 @@ export class OBB2D implements OBB2DLike {
     const hx = b.halfExtents.x;
     const hy = b.halfExtents.y;
     return out.set(hx !== 0 ? (lx + hx) / (2 * hx) : 0, hy !== 0 ? (ly + hy) / (2 * hy) : 0);
+  }
+
+  /** Writes the farthest point on `b` in `direction` (convex support point) into `out`. */
+  static getSupport(b: ReadonlyOBB2D, direction: ReadonlyVec2, out = new Vec2()): Vec2 {
+    if (b.halfExtents.x < 0 || b.halfExtents.y < 0) {
+      return out.set(0, 0);
+    }
+    const dx = direction.x;
+    const dy = direction.y;
+    const c = Math.cos(b.rotation);
+    const s = Math.sin(b.rotation);
+    const sx = dx * c + dy * s >= 0 ? b.halfExtents.x : -b.halfExtents.x;
+    const sy = -dx * s + dy * c >= 0 ? b.halfExtents.y : -b.halfExtents.y;
+    return out.set(b.center.x + c * sx - s * sy, b.center.y + s * sx + c * sy);
   }
 
   //////// Static scalar & query operations
