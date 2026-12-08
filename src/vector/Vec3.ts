@@ -121,6 +121,23 @@ export class Vec3 implements Vec3Like {
     return out;
   }
 
+  /**
+   * Writes `(x, y, z, w)` as a 16-byte aligned 4-float vector (WGSL `vec3<f32>` / WebGL2 `std140` layout)
+   * into `out` starting at `offset`, or returns a new `[x, y, z, w]` tuple.
+   */
+  toPaddedArray(out?: undefined, offset?: number, w?: number): [number, number, number, number];
+  toPaddedArray<T extends MutableArrayLike<number>>(out: T, offset?: number, w?: number): T;
+  toPaddedArray(out?: MutableArrayLike<number>, offset = 0, w = 0): MutableArrayLike<number> {
+    if (out === undefined) {
+      return [this.x, this.y, this.z, w];
+    }
+    out[offset] = this.x;
+    out[offset + 1] = this.y;
+    out[offset + 2] = this.z;
+    out[offset + 3] = w;
+    return out;
+  }
+
   /** Reads `(x, y, z)` from separate Structure-of-Arrays (SoA) buffers at `index`. */
   fromSoA(
     xs: ArrayLike<number>,
@@ -323,6 +340,23 @@ export class Vec3 implements Vec3Like {
       this.z *= invLen;
     }
     return this;
+  }
+
+  /**
+   * Normalizes this vector to unit length and returns its original length.
+   * Safe for zero vectors: leaves `(0, 0, 0)` unchanged and returns `0`.
+   */
+  normalizeAndGetLength(): number {
+    const lenSq = this.x * this.x + this.y * this.y + this.z * this.z;
+    if (lenSq > 0) {
+      const len = Math.sqrt(lenSq);
+      const invLen = 1 / len;
+      this.x *= invLen;
+      this.y *= invLen;
+      this.z *= invLen;
+      return len;
+    }
+    return 0;
   }
 
   /**
@@ -886,6 +920,51 @@ export class Vec3 implements Vec3Like {
     out.y = vy * cos + cy * sin + ky * dot * oneMinusCos;
     out.z = vz * cos + cz * sin + kz * dot * oneMinusCos;
     return out;
+  }
+
+  /**
+   * Computes the vector triple product `(a × b) × c = b(a·c) - a(b·c)` into `out`
+   * (useful for GJK simplex search directions).
+   */
+  static tripleProduct(a: ReadonlyVec3, b: ReadonlyVec3, c: ReadonlyVec3, out = new Vec3()): Vec3 {
+    const ax = a.x;
+    const ay = a.y;
+    const az = a.z;
+    const bx = b.x;
+    const by = b.y;
+    const bz = b.z;
+    const cx = c.x;
+    const cy = c.y;
+    const cz = c.z;
+    const ac = ax * cx + ay * cy + az * cz;
+    const bc = bx * cx + by * cy + bz * cz;
+    out.x = bx * ac - ax * bc;
+    out.y = by * ac - ay * bc;
+    out.z = bz * ac - az * bc;
+    return out;
+  }
+
+  /**
+   * Builds a right-handed orthonormal tangent basis `(outT1, outT2)` perpendicular to `normal`
+   * such that `outT1 × outT2 ≈ normalize(normal)` (Duff et al. 2017, singularity-free and zero-alloc).
+   * Useful for contact friction tangent bases in physics engines and shading tangent frames.
+   */
+  static orthonormalBasis(normal: ReadonlyVec3, outT1: Vec3, outT2: Vec3): void {
+    const len = Math.hypot(normal.x, normal.y, normal.z);
+    if (len === 0) {
+      outT1.set(1, 0, 0);
+      outT2.set(0, 1, 0);
+      return;
+    }
+    const inv = 1 / len;
+    const nx = normal.x * inv;
+    const ny = normal.y * inv;
+    const nz = normal.z * inv;
+    const sign = nz >= 0 ? 1 : -1;
+    const a = -1 / (sign + nz);
+    const b = nx * ny * a;
+    outT1.set(1 + sign * nx * nx * a, sign * b, -sign * nx);
+    outT2.set(b, sign + ny * ny * a, -ny);
   }
 
   static reflect(a: ReadonlyVec3, normal: ReadonlyVec3, out = new Vec3()): Vec3 {

@@ -279,6 +279,22 @@ export class Vec2 implements Vec2Like {
   }
 
   /**
+   * Normalizes this vector to unit length and returns its original length.
+   * Safe for zero vectors: leaves `(0, 0)` unchanged and returns `0`.
+   */
+  normalizeAndGetLength(): number {
+    const lenSq = this.x * this.x + this.y * this.y;
+    if (lenSq > 0) {
+      const len = Math.sqrt(lenSq);
+      const invLen = 1 / len;
+      this.x *= invLen;
+      this.y *= invLen;
+      return len;
+    }
+    return 0;
+  }
+
+  /**
    * Sets this vector's length while preserving its direction.
    * Safe for zero vectors: leaves `(0, 0)` unchanged.
    */
@@ -315,6 +331,25 @@ export class Vec2 implements Vec2Like {
   /** Returns the 2D scalar cross product (`x * v.y - y * v.x`). */
   cross(v: ReadonlyVec2): number {
     return this.x * v.y - this.y * v.x;
+  }
+
+  /** Sets this vector to the 2D vector-scalar cross product `this × s = (y * s, -x * s)`. */
+  crossScalar(s: number): this {
+    const x = this.x;
+    this.x = this.y * s;
+    this.y = -x * s;
+    return this;
+  }
+
+  /**
+   * Sets this vector to the 2D scalar-vector cross product `s × this = (-s * y, s * x)`
+   * (useful for 2D rigid-body rotational velocity `ω × r`).
+   */
+  scalarCross(s: number): this {
+    const x = this.x;
+    this.x = -s * this.y;
+    this.y = s * x;
+    return this;
   }
 
   /** Returns the squared Euclidean distance from this vector to `v`. */
@@ -707,6 +742,20 @@ export class Vec2 implements Vec2Like {
     const y = a.y;
     out.x = y;
     out.y = -x;
+    return out;
+  }
+
+  static crossScalar(a: ReadonlyVec2, s: number, out = new Vec2()): Vec2 {
+    const x = a.x;
+    out.x = a.y * s;
+    out.y = -x * s;
+    return out;
+  }
+
+  static scalarCross(s: number, a: ReadonlyVec2, out = new Vec2()): Vec2 {
+    const x = a.x;
+    out.x = -s * a.y;
+    out.y = s * x;
     return out;
   }
 
