@@ -37,7 +37,9 @@ describe("Plane", () => {
     expect(p.constant).toBe(-3);
 
     expect(p.distanceToPoint({ x: 10, y: 5, z: -4 })).toBe(2);
-    expect(p.distanceToPoint({ x: 0, y: 1, z: 0 })).toBe(-2);
+    expect(p.distanceToPoint({ x: 0, y: 1, z: 0 })).toBe(2);
+    expect(p.signedDistanceToPoint({ x: 10, y: 5, z: -4 })).toBe(2);
+    expect(p.signedDistanceToPoint({ x: 0, y: 1, z: 0 })).toBe(-2);
     expect(p.projectPoint({ x: 10, y: 5, z: -4 })).toEqual({ x: 10, y: 3, z: -4 });
     expect(p.coplanarPoint()).toEqual({ x: 0, y: 3, z: 0 });
 

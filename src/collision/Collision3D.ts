@@ -1226,7 +1226,7 @@ function planeCheckSphereMargin(p: ReadonlyPlane, c: ReadonlyVec3, margin: numbe
   if (nLen === 0) {
     return p.constant <= margin;
   }
-  return Plane.distanceToPoint(p, c) <= margin * nLen;
+  return Plane.signedDistanceToPoint(p, c) <= margin * nLen;
 }
 
 function planeCheckBoxContain(p: ReadonlyPlane, c: ReadonlyBox3D): boolean {
@@ -1261,8 +1261,8 @@ function planeCheckCapsuleIntersect(p: ReadonlyPlane, cap: ReadonlyCapsule3D): b
     return p.constant <= cap.radius;
   }
   const rScaled = cap.radius * nLen;
-  const dStart = Plane.distanceToPoint(p, cap.start);
-  const dEnd = Plane.distanceToPoint(p, cap.end);
+  const dStart = Plane.signedDistanceToPoint(p, cap.start);
+  const dEnd = Plane.signedDistanceToPoint(p, cap.end);
   return dStart <= rScaled || dEnd <= rScaled;
 }
 
@@ -1271,7 +1271,7 @@ function planeCheckOBBContain(p: ReadonlyPlane, obb: ReadonlyOBB3D): boolean {
     return p.constant <= 0;
   }
   const r = obb3DPlaneProjectedRadius(obb, p.normal);
-  return Plane.distanceToPoint(p, obb.center) + r <= 0;
+  return Plane.signedDistanceToPoint(p, obb.center) + r <= 0;
 }
 
 function planeCheckOBBIntersect(p: ReadonlyPlane, obb: ReadonlyOBB3D): boolean {
@@ -1279,7 +1279,7 @@ function planeCheckOBBIntersect(p: ReadonlyPlane, obb: ReadonlyOBB3D): boolean {
     return p.constant <= 0;
   }
   const r = obb3DPlaneProjectedRadius(obb, p.normal);
-  return Plane.distanceToPoint(p, obb.center) <= r;
+  return Plane.signedDistanceToPoint(p, obb.center) <= r;
 }
 
 /**
@@ -3227,12 +3227,12 @@ export class Collision3D {
   /** Returns `true` if frustum `f` (outward normals) contains `p`. */
   static frustumContainsPoint(f: ReadonlyFrustum, p: ReadonlyVec3): boolean {
     return (
-      Plane.distanceToPoint(f.left, p) <= 0 &&
-      Plane.distanceToPoint(f.right, p) <= 0 &&
-      Plane.distanceToPoint(f.bottom, p) <= 0 &&
-      Plane.distanceToPoint(f.top, p) <= 0 &&
-      Plane.distanceToPoint(f.near, p) <= 0 &&
-      Plane.distanceToPoint(f.far, p) <= 0
+      Plane.signedDistanceToPoint(f.left, p) <= 0 &&
+      Plane.signedDistanceToPoint(f.right, p) <= 0 &&
+      Plane.signedDistanceToPoint(f.bottom, p) <= 0 &&
+      Plane.signedDistanceToPoint(f.top, p) <= 0 &&
+      Plane.signedDistanceToPoint(f.near, p) <= 0 &&
+      Plane.signedDistanceToPoint(f.far, p) <= 0
     );
   }
 
@@ -3325,8 +3325,8 @@ export class Collision3D {
     if (!(nLen > 0)) {
       return false;
     }
-    const dStart = Plane.distanceToPoint(p, cap.start);
-    const dEnd = Plane.distanceToPoint(p, cap.end);
+    const dStart = Plane.signedDistanceToPoint(p, cap.start);
+    const dEnd = Plane.signedDistanceToPoint(p, cap.end);
     if (!Number.isFinite(dStart) || !Number.isFinite(dEnd)) {
       return false;
     }
@@ -4909,10 +4909,10 @@ export class Collision3D {
     if (p.normal.x === 0 && p.normal.y === 0 && p.normal.z === 0) {
       return null;
     }
-    const d0 = Plane.distanceToPoint(p, b.p0);
-    const d1 = Plane.distanceToPoint(p, b.p1);
-    const d2 = Plane.distanceToPoint(p, b.p2);
-    const d3 = Plane.distanceToPoint(p, b.p3);
+    const d0 = Plane.signedDistanceToPoint(p, b.p0);
+    const d1 = Plane.signedDistanceToPoint(p, b.p1);
+    const d2 = Plane.signedDistanceToPoint(p, b.p2);
+    const d3 = Plane.signedDistanceToPoint(p, b.p3);
 
     if (
       Math.abs(d0) <= 1e-9 &&

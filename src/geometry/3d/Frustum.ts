@@ -547,6 +547,16 @@ export class Frustum implements FrustumLike {
     return Frustum.signedDistanceToPoint(this, p);
   }
 
+  /** Returns the unsigned Euclidean distance from this frustum to `p` (`0` inside). */
+  distanceToPoint(p: ReadonlyVec3): number {
+    return Frustum.distanceToPoint(this, p);
+  }
+
+  /** Returns the squared Euclidean distance from this frustum to `p` (`0` inside). */
+  distanceToPointSq(p: ReadonlyVec3): number {
+    return Frustum.distanceToPointSq(this, p);
+  }
+
   /**
    * Writes the farthest corner of this frustum in `direction` (convex support point) into `out`.
    * For infinite-far frustums, pass a finite `maxFarDistance`.
@@ -785,13 +795,24 @@ export class Frustum implements FrustumLike {
   /** Returns the maximum signed plane distance across all 6 outward planes of `f` to `p`. */
   static signedDistanceToPoint(f: ReadonlyFrustum, p: ReadonlyVec3): number {
     return Math.max(
-      Plane.distanceToPoint(f.left, p),
-      Plane.distanceToPoint(f.right, p),
-      Plane.distanceToPoint(f.bottom, p),
-      Plane.distanceToPoint(f.top, p),
-      Plane.distanceToPoint(f.near, p),
-      Plane.distanceToPoint(f.far, p),
+      Plane.signedDistanceToPoint(f.left, p),
+      Plane.signedDistanceToPoint(f.right, p),
+      Plane.signedDistanceToPoint(f.bottom, p),
+      Plane.signedDistanceToPoint(f.top, p),
+      Plane.signedDistanceToPoint(f.near, p),
+      Plane.signedDistanceToPoint(f.far, p),
     );
+  }
+
+  /** Returns the unsigned Euclidean distance from `f` to `p` (`0` inside). */
+  static distanceToPoint(f: ReadonlyFrustum, p: ReadonlyVec3): number {
+    return Math.max(0, Frustum.signedDistanceToPoint(f, p));
+  }
+
+  /** Returns the squared Euclidean distance from `f` to `p` (`0` inside). */
+  static distanceToPointSq(f: ReadonlyFrustum, p: ReadonlyVec3): number {
+    const d = Frustum.distanceToPoint(f, p);
+    return d * d;
   }
 
   /**

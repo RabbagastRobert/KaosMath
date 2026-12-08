@@ -348,10 +348,24 @@ export class Plane implements PlaneLike {
 
   /**
    * Returns the signed distance from this plane to `p` (`normal · p + constant`).
+   * Positive on the side the normal points toward, negative on the opposite side.
+   * Assumes `normal` is unit-length.
+   */
+  signedDistanceToPoint(p: ReadonlyVec3): number {
+    return this.normal.x * p.x + this.normal.y * p.y + this.normal.z * p.z + this.constant;
+  }
+
+  /**
+   * Returns the unsigned Euclidean distance from this plane to `p` (`|normal · p + constant|`).
    * Assumes `normal` is unit-length.
    */
   distanceToPoint(p: ReadonlyVec3): number {
-    return this.normal.x * p.x + this.normal.y * p.y + this.normal.z * p.z + this.constant;
+    return Math.abs(this.signedDistanceToPoint(p));
+  }
+
+  /** Returns the squared Euclidean distance from this shape to `p`. */
+  distanceToPointSq(p: ReadonlyVec3): number {
+    return Plane.distanceToPointSq(this, p);
   }
 
   /**
@@ -359,7 +373,7 @@ export class Plane implements PlaneLike {
    * Assumes `normal` is unit-length.
    */
   projectPoint(p: ReadonlyVec3, out = new Vec3()): Vec3 {
-    const dist = this.distanceToPoint(p);
+    const dist = this.signedDistanceToPoint(p);
     return out.set(
       p.x - this.normal.x * dist,
       p.y - this.normal.y * dist,
@@ -510,13 +524,24 @@ export class Plane implements PlaneLike {
   //////// Static scalar & query operations
 
   /** Returns the signed distance from `plane` to `point` (`normal · point + constant`). */
-  static distanceToPoint(plane: ReadonlyPlane, point: ReadonlyVec3): number {
+  static signedDistanceToPoint(plane: ReadonlyPlane, point: ReadonlyVec3): number {
     return (
       plane.normal.x * point.x +
       plane.normal.y * point.y +
       plane.normal.z * point.z +
       plane.constant
     );
+  }
+
+  /** Returns the unsigned Euclidean distance from `plane` to `point` (`|normal · point + constant|`). */
+  static distanceToPoint(plane: ReadonlyPlane, point: ReadonlyVec3): number {
+    return Math.abs(Plane.signedDistanceToPoint(plane, point));
+  }
+
+  /** Returns the squared Euclidean distance from `plane` to `p`. */
+  static distanceToPointSq(plane: ReadonlyPlane, p: ReadonlyVec3): number {
+    const d = Plane.signedDistanceToPoint(plane, p);
+    return d * d;
   }
 
   /** Returns `true` if `a` strictly equals `b`. */

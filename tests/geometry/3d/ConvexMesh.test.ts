@@ -110,7 +110,7 @@ describe("ConvexMesh", () => {
     const planes = box.getFacePlanes();
     expect(planes.length).toBe(6);
     for (const plane of planes) {
-      expect(plane.distanceToPoint({ x: 0, y: 0, z: 0 })).toBeLessThan(0);
+      expect(plane.signedDistanceToPoint({ x: 0, y: 0, z: 0 })).toBeLessThan(0);
     }
 
     // Containment & exact SDF
