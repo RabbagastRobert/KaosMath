@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import { Collision2D } from "../../src/collision/Collision2D.js";
-import { Capsule2D } from "../../src/geometry/Capsule2D.js";
-import { Circle } from "../../src/geometry/Circle.js";
-import { Ellipse } from "../../src/geometry/Ellipse.js";
-import { Line2D } from "../../src/geometry/Line2D.js";
-import { Polygon } from "../../src/geometry/Polygon.js";
-import { Ray2D } from "../../src/geometry/Ray2D.js";
-import { Box2D } from "../../src/geometry/Box2D.js";
-import { Triangle2D } from "../../src/geometry/Triangle2D.js";
+import { Capsule2D } from "../../src/geometry/2d/Capsule2D.js";
+import { Circle } from "../../src/geometry/2d/Circle.js";
+import { Ellipse } from "../../src/geometry/2d/Ellipse.js";
+import { Line2D } from "../../src/geometry/2d/Line2D.js";
+import { Polygon } from "../../src/geometry/2d/Polygon.js";
+import { Ray2D } from "../../src/geometry/2d/Ray2D.js";
+import { Box2D } from "../../src/geometry/2d/Box2D.js";
+import { Triangle2D } from "../../src/geometry/2d/Triangle2D.js";
 import { Vec2 } from "../../src/vector/Vec2.js";
 
 describe("Collision2D", () => {

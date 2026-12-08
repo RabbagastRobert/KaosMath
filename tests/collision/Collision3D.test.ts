@@ -1,16 +1,16 @@
 import { describe, expect, it } from "vitest";
 
 import { Collision3D } from "../../src/collision/Collision3D.js";
-import { Capsule3D } from "../../src/geometry/Capsule3D.js";
-import { Cone } from "../../src/geometry/Cone.js";
-import { Box3D } from "../../src/geometry/Box3D.js";
-import { Cylinder } from "../../src/geometry/Cylinder.js";
-import { Frustum } from "../../src/geometry/Frustum.js";
-import { Line3D } from "../../src/geometry/Line3D.js";
-import { Plane } from "../../src/geometry/Plane.js";
-import { Ray3D } from "../../src/geometry/Ray3D.js";
-import { Sphere } from "../../src/geometry/Sphere.js";
-import { Triangle3D } from "../../src/geometry/Triangle3D.js";
+import { Capsule3D } from "../../src/geometry/3d/Capsule3D.js";
+import { Cone } from "../../src/geometry/3d/Cone.js";
+import { Box3D } from "../../src/geometry/3d/Box3D.js";
+import { Cylinder } from "../../src/geometry/3d/Cylinder.js";
+import { Frustum } from "../../src/geometry/3d/Frustum.js";
+import { Line3D } from "../../src/geometry/3d/Line3D.js";
+import { Plane } from "../../src/geometry/3d/Plane.js";
+import { Ray3D } from "../../src/geometry/3d/Ray3D.js";
+import { Sphere } from "../../src/geometry/3d/Sphere.js";
+import { Triangle3D } from "../../src/geometry/3d/Triangle3D.js";
 import { Mat4 } from "../../src/matrix/Mat4.js";
 import { Vec3 } from "../../src/vector/Vec3.js";
 
