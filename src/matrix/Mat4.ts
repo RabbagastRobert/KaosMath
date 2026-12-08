@@ -1,3 +1,5 @@
+import { setQuatFromBasis } from "../_internal.js";
+import type { QuatLike, ReadonlyQuat } from "../transform/Quat.js";
 import type { MutableArrayLike } from "../utils.js";
 import { Vec3 } from "../vector/Vec3.js";
 import type { ReadonlyVec3 } from "../vector/Vec3.js";
@@ -911,10 +913,10 @@ export class Mat4 implements Mat4Like {
   }
 
   /**
-   * Inverts this matrix in-place.
-   * Safe for singular matrices (`determinant === 0`): resets to the zero matrix instead of producing `NaN`/`Infinity`.
+   * Attempts to invert this matrix in-place.
+   * Returns `true` on success; returns `false` and leaves this matrix unchanged if singular.
    */
-  invert(): this {
+  tryInvert(): boolean {
     const a00 = this.m00;
     const a10 = this.m10;
     const a20 = this.m20;
@@ -946,8 +948,8 @@ export class Mat4 implements Mat4Like {
     const b11 = a22 * a33 - a32 * a23;
 
     const det = b00 * b11 - b01 * b10 + b02 * b09 + b03 * b08 - b04 * b07 + b05 * b06;
-    if (det === 0) {
-      return this.zero();
+    if (!(Math.abs(det) > 1e-30) || !Number.isFinite(det)) {
+      return false;
     }
 
     const invDet = 1 / det;
@@ -970,10 +972,272 @@ export class Mat4 implements Mat4Like {
     this.m13 = (a00 * b09 - a10 * b07 + a20 * b06) * invDet;
     this.m23 = (-a03 * b03 + a13 * b01 - a23 * b00) * invDet;
     this.m33 = (a02 * b03 - a12 * b01 + a22 * b00) * invDet;
+    return true;
+  }
+
+  /**
+   * Inverts this matrix in-place.
+   * Safe for singular matrices (`determinant === 0`): resets to the zero matrix instead of producing `NaN`/`Infinity`.
+   */
+  invert(): this {
+    if (!this.tryInvert()) {
+      return this.zero();
+    }
+    return this;
+  }
+
+  /**
+   * Fast in-place inverse for a rigid-body transform (orthonormal rotation `R` + translation `t`,
+   * bottom row `[0, 0, 0, 1]`): computes `[R^T, -R^T * t; 0, 1]`.
+   */
+  invertRigid(): this {
+    const r00 = this.m00;
+    const r10 = this.m10;
+    const r20 = this.m20;
+    const r01 = this.m01;
+    const r11 = this.m11;
+    const r21 = this.m21;
+    const r02 = this.m02;
+    const r12 = this.m12;
+    const r22 = this.m22;
+    const tx = this.m03;
+    const ty = this.m13;
+    const tz = this.m23;
+
+    this.m00 = r00;
+    this.m10 = r01;
+    this.m20 = r02;
+    this.m30 = 0;
+
+    this.m01 = r10;
+    this.m11 = r11;
+    this.m21 = r12;
+    this.m31 = 0;
+
+    this.m02 = r20;
+    this.m12 = r21;
+    this.m22 = r22;
+    this.m32 = 0;
+
+    this.m03 = -(r00 * tx + r10 * ty + r20 * tz);
+    this.m13 = -(r01 * tx + r11 * ty + r21 * tz);
+    this.m23 = -(r02 * tx + r12 * ty + r22 * tz);
+    this.m33 = 1;
+    return this;
+  }
+
+  /**
+   * Fast in-place inverse for a 3D affine matrix (bottom row `[0, 0, 0, 1]`).
+   * Returns `true` on success; returns `false` and leaves this matrix unchanged if singular.
+   */
+  tryInvertAffine(): boolean {
+    const a00 = this.m00;
+    const a10 = this.m10;
+    const a20 = this.m20;
+    const a01 = this.m01;
+    const a11 = this.m11;
+    const a21 = this.m21;
+    const a02 = this.m02;
+    const a12 = this.m12;
+    const a22 = this.m22;
+    const tx = this.m03;
+    const ty = this.m13;
+    const tz = this.m23;
+
+    const b00 = a11 * a22 - a12 * a21;
+    const b10 = a12 * a20 - a10 * a22;
+    const b20 = a10 * a21 - a11 * a20;
+
+    const det = a00 * b00 + a01 * b10 + a02 * b20;
+    if (!(Math.abs(det) > 1e-30) || !Number.isFinite(det)) {
+      return false;
+    }
+
+    const invDet = 1 / det;
+    const i00 = b00 * invDet;
+    const i10 = b10 * invDet;
+    const i20 = b20 * invDet;
+    const i01 = (a02 * a21 - a01 * a22) * invDet;
+    const i11 = (a00 * a22 - a02 * a20) * invDet;
+    const i21 = (a01 * a20 - a00 * a21) * invDet;
+    const i02 = (a01 * a12 - a02 * a11) * invDet;
+    const i12 = (a02 * a10 - a00 * a12) * invDet;
+    const i22 = (a00 * a11 - a01 * a10) * invDet;
+
+    this.m00 = i00;
+    this.m10 = i10;
+    this.m20 = i20;
+    this.m30 = 0;
+
+    this.m01 = i01;
+    this.m11 = i11;
+    this.m21 = i21;
+    this.m31 = 0;
+
+    this.m02 = i02;
+    this.m12 = i12;
+    this.m22 = i22;
+    this.m32 = 0;
+
+    this.m03 = -(i00 * tx + i01 * ty + i02 * tz);
+    this.m13 = -(i10 * tx + i11 * ty + i12 * tz);
+    this.m23 = -(i20 * tx + i21 * ty + i22 * tz);
+    this.m33 = 1;
+    return true;
+  }
+
+  /**
+   * Fast in-place inverse for a 3D affine matrix (bottom row `[0, 0, 0, 1]`).
+   * Resets to zero if the upper-left 3x3 is singular.
+   */
+  invertAffine(): this {
+    if (!this.tryInvertAffine()) {
+      return this.zero();
+    }
     return this;
   }
 
   //////// 3D affine transformations, projections & interpolation
+
+  /** Sets this matrix to a 3D rotation matrix from unit quaternion `q`. */
+  fromQuat(q: ReadonlyQuat): this {
+    const x = q.x;
+    const y = q.y;
+    const z = q.z;
+    const w = q.w;
+    const x2 = x + x;
+    const y2 = y + y;
+    const z2 = z + z;
+    const xx = x * x2;
+    const xy = x * y2;
+    const xz = x * z2;
+    const yy = y * y2;
+    const yz = y * z2;
+    const zz = z * z2;
+    const wx = w * x2;
+    const wy = w * y2;
+    const wz = w * z2;
+
+    this.m00 = 1 - (yy + zz);
+    this.m10 = xy + wz;
+    this.m20 = xz - wy;
+    this.m30 = 0;
+
+    this.m01 = xy - wz;
+    this.m11 = 1 - (xx + zz);
+    this.m21 = yz + wx;
+    this.m31 = 0;
+
+    this.m02 = xz + wy;
+    this.m12 = yz - wx;
+    this.m22 = 1 - (xx + yy);
+    this.m32 = 0;
+
+    this.m03 = 0;
+    this.m13 = 0;
+    this.m23 = 0;
+    this.m33 = 1;
+    return this;
+  }
+
+  /** Composes this matrix from `position`, unit quaternion `rotation`, and `scale` (`T * R * S`). */
+  fromTRS(position: ReadonlyVec3, rotation: ReadonlyQuat, scale: ReadonlyVec3): this {
+    const x = rotation.x;
+    const y = rotation.y;
+    const z = rotation.z;
+    const w = rotation.w;
+    const x2 = x + x;
+    const y2 = y + y;
+    const z2 = z + z;
+    const xx = x * x2;
+    const xy = x * y2;
+    const xz = x * z2;
+    const yy = y * y2;
+    const yz = y * z2;
+    const zz = z * z2;
+    const wx = w * x2;
+    const wy = w * y2;
+    const wz = w * z2;
+
+    const sx = scale.x;
+    const sy = scale.y;
+    const sz = scale.z;
+
+    this.m00 = (1 - (yy + zz)) * sx;
+    this.m10 = (xy + wz) * sx;
+    this.m20 = (xz - wy) * sx;
+    this.m30 = 0;
+
+    this.m01 = (xy - wz) * sy;
+    this.m11 = (1 - (xx + zz)) * sy;
+    this.m21 = (yz + wx) * sy;
+    this.m31 = 0;
+
+    this.m02 = (xz + wy) * sz;
+    this.m12 = (yz - wx) * sz;
+    this.m22 = (1 - (xx + yy)) * sz;
+    this.m32 = 0;
+
+    this.m03 = position.x;
+    this.m13 = position.y;
+    this.m23 = position.z;
+    this.m33 = 1;
+    return this;
+  }
+
+  /**
+   * Decomposes this affine matrix into `outPosition`, `outRotation`, and `outScale` (`T * R * S`)
+   * without heap allocation. Returns `false` if any scale axis is zero or non-finite.
+   */
+  decompose(outPosition: Vec3, outRotation: QuatLike, outScale: Vec3): boolean {
+    outPosition.set(this.m03, this.m13, this.m23);
+
+    let sx = Math.hypot(this.m00, this.m10, this.m20);
+    const sy = Math.hypot(this.m01, this.m11, this.m21);
+    const sz = Math.hypot(this.m02, this.m12, this.m22);
+
+    const det3 =
+      this.m00 * (this.m11 * this.m22 - this.m12 * this.m21) -
+      this.m01 * (this.m10 * this.m22 - this.m12 * this.m20) +
+      this.m02 * (this.m10 * this.m21 - this.m11 * this.m20);
+    if (det3 < 0) {
+      sx = -sx;
+    }
+
+    outScale.set(sx, sy, sz);
+
+    if (
+      sx === 0 ||
+      sy === 0 ||
+      sz === 0 ||
+      !Number.isFinite(sx) ||
+      !Number.isFinite(sy) ||
+      !Number.isFinite(sz)
+    ) {
+      outRotation.x = 0;
+      outRotation.y = 0;
+      outRotation.z = 0;
+      outRotation.w = 1;
+      return false;
+    }
+
+    const invSx = 1 / sx;
+    const invSy = 1 / sy;
+    const invSz = 1 / sz;
+    setQuatFromBasis(
+      outRotation,
+      this.m00 * invSx,
+      this.m10 * invSx,
+      this.m20 * invSx,
+      this.m01 * invSy,
+      this.m11 * invSy,
+      this.m21 * invSy,
+      this.m02 * invSz,
+      this.m12 * invSz,
+      this.m22 * invSz,
+    );
+    return true;
+  }
 
   /** Sets this matrix to a 3D translation matrix `(x, y, z)`. */
   fromTranslation(x: number, y: number, z: number): this {
@@ -1377,6 +1641,42 @@ export class Mat4 implements Mat4Like {
   }
 
   /**
+   * Sets this matrix to a right-handed reversed-Z perspective projection matrix with NDC depth in `[0, 1]`
+   * (`near -> 1`, `far -> 0`, for WebGPU/Vulkan/DirectX and WebGL2 with `EXT_clip_control`).
+   * Supports `far = Infinity` for an infinite far plane with zero depth precision penalty.
+   */
+  perspectiveReversedZO(fovY: number, aspect: number, near: number, far: number): this {
+    const f = 1 / Math.tan(fovY * 0.5);
+    this.m00 = f / aspect;
+    this.m10 = 0;
+    this.m20 = 0;
+    this.m30 = 0;
+
+    this.m01 = 0;
+    this.m11 = f;
+    this.m21 = 0;
+    this.m31 = 0;
+
+    this.m02 = 0;
+    this.m12 = 0;
+    this.m32 = -1;
+
+    this.m03 = 0;
+    this.m13 = 0;
+    this.m33 = 0;
+
+    if (far === Number.POSITIVE_INFINITY) {
+      this.m22 = 0;
+      this.m23 = near;
+    } else {
+      const fn = 1 / (far - near);
+      this.m22 = near * fn;
+      this.m23 = far * near * fn;
+    }
+    return this;
+  }
+
+  /**
    * Sets this matrix to a right-handed orthographic projection matrix with NDC depth in `[-1, 1]` (OpenGL/WebGL).
    */
   ortho(left: number, right: number, bottom: number, top: number, near: number, far: number): this {
@@ -1443,6 +1743,232 @@ export class Mat4 implements Mat4Like {
     return this;
   }
 
+  /**
+   * Sets this matrix to a right-handed reversed-Z orthographic projection matrix with NDC depth in `[0, 1]`
+   * (`near -> 1`, `far -> 0`, for WebGPU/Vulkan/DirectX and WebGL2 with `EXT_clip_control`).
+   */
+  orthoReversedZO(
+    left: number,
+    right: number,
+    bottom: number,
+    top: number,
+    near: number,
+    far: number,
+  ): this {
+    const lr = 1 / (left - right);
+    const bt = 1 / (bottom - top);
+    const fn = 1 / (far - near);
+
+    this.m00 = -2 * lr;
+    this.m10 = 0;
+    this.m20 = 0;
+    this.m30 = 0;
+
+    this.m01 = 0;
+    this.m11 = -2 * bt;
+    this.m21 = 0;
+    this.m31 = 0;
+
+    this.m02 = 0;
+    this.m12 = 0;
+    this.m22 = fn;
+    this.m32 = 0;
+
+    this.m03 = (left + right) * lr;
+    this.m13 = (top + bottom) * bt;
+    this.m23 = far * fn;
+    this.m33 = 1;
+    return this;
+  }
+
+  /**
+   * Sets this matrix to a right-handed world-space orientation matrix positioned at `eye`
+   * with local `-Z` pointing toward `target` (useful for objects, lights, and billboards;
+   * inverse of `lookAt`).
+   */
+  targetTo(eye: ReadonlyVec3, target: ReadonlyVec3, up: ReadonlyVec3 = Vec3.UP): this {
+    const zx = eye.x - target.x;
+    const zy = eye.y - target.y;
+    const zz = eye.z - target.z;
+    const zLen = Math.hypot(zx, zy, zz);
+    if (zLen === 0) {
+      return this.fromTranslation(eye.x, eye.y, eye.z);
+    }
+    const invZ = 1 / zLen;
+    const uzx = zx * invZ;
+    const uzy = zy * invZ;
+    const uzz = zz * invZ;
+
+    const xx = up.y * uzz - up.z * uzy;
+    const xy = up.z * uzx - up.x * uzz;
+    const xz = up.x * uzy - up.y * uzx;
+    const xLen = Math.hypot(xx, xy, xz);
+    if (xLen === 0) {
+      return this.fromTranslation(eye.x, eye.y, eye.z);
+    }
+    const invX = 1 / xLen;
+    const uxx = xx * invX;
+    const uxy = xy * invX;
+    const uxz = xz * invX;
+
+    const uyx = uzy * uxz - uzz * uxy;
+    const uyy = uzz * uxx - uzx * uxz;
+    const uyz = uzx * uxy - uzy * uxx;
+
+    this.m00 = uxx;
+    this.m10 = uxy;
+    this.m20 = uxz;
+    this.m30 = 0;
+
+    this.m01 = uyx;
+    this.m11 = uyy;
+    this.m21 = uyz;
+    this.m31 = 0;
+
+    this.m02 = uzx;
+    this.m12 = uzy;
+    this.m22 = uzz;
+    this.m32 = 0;
+
+    this.m03 = eye.x;
+    this.m13 = eye.y;
+    this.m23 = eye.z;
+    this.m33 = 1;
+    return this;
+  }
+
+  /**
+   * Sets this matrix to a right-handed asymmetric frustum projection matrix with NDC depth in `[-1, 1]`
+   * (OpenGL/WebGL). Supports `far = Infinity` and off-axis / WebXR / TAA jitter frustums.
+   */
+  frustum(
+    left: number,
+    right: number,
+    bottom: number,
+    top: number,
+    near: number,
+    far: number,
+  ): this {
+    const rl = 1 / (right - left);
+    const tb = 1 / (top - bottom);
+
+    this.m00 = 2 * near * rl;
+    this.m10 = 0;
+    this.m20 = 0;
+    this.m30 = 0;
+
+    this.m01 = 0;
+    this.m11 = 2 * near * tb;
+    this.m21 = 0;
+    this.m31 = 0;
+
+    this.m02 = (right + left) * rl;
+    this.m12 = (top + bottom) * tb;
+    this.m32 = -1;
+
+    this.m03 = 0;
+    this.m13 = 0;
+    this.m33 = 0;
+
+    if (far === Number.POSITIVE_INFINITY) {
+      this.m22 = -1;
+      this.m23 = -2 * near;
+    } else {
+      const nf = 1 / (near - far);
+      this.m22 = (far + near) * nf;
+      this.m23 = 2 * far * near * nf;
+    }
+    return this;
+  }
+
+  /**
+   * Sets this matrix to a right-handed asymmetric frustum projection matrix with NDC depth in `[0, 1]`
+   * (WebGPU/Vulkan/DirectX). Supports `far = Infinity`.
+   */
+  frustumZO(
+    left: number,
+    right: number,
+    bottom: number,
+    top: number,
+    near: number,
+    far: number,
+  ): this {
+    const rl = 1 / (right - left);
+    const tb = 1 / (top - bottom);
+
+    this.m00 = 2 * near * rl;
+    this.m10 = 0;
+    this.m20 = 0;
+    this.m30 = 0;
+
+    this.m01 = 0;
+    this.m11 = 2 * near * tb;
+    this.m21 = 0;
+    this.m31 = 0;
+
+    this.m02 = (right + left) * rl;
+    this.m12 = (top + bottom) * tb;
+    this.m32 = -1;
+
+    this.m03 = 0;
+    this.m13 = 0;
+    this.m33 = 0;
+
+    if (far === Number.POSITIVE_INFINITY) {
+      this.m22 = -1;
+      this.m23 = -near;
+    } else {
+      const nf = 1 / (near - far);
+      this.m22 = far * nf;
+      this.m23 = far * near * nf;
+    }
+    return this;
+  }
+
+  /**
+   * Sets this matrix to a right-handed reversed-Z asymmetric frustum projection matrix with NDC depth
+   * in `[0, 1]` (`near -> 1`, `far -> 0`). Supports `far = Infinity`.
+   */
+  frustumReversedZO(
+    left: number,
+    right: number,
+    bottom: number,
+    top: number,
+    near: number,
+    far: number,
+  ): this {
+    const rl = 1 / (right - left);
+    const tb = 1 / (top - bottom);
+
+    this.m00 = 2 * near * rl;
+    this.m10 = 0;
+    this.m20 = 0;
+    this.m30 = 0;
+
+    this.m01 = 0;
+    this.m11 = 2 * near * tb;
+    this.m21 = 0;
+    this.m31 = 0;
+
+    this.m02 = (right + left) * rl;
+    this.m12 = (top + bottom) * tb;
+    this.m32 = -1;
+
+    this.m03 = 0;
+    this.m13 = 0;
+    this.m33 = 0;
+
+    if (far === Number.POSITIVE_INFINITY) {
+      this.m22 = 0;
+      this.m23 = near;
+    } else {
+      const fn = 1 / (far - near);
+      this.m22 = near * fn;
+      this.m23 = far * near * fn;
+    }
+    return this;
+  }
+
   /** Transforms a 4D column vector `v` by this matrix (`out = this * v`). */
   transformVec4(v: ReadonlyVec4, out = new Vec4()): Vec4 {
     const x = v.x;
@@ -1469,6 +1995,20 @@ export class Mat4 implements Mat4Like {
     out.x = (this.m00 * x + this.m01 * y + this.m02 * z + this.m03) * invW;
     out.y = (this.m10 * x + this.m11 * y + this.m12 * z + this.m13) * invW;
     out.z = (this.m20 * x + this.m21 * y + this.m22 * z + this.m23) * invW;
+    return out;
+  }
+
+  /**
+   * Transforms a 3D point `v` by this affine matrix (`out = A * v + t`), skipping the 4th-row
+   * dot product and perspective divide (faster than `transformPoint` for affine/model/view matrices).
+   */
+  transformPointAffine(v: ReadonlyVec3, out = new Vec3()): Vec3 {
+    const x = v.x;
+    const y = v.y;
+    const z = v.z;
+    out.x = this.m00 * x + this.m01 * y + this.m02 * z + this.m03;
+    out.y = this.m10 * x + this.m11 * y + this.m12 * z + this.m13;
+    out.z = this.m20 * x + this.m21 * y + this.m22 * z + this.m23;
     return out;
   }
 
@@ -1771,6 +2311,17 @@ export class Mat4 implements Mat4Like {
     return out.perspectiveZO(fovY, aspect, near, far);
   }
 
+  /** Creates a right-handed reversed-Z perspective projection matrix (`near -> 1`, `far -> 0`) into `out`. */
+  static perspectiveReversedZO(
+    fovY: number,
+    aspect: number,
+    near: number,
+    far: number,
+    out = new Mat4(),
+  ): Mat4 {
+    return out.perspectiveReversedZO(fovY, aspect, near, far);
+  }
+
   /** Creates a right-handed orthographic projection matrix (`z in [-1, 1]`) into `out`. */
   static ortho(
     left: number,
@@ -1795,6 +2346,19 @@ export class Mat4 implements Mat4Like {
     out = new Mat4(),
   ): Mat4 {
     return out.orthoZO(left, right, bottom, top, near, far);
+  }
+
+  /** Creates a right-handed reversed-Z orthographic projection matrix (`near -> 1`, `far -> 0`) into `out`. */
+  static orthoReversedZO(
+    left: number,
+    right: number,
+    bottom: number,
+    top: number,
+    near: number,
+    far: number,
+    out = new Mat4(),
+  ): Mat4 {
+    return out.orthoReversedZO(left, right, bottom, top, near, far);
   }
 
   // Static Non-Destructive Operations (Zero-Alloc with `out`)
@@ -2317,6 +2881,82 @@ export class Mat4 implements Mat4Like {
     out.x = m.m00 * x + m.m01 * y + m.m02 * z;
     out.y = m.m10 * x + m.m11 * y + m.m12 * z;
     out.z = m.m20 * x + m.m21 * y + m.m22 * z;
+    return out;
+  }
+
+  static fromQuat(q: ReadonlyQuat, out = new Mat4()): Mat4 {
+    return out.fromQuat(q);
+  }
+
+  static fromTRS(
+    position: ReadonlyVec3,
+    rotation: ReadonlyQuat,
+    scale: ReadonlyVec3,
+    out = new Mat4(),
+  ): Mat4 {
+    return out.fromTRS(position, rotation, scale);
+  }
+
+  static targetTo(
+    eye: ReadonlyVec3,
+    target: ReadonlyVec3,
+    up: ReadonlyVec3 = Vec3.UP,
+    out = new Mat4(),
+  ): Mat4 {
+    return out.targetTo(eye, target, up);
+  }
+
+  static frustum(
+    left: number,
+    right: number,
+    bottom: number,
+    top: number,
+    near: number,
+    far: number,
+    out = new Mat4(),
+  ): Mat4 {
+    return out.frustum(left, right, bottom, top, near, far);
+  }
+
+  static frustumZO(
+    left: number,
+    right: number,
+    bottom: number,
+    top: number,
+    near: number,
+    far: number,
+    out = new Mat4(),
+  ): Mat4 {
+    return out.frustumZO(left, right, bottom, top, near, far);
+  }
+
+  static frustumReversedZO(
+    left: number,
+    right: number,
+    bottom: number,
+    top: number,
+    near: number,
+    far: number,
+    out = new Mat4(),
+  ): Mat4 {
+    return out.frustumReversedZO(left, right, bottom, top, near, far);
+  }
+
+  static invertRigid(m: ReadonlyMat4, out = new Mat4()): Mat4 {
+    return out.copy(m).invertRigid();
+  }
+
+  static invertAffine(m: ReadonlyMat4, out = new Mat4()): Mat4 {
+    return out.copy(m).invertAffine();
+  }
+
+  static transformPointAffine(m: ReadonlyMat4, v: ReadonlyVec3, out = new Vec3()): Vec3 {
+    const x = v.x;
+    const y = v.y;
+    const z = v.z;
+    out.x = m.m00 * x + m.m01 * y + m.m02 * z + m.m03;
+    out.y = m.m10 * x + m.m11 * y + m.m12 * z + m.m13;
+    out.z = m.m20 * x + m.m21 * y + m.m22 * z + m.m23;
     return out;
   }
 
