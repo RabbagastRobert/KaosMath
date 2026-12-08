@@ -5,42 +5,42 @@ import type { ReadonlyVec2, Vec2Like } from "../vector/Vec2.js";
 import { Vec2 } from "../vector/Vec2.js";
 import type { ReadonlyCircle } from "./Circle.js";
 
-/** A mutable 2D axis-aligned rectangle-like object with `min` and `max` bounds. */
-export interface RectLike {
+/** A mutable 2D axis-aligned box-like object with `min` and `max` bounds. */
+export interface Box2DLike {
   min: Vec2Like;
   max: Vec2Like;
 }
 
-/** A read-only 2D axis-aligned rectangle-like object with `min` and `max` bounds. */
-export interface ReadonlyRect {
+/** A read-only 2D axis-aligned box-like object with `min` and `max` bounds. */
+export interface ReadonlyBox2D {
   readonly min: ReadonlyVec2;
   readonly max: ReadonlyVec2;
 }
 
 /**
- * 2D axis-aligned rectangle (AABB) defined by `min` and `max` bounds (Y-up).
+ * 2D axis-aligned box (AABB) defined by `min` and `max` bounds (Y-up).
  *
- * A rectangle with `max.x < min.x || max.y < min.y` represents an empty bounding box
+ * A box with `max.x < min.x || max.y < min.y` represents an empty bounding box
  * (see `makeEmpty()` / `isEmpty()`), allowing incremental accumulation with `expandByPoint()`
  * and `union()`.
  */
-export class Rect implements RectLike {
+export class Box2D implements Box2DLike {
   //////// Constants
 
   /** Default epsilon for approximate floating-point comparisons. */
   static readonly EPSILON = 1e-6;
 
-  /** Frozen zero-area rectangle at the origin (`min = (0, 0)`, `max = (0, 0)`). */
-  static readonly ZERO: ReadonlyRect = (() => {
-    const r = new Rect();
+  /** Frozen zero-area box at the origin (`min = (0, 0)`, `max = (0, 0)`). */
+  static readonly ZERO: ReadonlyBox2D = (() => {
+    const r = new Box2D();
     Object.freeze(r.min);
     Object.freeze(r.max);
     return Object.freeze(r);
   })();
 
-  /** Frozen unit rectangle (`min = (0, 0)`, `max = (1, 1)`). */
-  static readonly UNIT: ReadonlyRect = (() => {
-    const r = new Rect({ x: 0, y: 0 }, { x: 1, y: 1 });
+  /** Frozen unit box (`min = (0, 0)`, `max = (1, 1)`). */
+  static readonly UNIT: ReadonlyBox2D = (() => {
+    const r = new Box2D({ x: 0, y: 0 }, { x: 1, y: 1 });
     Object.freeze(r.min);
     Object.freeze(r.max);
     return Object.freeze(r);
@@ -54,7 +54,7 @@ export class Rect implements RectLike {
   //////// Constructor
 
   /**
-   * Creates a new 2D axis-aligned rectangle.
+   * Creates a new 2D axis-aligned box.
    * Defaults to `min = (0, 0)` and `max = (0, 0)`.
    */
   constructor(min?: ReadonlyVec2, max?: ReadonlyVec2) {
@@ -95,14 +95,14 @@ export class Rect implements RectLike {
     return this;
   }
 
-  /** Resets this rectangle to `min = (0, 0)` and `max = (0, 0)`. */
+  /** Resets this box to `min = (0, 0)` and `max = (0, 0)`. */
   zero(): this {
     this.min.set(0, 0);
     this.max.set(0, 0);
     return this;
   }
 
-  /** Resets this rectangle to the empty state (`min = (+Infinity, +Infinity)`, `max = (-Infinity, -Infinity)`). */
+  /** Resets this box to the empty state (`min = (+Infinity, +Infinity)`, `max = (-Infinity, -Infinity)`). */
   makeEmpty(): this {
     this.min.set(Infinity, Infinity);
     this.max.set(-Infinity, -Infinity);
@@ -110,15 +110,15 @@ export class Rect implements RectLike {
   }
 
   /** Copies `min` and `max` from `r`. */
-  copy(r: ReadonlyRect): this {
+  copy(r: ReadonlyBox2D): this {
     this.min.set(r.min.x, r.min.y);
     this.max.set(r.max.x, r.max.y);
     return this;
   }
 
-  /** Returns a new `Rect` with the same `min` and `max`. */
-  clone(): Rect {
-    return new Rect(this.min, this.max);
+  /** Returns a new `Box2D` with the same `min` and `max`. */
+  clone(): Box2D {
+    return new Box2D(this.min, this.max);
   }
 
   /** Reads `[minX, minY, maxX, maxY]` from an interleaved array/TypedArray starting at `offset`. */
@@ -172,7 +172,7 @@ export class Rect implements RectLike {
 
   //////// Construction & fitting helpers
 
-  /** Sets this rectangle from its `min` corner `position` and `size` `(width, height)`. */
+  /** Sets this box from its `min` corner `position` and `size` `(width, height)`. */
   fromPositionSize(position: ReadonlyVec2, size: ReadonlyVec2): this {
     const px = position.x;
     const py = position.y;
@@ -181,7 +181,7 @@ export class Rect implements RectLike {
     return this;
   }
 
-  /** Sets this rectangle from its `center` and full `size` `(width, height)`. */
+  /** Sets this box from its `center` and full `size` `(width, height)`. */
   fromCenterSize(center: ReadonlyVec2, size: ReadonlyVec2): this {
     const cx = center.x;
     const cy = center.y;
@@ -192,7 +192,7 @@ export class Rect implements RectLike {
     return this;
   }
 
-  /** Sets this rectangle from its `center` and `halfExtents` `(halfWidth, halfHeight)`. */
+  /** Sets this box from its `center` and `halfExtents` `(halfWidth, halfHeight)`. */
   fromCenterHalfExtents(center: ReadonlyVec2, halfExtents: ReadonlyVec2): this {
     const cx = center.x;
     const cy = center.y;
@@ -204,8 +204,8 @@ export class Rect implements RectLike {
   }
 
   /**
-   * Fits a tight bounding rectangle around `points`.
-   * Sets this rectangle to empty if `points` is empty.
+   * Fits a tight bounding box around `points`.
+   * Sets this box to empty if `points` is empty.
    */
   fromPoints(points: ArrayLike<ReadonlyVec2>): this {
     const len = points.length;
@@ -231,8 +231,8 @@ export class Rect implements RectLike {
   }
 
   /**
-   * Sets this rectangle to the tight bounding box of circle `c`.
-   * Sets this rectangle to empty if `c` is empty.
+   * Sets this box to the tight bounding box of circle `c`.
+   * Sets this box to empty if `c` is empty.
    */
   fromCircle(c: ReadonlyCircle): this {
     if (c.radius < 0) {
@@ -255,17 +255,17 @@ export class Rect implements RectLike {
     return this.isEmpty() ? 0 : this.max.y - this.min.y;
   }
 
-  /** Returns the area of this rectangle (`0` if empty). */
+  /** Returns the area of this box (`0` if empty). */
   area(): number {
     return this.isEmpty() ? 0 : (this.max.x - this.min.x) * (this.max.y - this.min.y);
   }
 
-  /** Returns the perimeter of this rectangle (`0` if empty). */
+  /** Returns the perimeter of this box (`0` if empty). */
   perimeter(): number {
     return this.isEmpty() ? 0 : 2 * (this.max.x - this.min.x + (this.max.y - this.min.y));
   }
 
-  /** Writes the center of this rectangle into `out` (`(0, 0)` if empty). */
+  /** Writes the center of this box into `out` (`(0, 0)` if empty). */
   getCenter(out = new Vec2()): Vec2 {
     if (this.isEmpty()) {
       return out.set(0, 0);
@@ -273,7 +273,7 @@ export class Rect implements RectLike {
     return out.set((this.min.x + this.max.x) * 0.5, (this.min.y + this.max.y) * 0.5);
   }
 
-  /** Writes the size `(width, height)` of this rectangle into `out` (`(0, 0)` if empty). */
+  /** Writes the size `(width, height)` of this box into `out` (`(0, 0)` if empty). */
   getSize(out = new Vec2()): Vec2 {
     if (this.isEmpty()) {
       return out.set(0, 0);
@@ -281,7 +281,7 @@ export class Rect implements RectLike {
     return out.set(this.max.x - this.min.x, this.max.y - this.min.y);
   }
 
-  /** Writes the half-extents `(width / 2, height / 2)` of this rectangle into `out` (`(0, 0)` if empty). */
+  /** Writes the half-extents `(width / 2, height / 2)` of this box into `out` (`(0, 0)` if empty). */
   getHalfExtents(out = new Vec2()): Vec2 {
     if (this.isEmpty()) {
       return out.set(0, 0);
@@ -291,7 +291,7 @@ export class Rect implements RectLike {
 
   //////// Transformations & bounding operations (in-place)
 
-  /** Translates this rectangle by `offset`. No-op if empty. */
+  /** Translates this box by `offset`. No-op if empty. */
   translate(offset: ReadonlyVec2): this {
     if (this.isEmpty()) {
       return this;
@@ -303,7 +303,7 @@ export class Rect implements RectLike {
     return this;
   }
 
-  /** Scales this rectangle uniformly around its center by `Math.abs(factor)`. No-op if empty. */
+  /** Scales this box uniformly around its center by `Math.abs(factor)`. No-op if empty. */
   scale(factor: number): this {
     if (this.isEmpty()) {
       return this;
@@ -318,7 +318,7 @@ export class Rect implements RectLike {
     return this;
   }
 
-  /** Scales this rectangle around its center by `(|v.x|, |v.y|)`. No-op if empty. */
+  /** Scales this box around its center by `(|v.x|, |v.y|)`. No-op if empty. */
   scaleBy(v: ReadonlyVec2): this {
     if (this.isEmpty()) {
       return this;
@@ -397,8 +397,8 @@ export class Rect implements RectLike {
   }
 
   /**
-   * Expands this rectangle minimally to include `point`.
-   * If this rectangle is empty, initializes it at `point` with zero area.
+   * Expands this box minimally to include `point`.
+   * If this box is empty, initializes it at `point` with zero area.
    */
   expandByPoint(point: ReadonlyVec2): this {
     if (this.isEmpty()) {
@@ -414,10 +414,10 @@ export class Rect implements RectLike {
   }
 
   /**
-   * Expands this rectangle to the minimal AABB enclosing both this rectangle and `r`.
-   * Handles empty rectangles cleanly.
+   * Expands this box to the minimal AABB enclosing both this box and `r`.
+   * Handles empty boxes cleanly.
    */
-  union(r: ReadonlyRect): this {
+  union(r: ReadonlyBox2D): this {
     if (r.max.x < r.min.x || r.max.y < r.min.y) {
       return this;
     }
@@ -432,10 +432,10 @@ export class Rect implements RectLike {
   }
 
   /**
-   * Sets this rectangle to the intersection of this rectangle and `r`.
-   * Sets this rectangle to empty if either is empty or they do not overlap.
+   * Sets this box to the intersection of this box and `r`.
+   * Sets this box to empty if either is empty or they do not overlap.
    */
-  intersect(r: ReadonlyRect): this {
+  intersect(r: ReadonlyBox2D): this {
     if (this.isEmpty() || r.max.x < r.min.x || r.max.y < r.min.y) {
       return this.makeEmpty();
     }
@@ -452,7 +452,7 @@ export class Rect implements RectLike {
   }
 
   /**
-   * Transforms this rectangle by a 2D TRS transform `t` and refits the axis-aligned bounding box.
+   * Transforms this box by a 2D TRS transform `t` and refits the axis-aligned bounding box.
    * No-op if empty.
    */
   transformByTransform2D(t: ReadonlyTransform2D): this {
@@ -489,7 +489,7 @@ export class Rect implements RectLike {
   }
 
   /**
-   * Transforms this rectangle by a 2D affine 3x3 column-major matrix `m` and refits the axis-aligned bounding box.
+   * Transforms this box by a 2D affine 3x3 column-major matrix `m` and refits the axis-aligned bounding box.
    * No-op if empty.
    */
   transformByMat3(m: ReadonlyMat3): this {
@@ -519,7 +519,7 @@ export class Rect implements RectLike {
   }
 
   /** Linearly interpolates `min` and `max` toward `r` by factor `t`. */
-  lerp(r: ReadonlyRect, t: number): this {
+  lerp(r: ReadonlyBox2D, t: number): this {
     this.min.x += (r.min.x - this.min.x) * t;
     this.min.y += (r.min.y - this.min.y) * t;
     this.max.x += (r.max.x - this.max.x) * t;
@@ -530,7 +530,7 @@ export class Rect implements RectLike {
   //////// Spatial queries
 
   /**
-   * Returns the signed Euclidean distance from this rectangle's boundary to `p`:
+   * Returns the signed Euclidean distance from this box's boundary to `p`:
    * negative inside, `0` on the boundary, positive outside, and `Infinity` if empty.
    */
   signedDistanceToPoint(p: ReadonlyVec2): number {
@@ -547,7 +547,7 @@ export class Rect implements RectLike {
   }
 
   /**
-   * Returns the Euclidean distance from this rectangle to `p` (`0` if inside or on the boundary,
+   * Returns the Euclidean distance from this box to `p` (`0` if inside or on the boundary,
    * `Infinity` if empty).
    */
   distanceToPoint(p: ReadonlyVec2): number {
@@ -560,8 +560,8 @@ export class Rect implements RectLike {
   }
 
   /**
-   * Clamps `p` to this rectangle into `out`.
-   * If this rectangle is empty, writes `(0, 0)` into `out`.
+   * Clamps `p` to this box into `out`.
+   * If this box is empty, writes `(0, 0)` into `out`.
    */
   clampPoint(p: ReadonlyVec2, out = new Vec2()): Vec2 {
     if (this.isEmpty()) {
@@ -576,7 +576,7 @@ export class Rect implements RectLike {
   /**
    * Returns `p` as normalized coordinates relative to `[min, max]` into `out`
    * (`(0, 0)` at `min`, `(1, 1)` at `max`). Axes with zero span map to `0`.
-   * If this rectangle is empty, writes `(0, 0)` into `out`.
+   * If this box is empty, writes `(0, 0)` into `out`.
    */
   getParameter(p: ReadonlyVec2, out = new Vec2()): Vec2 {
     if (this.isEmpty()) {
@@ -589,13 +589,13 @@ export class Rect implements RectLike {
 
   //////// Comparisons & diagnostics
 
-  /** Returns `true` if this rectangle is empty (`max.x < min.x || max.y < min.y`). */
+  /** Returns `true` if this box is empty (`max.x < min.x || max.y < min.y`). */
   isEmpty(): boolean {
     return this.max.x < this.min.x || this.max.y < this.min.y;
   }
 
-  /** Returns `true` if this rectangle strictly equals `r`. */
-  equals(r: ReadonlyRect): boolean {
+  /** Returns `true` if this box strictly equals `r`. */
+  equals(r: ReadonlyBox2D): boolean {
     return (
       this.min.x === r.min.x &&
       this.min.y === r.min.y &&
@@ -605,7 +605,7 @@ export class Rect implements RectLike {
   }
 
   /** Returns `true` if `min` and `max` are within `epsilon` of `r`. */
-  approxEquals(r: ReadonlyRect, epsilon = Rect.EPSILON): boolean {
+  approxEquals(r: ReadonlyBox2D, epsilon = Box2D.EPSILON): boolean {
     return (
       Math.abs(this.min.x - r.min.x) <= epsilon &&
       Math.abs(this.min.y - r.min.y) <= epsilon &&
@@ -620,47 +620,47 @@ export class Rect implements RectLike {
   }
 
   toString(): string {
-    return `Rect(min=(${this.min.x}, ${this.min.y}), max=(${this.max.x}, ${this.max.y}))`;
+    return `Box2D(min=(${this.min.x}, ${this.min.y}), max=(${this.max.x}, ${this.max.y}))`;
   }
 
   //////// Static constructors & buffer helpers
 
   /** Copies `r` into `out`. */
-  static from(r: ReadonlyRect, out = new Rect()): Rect {
+  static from(r: ReadonlyBox2D, out = new Box2D()): Box2D {
     return out.copy(r);
   }
 
-  /** Creates a rectangle from `min` corner `position` and `size` into `out`. */
-  static fromPositionSize(position: ReadonlyVec2, size: ReadonlyVec2, out = new Rect()): Rect {
+  /** Creates a box from `min` corner `position` and `size` into `out`. */
+  static fromPositionSize(position: ReadonlyVec2, size: ReadonlyVec2, out = new Box2D()): Box2D {
     return out.fromPositionSize(position, size);
   }
 
-  /** Creates a rectangle from `center` and full `size` into `out`. */
-  static fromCenterSize(center: ReadonlyVec2, size: ReadonlyVec2, out = new Rect()): Rect {
+  /** Creates a box from `center` and full `size` into `out`. */
+  static fromCenterSize(center: ReadonlyVec2, size: ReadonlyVec2, out = new Box2D()): Box2D {
     return out.fromCenterSize(center, size);
   }
 
-  /** Creates a rectangle from `center` and `halfExtents` into `out`. */
+  /** Creates a box from `center` and `halfExtents` into `out`. */
   static fromCenterHalfExtents(
     center: ReadonlyVec2,
     halfExtents: ReadonlyVec2,
-    out = new Rect(),
-  ): Rect {
+    out = new Box2D(),
+  ): Box2D {
     return out.fromCenterHalfExtents(center, halfExtents);
   }
 
-  /** Fits a tight bounding rectangle around `points` into `out`. */
-  static fromPoints(points: ArrayLike<ReadonlyVec2>, out = new Rect()): Rect {
+  /** Fits a tight bounding box around `points` into `out`. */
+  static fromPoints(points: ArrayLike<ReadonlyVec2>, out = new Box2D()): Box2D {
     return out.fromPoints(points);
   }
 
-  /** Creates the tight bounding rectangle of circle `c` into `out`. */
-  static fromCircle(c: ReadonlyCircle, out = new Rect()): Rect {
+  /** Creates the tight bounding box of circle `c` into `out`. */
+  static fromCircle(c: ReadonlyCircle, out = new Box2D()): Box2D {
     return out.fromCircle(c);
   }
 
   /** Reads `[minX, minY, maxX, maxY]` from an interleaved array/TypedArray starting at `offset` into `out`. */
-  static fromArray(array: ArrayLike<number>, offset = 0, out = new Rect()): Rect {
+  static fromArray(array: ArrayLike<number>, offset = 0, out = new Box2D()): Box2D {
     return out.fromArray(array, offset);
   }
 
@@ -671,45 +671,45 @@ export class Rect implements RectLike {
     maxXs: ArrayLike<number>,
     maxYs: ArrayLike<number>,
     index: number,
-    out = new Rect(),
-  ): Rect {
+    out = new Box2D(),
+  ): Box2D {
     return out.fromSoA(minXs, minYs, maxXs, maxYs, index);
   }
 
   //////// Static operations (non-mutating, optional `out` target)
 
   /** Translates `r` by `offset` into `out`. */
-  static translate(r: ReadonlyRect, offset: ReadonlyVec2, out = new Rect()): Rect {
+  static translate(r: ReadonlyBox2D, offset: ReadonlyVec2, out = new Box2D()): Box2D {
     return out.copy(r).translate(offset);
   }
 
   /** Scales `r` uniformly around its center by `Math.abs(factor)` into `out`. */
-  static scale(r: ReadonlyRect, factor: number, out = new Rect()): Rect {
+  static scale(r: ReadonlyBox2D, factor: number, out = new Box2D()): Box2D {
     return out.copy(r).scale(factor);
   }
 
   /** Scales `r` around its center by `(|v.x|, |v.y|)` into `out`. */
-  static scaleBy(r: ReadonlyRect, v: ReadonlyVec2, out = new Rect()): Rect {
+  static scaleBy(r: ReadonlyBox2D, v: ReadonlyVec2, out = new Box2D()): Box2D {
     return out.copy(r).scaleBy(v);
   }
 
   /** Expands `r` on each side by `delta` into `out`. */
-  static expandByScalar(r: ReadonlyRect, delta: number, out = new Rect()): Rect {
+  static expandByScalar(r: ReadonlyBox2D, delta: number, out = new Box2D()): Box2D {
     return out.copy(r).expandByScalar(delta);
   }
 
   /** Expands `r` by `(v.x, v.y)` on each side into `out`. */
-  static expandByVec(r: ReadonlyRect, v: ReadonlyVec2, out = new Rect()): Rect {
+  static expandByVec(r: ReadonlyBox2D, v: ReadonlyVec2, out = new Box2D()): Box2D {
     return out.copy(r).expandByVec(v);
   }
 
   /** Expands `r` minimally to include `point` into `out`. */
-  static expandByPoint(r: ReadonlyRect, point: ReadonlyVec2, out = new Rect()): Rect {
+  static expandByPoint(r: ReadonlyBox2D, point: ReadonlyVec2, out = new Box2D()): Box2D {
     return out.copy(r).expandByPoint(point);
   }
 
   /** Writes the minimal AABB enclosing both `a` and `b` into `out`. */
-  static union(a: ReadonlyRect, b: ReadonlyRect, out = new Rect()): Rect {
+  static union(a: ReadonlyBox2D, b: ReadonlyBox2D, out = new Box2D()): Box2D {
     if (out === b) {
       return out.union(a);
     }
@@ -717,7 +717,7 @@ export class Rect implements RectLike {
   }
 
   /** Writes the intersection of `a` and `b` into `out` (empty if disjoint). */
-  static intersect(a: ReadonlyRect, b: ReadonlyRect, out = new Rect()): Rect {
+  static intersect(a: ReadonlyBox2D, b: ReadonlyBox2D, out = new Box2D()): Box2D {
     if (out === b) {
       return out.intersect(a);
     }
@@ -725,17 +725,21 @@ export class Rect implements RectLike {
   }
 
   /** Transforms `r` by a 2D TRS transform `t` into `out`. */
-  static transformByTransform2D(r: ReadonlyRect, t: ReadonlyTransform2D, out = new Rect()): Rect {
+  static transformByTransform2D(
+    r: ReadonlyBox2D,
+    t: ReadonlyTransform2D,
+    out = new Box2D(),
+  ): Box2D {
     return out.copy(r).transformByTransform2D(t);
   }
 
   /** Transforms `r` by a 2D affine `Mat3` `m` into `out`. */
-  static transformByMat3(r: ReadonlyRect, m: ReadonlyMat3, out = new Rect()): Rect {
+  static transformByMat3(r: ReadonlyBox2D, m: ReadonlyMat3, out = new Box2D()): Box2D {
     return out.copy(r).transformByMat3(m);
   }
 
   /** Linearly interpolates between `a` and `b` by factor `t` into `out`. */
-  static lerp(a: ReadonlyRect, b: ReadonlyRect, t: number, out = new Rect()): Rect {
+  static lerp(a: ReadonlyBox2D, b: ReadonlyBox2D, t: number, out = new Box2D()): Box2D {
     const aMinX = a.min.x;
     const aMinY = a.min.y;
     const aMaxX = a.max.x;
@@ -748,7 +752,7 @@ export class Rect implements RectLike {
   }
 
   /** Writes the center of `r` into `out` (`(0, 0)` if empty). */
-  static getCenter(r: ReadonlyRect, out = new Vec2()): Vec2 {
+  static getCenter(r: ReadonlyBox2D, out = new Vec2()): Vec2 {
     if (r.max.x < r.min.x || r.max.y < r.min.y) {
       return out.set(0, 0);
     }
@@ -756,7 +760,7 @@ export class Rect implements RectLike {
   }
 
   /** Writes the size `(width, height)` of `r` into `out` (`(0, 0)` if empty). */
-  static getSize(r: ReadonlyRect, out = new Vec2()): Vec2 {
+  static getSize(r: ReadonlyBox2D, out = new Vec2()): Vec2 {
     if (r.max.x < r.min.x || r.max.y < r.min.y) {
       return out.set(0, 0);
     }
@@ -764,7 +768,7 @@ export class Rect implements RectLike {
   }
 
   /** Writes the half-extents of `r` into `out` (`(0, 0)` if empty). */
-  static getHalfExtents(r: ReadonlyRect, out = new Vec2()): Vec2 {
+  static getHalfExtents(r: ReadonlyBox2D, out = new Vec2()): Vec2 {
     if (r.max.x < r.min.x || r.max.y < r.min.y) {
       return out.set(0, 0);
     }
@@ -772,7 +776,7 @@ export class Rect implements RectLike {
   }
 
   /** Clamps `p` to `r` into `out` (`(0, 0)` if empty). */
-  static clampPoint(r: ReadonlyRect, p: ReadonlyVec2, out = new Vec2()): Vec2 {
+  static clampPoint(r: ReadonlyBox2D, p: ReadonlyVec2, out = new Vec2()): Vec2 {
     if (r.max.x < r.min.x || r.max.y < r.min.y) {
       return out.set(0, 0);
     }
@@ -783,7 +787,7 @@ export class Rect implements RectLike {
   }
 
   /** Returns `p` as normalized coordinates relative to `r` into `out`. */
-  static getParameter(r: ReadonlyRect, p: ReadonlyVec2, out = new Vec2()): Vec2 {
+  static getParameter(r: ReadonlyBox2D, p: ReadonlyVec2, out = new Vec2()): Vec2 {
     if (r.max.x < r.min.x || r.max.y < r.min.y) {
       return out.set(0, 0);
     }
@@ -795,34 +799,34 @@ export class Rect implements RectLike {
   //////// Static scalar & query operations
 
   /** Returns the width of `r` (`0` if empty). */
-  static width(r: ReadonlyRect): number {
+  static width(r: ReadonlyBox2D): number {
     return r.max.x < r.min.x || r.max.y < r.min.y ? 0 : r.max.x - r.min.x;
   }
 
   /** Returns the height of `r` (`0` if empty). */
-  static height(r: ReadonlyRect): number {
+  static height(r: ReadonlyBox2D): number {
     return r.max.x < r.min.x || r.max.y < r.min.y ? 0 : r.max.y - r.min.y;
   }
 
   /** Returns the area of `r` (`0` if empty). */
-  static area(r: ReadonlyRect): number {
+  static area(r: ReadonlyBox2D): number {
     return r.max.x < r.min.x || r.max.y < r.min.y ? 0 : (r.max.x - r.min.x) * (r.max.y - r.min.y);
   }
 
   /** Returns the perimeter of `r` (`0` if empty). */
-  static perimeter(r: ReadonlyRect): number {
+  static perimeter(r: ReadonlyBox2D): number {
     return r.max.x < r.min.x || r.max.y < r.min.y
       ? 0
       : 2 * (r.max.x - r.min.x + (r.max.y - r.min.y));
   }
 
   /** Returns `true` if `r` is empty (`max.x < min.x || max.y < min.y`). */
-  static isEmpty(r: ReadonlyRect): boolean {
+  static isEmpty(r: ReadonlyBox2D): boolean {
     return r.max.x < r.min.x || r.max.y < r.min.y;
   }
 
   /** Returns the signed Euclidean distance from `r`'s boundary to `p` (`Infinity` if empty). */
-  static signedDistanceToPoint(r: ReadonlyRect, p: ReadonlyVec2): number {
+  static signedDistanceToPoint(r: ReadonlyBox2D, p: ReadonlyVec2): number {
     if (r.max.x < r.min.x || r.max.y < r.min.y) {
       return Infinity;
     }
@@ -836,7 +840,7 @@ export class Rect implements RectLike {
   }
 
   /** Returns the Euclidean distance from `r` to `p` (`0` inside, `Infinity` if empty). */
-  static distanceToPoint(r: ReadonlyRect, p: ReadonlyVec2): number {
+  static distanceToPoint(r: ReadonlyBox2D, p: ReadonlyVec2): number {
     if (r.max.x < r.min.x || r.max.y < r.min.y) {
       return Infinity;
     }
@@ -846,12 +850,12 @@ export class Rect implements RectLike {
   }
 
   /** Returns `true` if `a` strictly equals `b`. */
-  static equals(a: ReadonlyRect, b: ReadonlyRect): boolean {
+  static equals(a: ReadonlyBox2D, b: ReadonlyBox2D): boolean {
     return a.min.x === b.min.x && a.min.y === b.min.y && a.max.x === b.max.x && a.max.y === b.max.y;
   }
 
   /** Returns `true` if `min` and `max` of `a` and `b` are within `epsilon`. */
-  static approxEquals(a: ReadonlyRect, b: ReadonlyRect, epsilon = Rect.EPSILON): boolean {
+  static approxEquals(a: ReadonlyBox2D, b: ReadonlyBox2D, epsilon = Box2D.EPSILON): boolean {
     return (
       Math.abs(a.min.x - b.min.x) <= epsilon &&
       Math.abs(a.min.y - b.min.y) <= epsilon &&

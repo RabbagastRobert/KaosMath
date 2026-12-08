@@ -3,7 +3,7 @@ import type { ReadonlyTransform3D } from "../transform/Transform3D.js";
 import type { MutableArrayLike } from "../utils.js";
 import type { ReadonlyVec3, Vec3Like } from "../vector/Vec3.js";
 import { Vec3 } from "../vector/Vec3.js";
-import { Cuboid } from "./Cuboid.js";
+import { Box3D } from "./Box3D.js";
 
 /** A mutable 3D oriented cone-like object with `apex`, `direction`, `height`, and `radius`. */
 export interface ConeLike {
@@ -289,8 +289,8 @@ export class Cone implements ConeLike {
     return Cone.getCentroid(this, out);
   }
 
-  /** Writes the exact tight axis-aligned bounding `Cuboid` of this cone into `out`. */
-  getBounds(out = new Cuboid()): Cuboid {
+  /** Writes the exact tight axis-aligned bounding `Box3D` of this cone into `out`. */
+  getBounds(out = new Box3D()): Box3D {
     return Cone.getBounds(this, out);
   }
 
@@ -583,8 +583,8 @@ export class Cone implements ConeLike {
     return out.set(c.apex.x + dx * d, c.apex.y + dy * d, c.apex.z + dz * d);
   }
 
-  /** Writes the tight axis-aligned bounding `Cuboid` of `c` into `out`. */
-  static getBounds(c: ReadonlyCone, out = new Cuboid()): Cuboid {
+  /** Writes the tight axis-aligned bounding `Box3D` of `c` into `out`. */
+  static getBounds(c: ReadonlyCone, out = new Box3D()): Box3D {
     if (c.height < 0 || c.radius < 0) {
       return out.makeEmpty();
     }

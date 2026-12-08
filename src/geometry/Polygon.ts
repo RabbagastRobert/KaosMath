@@ -3,17 +3,17 @@ import type { ReadonlyTransform2D } from "../transform/Transform2D.js";
 import type { MutableArrayLike } from "../utils.js";
 import type { ReadonlyVec2, Vec2Like } from "../vector/Vec2.js";
 import { Vec2 } from "../vector/Vec2.js";
-import type { ReadonlyRect } from "./Rect.js";
-import { Rect } from "./Rect.js";
+import type { ReadonlyBox2D } from "./Box2D.js";
+import { Box2D } from "./Box2D.js";
 import { Triangle2D } from "./Triangle2D.js";
 
 /** A mutable 2D polygon-like object with an ordered array of `vertices`. */
-export interface Polygon2DLike {
+export interface PolygonLike {
   vertices: Vec2Like[];
 }
 
 /** A read-only 2D polygon-like object with an ordered array of `vertices`. */
-export interface ReadonlyPolygon2D {
+export interface ReadonlyPolygon {
   readonly vertices: readonly ReadonlyVec2[];
 }
 
@@ -132,15 +132,15 @@ function closestPointOnBoundary(
  * winding checks, Andrew's monotone-chain convex hull (`fromConvexHull`), and
  * ear-clipping triangulation (`triangulate` / `triangulateIndices`).
  */
-export class Polygon2D implements Polygon2DLike {
+export class Polygon implements PolygonLike {
   //////// Constants
 
   /** Default epsilon for approximate floating-point comparisons. */
   static readonly EPSILON = 1e-6;
 
   /** Frozen empty polygon (`vertices = []`). */
-  static readonly EMPTY: ReadonlyPolygon2D = (() => {
-    const p = new Polygon2D();
+  static readonly EMPTY: ReadonlyPolygon = (() => {
+    const p = new Polygon();
     Object.freeze(p.vertices);
     return Object.freeze(p);
   })();
@@ -195,13 +195,13 @@ export class Polygon2D implements Polygon2DLike {
   }
 
   /** Copies `vertices` from `p`. */
-  copy(p: ReadonlyPolygon2D): this {
+  copy(p: ReadonlyPolygon): this {
     return this.set(p.vertices);
   }
 
-  /** Returns a new `Polygon2D` with deep-copied vertices. */
-  clone(): Polygon2D {
-    return new Polygon2D(this.vertices);
+  /** Returns a new `Polygon` with deep-copied vertices. */
+  clone(): Polygon {
+    return new Polygon(this.vertices);
   }
 
   /**
@@ -270,8 +270,8 @@ export class Polygon2D implements Polygon2DLike {
     return this;
   }
 
-  /** Sets this polygon to the CCW 4-vertex representation of `Rect` `r` (empty if `r` is empty). */
-  fromRect(r: ReadonlyRect): this {
+  /** Sets this polygon to the CCW 4-vertex representation of `Box2D` `r` (empty if `r` is empty). */
+  fromBox(r: ReadonlyBox2D): this {
     if (r.max.x < r.min.x || r.max.y < r.min.y) {
       return this.makeEmpty();
     }
@@ -359,7 +359,7 @@ export class Polygon2D implements Polygon2DLike {
    * positive for counter-clockwise winding, negative for clockwise winding, `0` if `< 3` vertices.
    */
   signedArea(): number {
-    return Polygon2D.signedArea(this);
+    return Polygon.signedArea(this);
   }
 
   /** Returns the non-negative area of this polygon (`0` if `< 3` vertices). */
@@ -369,7 +369,7 @@ export class Polygon2D implements Polygon2DLike {
 
   /** Returns the perimeter of this polygon (`0` if `< 2` vertices). */
   perimeter(): number {
-    return Polygon2D.perimeter(this);
+    return Polygon.perimeter(this);
   }
 
   /**
@@ -377,12 +377,12 @@ export class Polygon2D implements Polygon2DLike {
    * Falls back to the vertex average if the polygon has zero area, or `(0, 0)` if empty.
    */
   getCentroid(out = new Vec2()): Vec2 {
-    return Polygon2D.getCentroid(this, out);
+    return Polygon.getCentroid(this, out);
   }
 
-  /** Writes the tight axis-aligned bounding `Rect` of this polygon into `out`. */
-  getBounds(out = new Rect()): Rect {
-    return Polygon2D.getBounds(this, out);
+  /** Writes the tight axis-aligned bounding `Box2D` of this polygon into `out`. */
+  getBounds(out = new Box2D()): Box2D {
+    return Polygon.getBounds(this, out);
   }
 
   /** Returns `true` if the vertices are wound counter-clockwise (`signedArea() > 0`). */
@@ -400,7 +400,7 @@ export class Polygon2D implements Polygon2DLike {
    * have consistent orientation (non-reflex), with at least one non-collinear turn.
    */
   isConvex(): boolean {
-    return Polygon2D.isConvex(this);
+    return Polygon.isConvex(this);
   }
 
   //////// Winding & triangulation
@@ -432,7 +432,7 @@ export class Polygon2D implements Polygon2DLike {
    * (`[i0, i1, i2, ...]`, always counter-clockwise per triangle). Returns `[]` if `< 3` vertices.
    */
   triangulateIndices(): number[] {
-    return Polygon2D.triangulateIndices(this);
+    return Polygon.triangulateIndices(this);
   }
 
   /**
@@ -440,7 +440,7 @@ export class Polygon2D implements Polygon2DLike {
    * Returns `[]` if `< 3` vertices.
    */
   triangulate(): Triangle2D[] {
-    return Polygon2D.triangulate(this);
+    return Polygon.triangulate(this);
   }
 
   //////// Transformations (in-place)
@@ -527,7 +527,7 @@ export class Polygon2D implements Polygon2DLike {
    * negative inside, `0` on the boundary, positive outside, and `Infinity` if empty.
    */
   signedDistanceToPoint(p: ReadonlyVec2): number {
-    return Polygon2D.signedDistanceToPoint(this, p);
+    return Polygon.signedDistanceToPoint(this, p);
   }
 
   /**
@@ -535,7 +535,7 @@ export class Polygon2D implements Polygon2DLike {
    * `Infinity` if empty).
    */
   distanceToPoint(p: ReadonlyVec2): number {
-    return Polygon2D.distanceToPoint(this, p);
+    return Polygon.distanceToPoint(this, p);
   }
 
   /**
@@ -544,7 +544,7 @@ export class Polygon2D implements Polygon2DLike {
    * If empty, writes `(0, 0)` into `out`.
    */
   clampPoint(p: ReadonlyVec2, out = new Vec2()): Vec2 {
-    return Polygon2D.clampPoint(this, p, out);
+    return Polygon.clampPoint(this, p, out);
   }
 
   //////// Comparisons & diagnostics
@@ -555,13 +555,13 @@ export class Polygon2D implements Polygon2DLike {
   }
 
   /** Returns `true` if this polygon strictly equals `p` (same vertex count and coordinates in order). */
-  equals(p: ReadonlyPolygon2D): boolean {
-    return Polygon2D.equals(this, p);
+  equals(p: ReadonlyPolygon): boolean {
+    return Polygon.equals(this, p);
   }
 
   /** Returns `true` if all vertices of this polygon are within `epsilon` of `p` in order. */
-  approxEquals(p: ReadonlyPolygon2D, epsilon = Polygon2D.EPSILON): boolean {
-    return Polygon2D.approxEquals(this, p, epsilon);
+  approxEquals(p: ReadonlyPolygon, epsilon = Polygon.EPSILON): boolean {
+    return Polygon.approxEquals(this, p, epsilon);
   }
 
   /** Returns `true` if all vertex coordinates are finite numbers. */
@@ -576,13 +576,13 @@ export class Polygon2D implements Polygon2DLike {
 
   toString(): string {
     const verts = this.vertices.map((v) => `(${v.x}, ${v.y})`).join(", ");
-    return `Polygon2D([${verts}])`;
+    return `Polygon([${verts}])`;
   }
 
   //////// Static constructors & buffer helpers
 
   /** Copies `p` into `out`. */
-  static from(p: ReadonlyPolygon2D, out = new Polygon2D()): Polygon2D {
+  static from(p: ReadonlyPolygon, out = new Polygon()): Polygon {
     return out.copy(p);
   }
 
@@ -592,18 +592,18 @@ export class Polygon2D implements Polygon2DLike {
     radius: number,
     sides: number,
     startAngle = 0,
-    out = new Polygon2D(),
-  ): Polygon2D {
+    out = new Polygon(),
+  ): Polygon {
     return out.fromRegular(center, radius, sides, startAngle);
   }
 
-  /** Creates a CCW 4-vertex polygon from `Rect` `r` into `out`. */
-  static fromRect(r: ReadonlyRect, out = new Polygon2D()): Polygon2D {
-    return out.fromRect(r);
+  /** Creates a CCW 4-vertex polygon from `Box2D` `r` into `out`. */
+  static fromBox(r: ReadonlyBox2D, out = new Polygon()): Polygon {
+    return out.fromBox(r);
   }
 
   /** Computes the CCW convex hull of `points` into `out`. */
-  static fromConvexHull(points: ArrayLike<ReadonlyVec2>, out = new Polygon2D()): Polygon2D {
+  static fromConvexHull(points: ArrayLike<ReadonlyVec2>, out = new Polygon()): Polygon {
     return out.fromConvexHull(points);
   }
 
@@ -612,64 +612,64 @@ export class Polygon2D implements Polygon2DLike {
     array: ArrayLike<number>,
     count?: number,
     offset = 0,
-    out = new Polygon2D(),
-  ): Polygon2D {
+    out = new Polygon(),
+  ): Polygon {
     return out.fromArray(array, count, offset);
   }
 
   //////// Static operations (non-mutating, optional `out` target)
 
   /** Translates `p` by `offset` into `out`. */
-  static translate(p: ReadonlyPolygon2D, offset: ReadonlyVec2, out = new Polygon2D()): Polygon2D {
+  static translate(p: ReadonlyPolygon, offset: ReadonlyVec2, out = new Polygon()): Polygon {
     return out.copy(p).translate(offset);
   }
 
   /** Rotates `p` by `radians` around `pivot` into `out`. */
   static rotate(
-    p: ReadonlyPolygon2D,
+    p: ReadonlyPolygon,
     radians: number,
     pivot?: ReadonlyVec2,
-    out = new Polygon2D(),
-  ): Polygon2D {
+    out = new Polygon(),
+  ): Polygon {
     return out.copy(p).rotate(radians, pivot);
   }
 
   /** Scales `p` uniformly by `factor` around `pivot` into `out`. */
   static scale(
-    p: ReadonlyPolygon2D,
+    p: ReadonlyPolygon,
     factor: number,
     pivot?: ReadonlyVec2,
-    out = new Polygon2D(),
-  ): Polygon2D {
+    out = new Polygon(),
+  ): Polygon {
     return out.copy(p).scale(factor, pivot);
   }
 
   /** Scales `p` non-uniformly by `v` around `pivot` into `out`. */
   static scaleBy(
-    p: ReadonlyPolygon2D,
+    p: ReadonlyPolygon,
     v: ReadonlyVec2,
     pivot?: ReadonlyVec2,
-    out = new Polygon2D(),
-  ): Polygon2D {
+    out = new Polygon(),
+  ): Polygon {
     return out.copy(p).scaleBy(v, pivot);
   }
 
   /** Transforms `p` by a 2D TRS transform `t` into `out`. */
   static transformByTransform2D(
-    p: ReadonlyPolygon2D,
+    p: ReadonlyPolygon,
     t: ReadonlyTransform2D,
-    out = new Polygon2D(),
-  ): Polygon2D {
+    out = new Polygon(),
+  ): Polygon {
     return out.copy(p).transformByTransform2D(t);
   }
 
   /** Transforms `p` by a 2D affine `Mat3` `m` into `out`. */
-  static transformByMat3(p: ReadonlyPolygon2D, m: ReadonlyMat3, out = new Polygon2D()): Polygon2D {
+  static transformByMat3(p: ReadonlyPolygon, m: ReadonlyMat3, out = new Polygon()): Polygon {
     return out.copy(p).transformByMat3(m);
   }
 
   /** Writes the area-weighted centroid of `p` into `out`. */
-  static getCentroid(p: ReadonlyPolygon2D, out = new Vec2()): Vec2 {
+  static getCentroid(p: ReadonlyPolygon, out = new Vec2()): Vec2 {
     const verts = p.vertices;
     const n = verts.length;
     if (n === 0) {
@@ -699,13 +699,13 @@ export class Polygon2D implements Polygon2DLike {
     return out.set(cx * inv, cy * inv);
   }
 
-  /** Writes the tight axis-aligned bounding `Rect` of `p` into `out`. */
-  static getBounds(p: ReadonlyPolygon2D, out = new Rect()): Rect {
+  /** Writes the tight axis-aligned bounding `Box2D` of `p` into `out`. */
+  static getBounds(p: ReadonlyPolygon, out = new Box2D()): Box2D {
     return out.fromPoints(p.vertices);
   }
 
   /** Clamps `point` to `p` into `out`. */
-  static clampPoint(p: ReadonlyPolygon2D, point: ReadonlyVec2, out = new Vec2()): Vec2 {
+  static clampPoint(p: ReadonlyPolygon, point: ReadonlyVec2, out = new Vec2()): Vec2 {
     if (p.vertices.length === 0) {
       return out.set(0, 0);
     }
@@ -719,7 +719,7 @@ export class Polygon2D implements Polygon2DLike {
   //////// Static scalar & query operations
 
   /** Returns the signed area of `p` (`> 0` CCW, `< 0` CW, `0` if `< 3` vertices). */
-  static signedArea(p: ReadonlyPolygon2D): number {
+  static signedArea(p: ReadonlyPolygon): number {
     const verts = p.vertices;
     const n = verts.length;
     if (n < 3) {
@@ -735,12 +735,12 @@ export class Polygon2D implements Polygon2DLike {
   }
 
   /** Returns the non-negative area of `p` (`0` if `< 3` vertices). */
-  static area(p: ReadonlyPolygon2D): number {
-    return Math.abs(Polygon2D.signedArea(p));
+  static area(p: ReadonlyPolygon): number {
+    return Math.abs(Polygon.signedArea(p));
   }
 
   /** Returns the perimeter of `p` (`0` if `< 2` vertices). */
-  static perimeter(p: ReadonlyPolygon2D): number {
+  static perimeter(p: ReadonlyPolygon): number {
     const verts = p.vertices;
     const n = verts.length;
     if (n < 2) {
@@ -757,7 +757,7 @@ export class Polygon2D implements Polygon2DLike {
   }
 
   /** Returns `true` if `p` is convex with at least 3 vertices. */
-  static isConvex(p: ReadonlyPolygon2D): boolean {
+  static isConvex(p: ReadonlyPolygon): boolean {
     const verts = p.vertices;
     const n = verts.length;
     if (n < 3) {
@@ -782,23 +782,23 @@ export class Polygon2D implements Polygon2DLike {
   }
 
   /** Returns `true` if `p` is empty (`vertices.length === 0`). */
-  static isEmpty(p: ReadonlyPolygon2D): boolean {
+  static isEmpty(p: ReadonlyPolygon): boolean {
     return p.vertices.length === 0;
   }
 
   /** Triangulates `p` via ear-clipping, returning a flat array of vertex indices `[i0, i1, i2, ...]`. */
-  static triangulateIndices(p: ReadonlyPolygon2D): number[] {
+  static triangulateIndices(p: ReadonlyPolygon): number[] {
     const verts = p.vertices;
     const n = verts.length;
     if (n < 3) {
       return [];
     }
     if (n === 3) {
-      return Polygon2D.signedArea(p) >= 0 ? [0, 1, 2] : [0, 2, 1];
+      return Polygon.signedArea(p) >= 0 ? [0, 1, 2] : [0, 2, 1];
     }
 
     const indices: number[] = [];
-    const isCCW = Polygon2D.signedArea(p) >= 0;
+    const isCCW = Polygon.signedArea(p) >= 0;
     for (let i = 0; i < n; i++) {
       indices.push(isCCW ? i : n - 1 - i);
     }
@@ -874,8 +874,8 @@ export class Polygon2D implements Polygon2DLike {
   }
 
   /** Triangulates `p` via ear-clipping, returning an array of `Triangle2D` instances. */
-  static triangulate(p: ReadonlyPolygon2D): Triangle2D[] {
-    const indices = Polygon2D.triangulateIndices(p);
+  static triangulate(p: ReadonlyPolygon): Triangle2D[] {
+    const indices = Polygon.triangulateIndices(p);
     const verts = p.vertices;
     const tris: Triangle2D[] = [];
     for (let i = 0; i < indices.length; i += 3) {
@@ -885,7 +885,7 @@ export class Polygon2D implements Polygon2DLike {
   }
 
   /** Returns the signed Euclidean distance from `p`'s boundary to `point` (`Infinity` if empty). */
-  static signedDistanceToPoint(p: ReadonlyPolygon2D, point: ReadonlyVec2): number {
+  static signedDistanceToPoint(p: ReadonlyPolygon, point: ReadonlyVec2): number {
     if (p.vertices.length === 0) {
       return Infinity;
     }
@@ -896,15 +896,15 @@ export class Polygon2D implements Polygon2DLike {
   }
 
   /** Returns the Euclidean distance from `p` to `point` (`0` inside, `Infinity` if empty). */
-  static distanceToPoint(p: ReadonlyPolygon2D, point: ReadonlyVec2): number {
+  static distanceToPoint(p: ReadonlyPolygon, point: ReadonlyVec2): number {
     if (p.vertices.length === 0) {
       return Infinity;
     }
-    return Math.max(0, Polygon2D.signedDistanceToPoint(p, point));
+    return Math.max(0, Polygon.signedDistanceToPoint(p, point));
   }
 
   /** Returns `true` if `a` strictly equals `b`. */
-  static equals(a: ReadonlyPolygon2D, b: ReadonlyPolygon2D): boolean {
+  static equals(a: ReadonlyPolygon, b: ReadonlyPolygon): boolean {
     if (a.vertices.length !== b.vertices.length) {
       return false;
     }
@@ -917,11 +917,7 @@ export class Polygon2D implements Polygon2DLike {
   }
 
   /** Returns `true` if all vertices of `a` and `b` are within `epsilon`. */
-  static approxEquals(
-    a: ReadonlyPolygon2D,
-    b: ReadonlyPolygon2D,
-    epsilon = Polygon2D.EPSILON,
-  ): boolean {
+  static approxEquals(a: ReadonlyPolygon, b: ReadonlyPolygon, epsilon = Polygon.EPSILON): boolean {
     if (a.vertices.length !== b.vertices.length) {
       return false;
     }

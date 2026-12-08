@@ -5,42 +5,42 @@ import type { ReadonlyVec3, Vec3Like } from "../vector/Vec3.js";
 import { Vec3 } from "../vector/Vec3.js";
 import type { ReadonlySphere } from "./Sphere.js";
 
-/** A mutable 3D axis-aligned cuboid-like object with `min` and `max` bounds. */
-export interface CuboidLike {
+/** A mutable 3D axis-aligned box-like object with `min` and `max` bounds. */
+export interface Box3DLike {
   min: Vec3Like;
   max: Vec3Like;
 }
 
-/** A read-only 3D axis-aligned cuboid-like object with `min` and `max` bounds. */
-export interface ReadonlyCuboid {
+/** A read-only 3D axis-aligned box-like object with `min` and `max` bounds. */
+export interface ReadonlyBox3D {
   readonly min: ReadonlyVec3;
   readonly max: ReadonlyVec3;
 }
 
 /**
- * 3D axis-aligned cuboid (AABB) defined by `min` and `max` bounds (right-handed, Y-up).
+ * 3D axis-aligned box (AABB) defined by `min` and `max` bounds (right-handed, Y-up).
  *
- * A cuboid with `max.x < min.x || max.y < min.y || max.z < min.z` represents an empty bounding box
+ * A box with `max.x < min.x || max.y < min.y || max.z < min.z` represents an empty bounding box
  * (see `makeEmpty()` / `isEmpty()`), allowing incremental accumulation with `expandByPoint()`
  * and `union()`.
  */
-export class Cuboid implements CuboidLike {
+export class Box3D implements Box3DLike {
   //////// Constants
 
   /** Default epsilon for approximate floating-point comparisons. */
   static readonly EPSILON = 1e-6;
 
-  /** Frozen zero-volume cuboid at the origin (`min = (0, 0, 0)`, `max = (0, 0, 0)`). */
-  static readonly ZERO: ReadonlyCuboid = (() => {
-    const c = new Cuboid();
+  /** Frozen zero-volume box at the origin (`min = (0, 0, 0)`, `max = (0, 0, 0)`). */
+  static readonly ZERO: ReadonlyBox3D = (() => {
+    const c = new Box3D();
     Object.freeze(c.min);
     Object.freeze(c.max);
     return Object.freeze(c);
   })();
 
-  /** Frozen unit cuboid (`min = (0, 0, 0)`, `max = (1, 1, 1)`). */
-  static readonly UNIT: ReadonlyCuboid = (() => {
-    const c = new Cuboid({ x: 0, y: 0, z: 0 }, { x: 1, y: 1, z: 1 });
+  /** Frozen unit box (`min = (0, 0, 0)`, `max = (1, 1, 1)`). */
+  static readonly UNIT: ReadonlyBox3D = (() => {
+    const c = new Box3D({ x: 0, y: 0, z: 0 }, { x: 1, y: 1, z: 1 });
     Object.freeze(c.min);
     Object.freeze(c.max);
     return Object.freeze(c);
@@ -54,7 +54,7 @@ export class Cuboid implements CuboidLike {
   //////// Constructor
 
   /**
-   * Creates a new 3D axis-aligned cuboid.
+   * Creates a new 3D axis-aligned box.
    * Defaults to `min = (0, 0, 0)` and `max = (0, 0, 0)`.
    */
   constructor(min?: ReadonlyVec3, max?: ReadonlyVec3) {
@@ -95,14 +95,14 @@ export class Cuboid implements CuboidLike {
     return this;
   }
 
-  /** Resets this cuboid to `min = (0, 0, 0)` and `max = (0, 0, 0)`. */
+  /** Resets this box to `min = (0, 0, 0)` and `max = (0, 0, 0)`. */
   zero(): this {
     this.min.set(0, 0, 0);
     this.max.set(0, 0, 0);
     return this;
   }
 
-  /** Resets this cuboid to the empty state (`min = (+Infinity, +Infinity, +Infinity)`, `max = (-Infinity, -Infinity, -Infinity)`). */
+  /** Resets this box to the empty state (`min = (+Infinity, +Infinity, +Infinity)`, `max = (-Infinity, -Infinity, -Infinity)`). */
   makeEmpty(): this {
     this.min.set(Infinity, Infinity, Infinity);
     this.max.set(-Infinity, -Infinity, -Infinity);
@@ -110,15 +110,15 @@ export class Cuboid implements CuboidLike {
   }
 
   /** Copies `min` and `max` from `c`. */
-  copy(c: ReadonlyCuboid): this {
+  copy(c: ReadonlyBox3D): this {
     this.min.set(c.min.x, c.min.y, c.min.z);
     this.max.set(c.max.x, c.max.y, c.max.z);
     return this;
   }
 
-  /** Returns a new `Cuboid` with the same `min` and `max`. */
-  clone(): Cuboid {
-    return new Cuboid(this.min, this.max);
+  /** Returns a new `Box3D` with the same `min` and `max`. */
+  clone(): Box3D {
+    return new Box3D(this.min, this.max);
   }
 
   /** Reads `[minX, minY, minZ, maxX, maxY, maxZ]` from an interleaved array/TypedArray starting at `offset`. */
@@ -180,7 +180,7 @@ export class Cuboid implements CuboidLike {
 
   //////// Construction & fitting helpers
 
-  /** Sets this cuboid from its `min` corner `position` and `size` `(width, height, depth)`. */
+  /** Sets this box from its `min` corner `position` and `size` `(width, height, depth)`. */
   fromPositionSize(position: ReadonlyVec3, size: ReadonlyVec3): this {
     const px = position.x;
     const py = position.y;
@@ -190,7 +190,7 @@ export class Cuboid implements CuboidLike {
     return this;
   }
 
-  /** Sets this cuboid from its `center` and full `size` `(width, height, depth)`. */
+  /** Sets this box from its `center` and full `size` `(width, height, depth)`. */
   fromCenterSize(center: ReadonlyVec3, size: ReadonlyVec3): this {
     const cx = center.x;
     const cy = center.y;
@@ -203,7 +203,7 @@ export class Cuboid implements CuboidLike {
     return this;
   }
 
-  /** Sets this cuboid from its `center` and `halfExtents` `(halfWidth, halfHeight, halfDepth)`. */
+  /** Sets this box from its `center` and `halfExtents` `(halfWidth, halfHeight, halfDepth)`. */
   fromCenterHalfExtents(center: ReadonlyVec3, halfExtents: ReadonlyVec3): this {
     const cx = center.x;
     const cy = center.y;
@@ -217,8 +217,8 @@ export class Cuboid implements CuboidLike {
   }
 
   /**
-   * Fits a tight bounding cuboid around `points`.
-   * Sets this cuboid to empty if `points` is empty.
+   * Fits a tight bounding box around `points`.
+   * Sets this box to empty if `points` is empty.
    */
   fromPoints(points: ArrayLike<ReadonlyVec3>): this {
     const len = points.length;
@@ -248,8 +248,8 @@ export class Cuboid implements CuboidLike {
   }
 
   /**
-   * Sets this cuboid to the tight bounding box of sphere `s`.
-   * Sets this cuboid to empty if `s` is empty.
+   * Sets this box to the tight bounding box of sphere `s`.
+   * Sets this box to empty if `s` is empty.
    */
   fromSphere(s: ReadonlySphere): this {
     if (s.radius < 0) {
@@ -277,7 +277,7 @@ export class Cuboid implements CuboidLike {
     return this.isEmpty() ? 0 : this.max.z - this.min.z;
   }
 
-  /** Returns the surface area of this cuboid (`0` if empty). */
+  /** Returns the surface area of this box (`0` if empty). */
   surfaceArea(): number {
     if (this.isEmpty()) {
       return 0;
@@ -288,14 +288,14 @@ export class Cuboid implements CuboidLike {
     return 2 * (w * h + h * d + d * w);
   }
 
-  /** Returns the volume of this cuboid (`0` if empty). */
+  /** Returns the volume of this box (`0` if empty). */
   volume(): number {
     return this.isEmpty()
       ? 0
       : (this.max.x - this.min.x) * (this.max.y - this.min.y) * (this.max.z - this.min.z);
   }
 
-  /** Writes the center of this cuboid into `out` (`(0, 0, 0)` if empty). */
+  /** Writes the center of this box into `out` (`(0, 0, 0)` if empty). */
   getCenter(out = new Vec3()): Vec3 {
     if (this.isEmpty()) {
       return out.set(0, 0, 0);
@@ -307,7 +307,7 @@ export class Cuboid implements CuboidLike {
     );
   }
 
-  /** Writes the size `(width, height, depth)` of this cuboid into `out` (`(0, 0, 0)` if empty). */
+  /** Writes the size `(width, height, depth)` of this box into `out` (`(0, 0, 0)` if empty). */
   getSize(out = new Vec3()): Vec3 {
     if (this.isEmpty()) {
       return out.set(0, 0, 0);
@@ -315,7 +315,7 @@ export class Cuboid implements CuboidLike {
     return out.set(this.max.x - this.min.x, this.max.y - this.min.y, this.max.z - this.min.z);
   }
 
-  /** Writes the half-extents `(width / 2, height / 2, depth / 2)` of this cuboid into `out` (`(0, 0, 0)` if empty). */
+  /** Writes the half-extents `(width / 2, height / 2, depth / 2)` of this box into `out` (`(0, 0, 0)` if empty). */
   getHalfExtents(out = new Vec3()): Vec3 {
     if (this.isEmpty()) {
       return out.set(0, 0, 0);
@@ -329,7 +329,7 @@ export class Cuboid implements CuboidLike {
 
   //////// Transformations & bounding operations (in-place)
 
-  /** Translates this cuboid by `offset`. No-op if empty. */
+  /** Translates this box by `offset`. No-op if empty. */
   translate(offset: ReadonlyVec3): this {
     if (this.isEmpty()) {
       return this;
@@ -343,7 +343,7 @@ export class Cuboid implements CuboidLike {
     return this;
   }
 
-  /** Scales this cuboid uniformly around its center by `Math.abs(factor)`. No-op if empty. */
+  /** Scales this box uniformly around its center by `Math.abs(factor)`. No-op if empty. */
   scale(factor: number): this {
     if (this.isEmpty()) {
       return this;
@@ -360,7 +360,7 @@ export class Cuboid implements CuboidLike {
     return this;
   }
 
-  /** Scales this cuboid around its center by `(|v.x|, |v.y|, |v.z|)`. No-op if empty. */
+  /** Scales this box around its center by `(|v.x|, |v.y|, |v.z|)`. No-op if empty. */
   scaleBy(v: ReadonlyVec3): this {
     if (this.isEmpty()) {
       return this;
@@ -463,8 +463,8 @@ export class Cuboid implements CuboidLike {
   }
 
   /**
-   * Expands this cuboid minimally to include `point`.
-   * If this cuboid is empty, initializes it at `point` with zero volume.
+   * Expands this box minimally to include `point`.
+   * If this box is empty, initializes it at `point` with zero volume.
    */
   expandByPoint(point: ReadonlyVec3): this {
     if (this.isEmpty()) {
@@ -482,10 +482,10 @@ export class Cuboid implements CuboidLike {
   }
 
   /**
-   * Expands this cuboid to the minimal AABB enclosing both this cuboid and `c`.
-   * Handles empty cuboids cleanly.
+   * Expands this box to the minimal AABB enclosing both this box and `c`.
+   * Handles empty boxes cleanly.
    */
-  union(c: ReadonlyCuboid): this {
+  union(c: ReadonlyBox3D): this {
     if (c.max.x < c.min.x || c.max.y < c.min.y || c.max.z < c.min.z) {
       return this;
     }
@@ -502,10 +502,10 @@ export class Cuboid implements CuboidLike {
   }
 
   /**
-   * Sets this cuboid to the intersection of this cuboid and `c`.
-   * Sets this cuboid to empty if either is empty or they do not overlap.
+   * Sets this box to the intersection of this box and `c`.
+   * Sets this box to empty if either is empty or they do not overlap.
    */
-  intersect(c: ReadonlyCuboid): this {
+  intersect(c: ReadonlyBox3D): this {
     if (this.isEmpty() || c.max.x < c.min.x || c.max.y < c.min.y || c.max.z < c.min.z) {
       return this.makeEmpty();
     }
@@ -524,7 +524,7 @@ export class Cuboid implements CuboidLike {
   }
 
   /**
-   * Transforms this cuboid by a 3D TRS transform `t` and refits the axis-aligned bounding box.
+   * Transforms this box by a 3D TRS transform `t` and refits the axis-aligned bounding box.
    * No-op if empty.
    */
   transformByTransform3D(t: ReadonlyTransform3D): this {
@@ -601,7 +601,7 @@ export class Cuboid implements CuboidLike {
   }
 
   /**
-   * Transforms this cuboid by a 3D affine 4x4 column-major matrix `m` and refits the axis-aligned bounding box.
+   * Transforms this box by a 3D affine 4x4 column-major matrix `m` and refits the axis-aligned bounding box.
    * No-op if empty.
    */
   transformByMat4(m: ReadonlyMat4): this {
@@ -646,7 +646,7 @@ export class Cuboid implements CuboidLike {
   }
 
   /** Linearly interpolates `min` and `max` toward `c` by factor `t`. */
-  lerp(c: ReadonlyCuboid, t: number): this {
+  lerp(c: ReadonlyBox3D, t: number): this {
     this.min.x += (c.min.x - this.min.x) * t;
     this.min.y += (c.min.y - this.min.y) * t;
     this.min.z += (c.min.z - this.min.z) * t;
@@ -659,7 +659,7 @@ export class Cuboid implements CuboidLike {
   //////// Spatial queries
 
   /**
-   * Returns the signed Euclidean distance from this cuboid's surface to `p`:
+   * Returns the signed Euclidean distance from this box's surface to `p`:
    * negative inside, `0` on the surface, positive outside, and `Infinity` if empty.
    */
   signedDistanceToPoint(p: ReadonlyVec3): number {
@@ -684,7 +684,7 @@ export class Cuboid implements CuboidLike {
   }
 
   /**
-   * Returns the Euclidean distance from this cuboid to `p` (`0` if inside or on the surface,
+   * Returns the Euclidean distance from this box to `p` (`0` if inside or on the surface,
    * `Infinity` if empty).
    */
   distanceToPoint(p: ReadonlyVec3): number {
@@ -698,8 +698,8 @@ export class Cuboid implements CuboidLike {
   }
 
   /**
-   * Clamps `p` to this cuboid into `out`.
-   * If this cuboid is empty, writes `(0, 0, 0)` into `out`.
+   * Clamps `p` to this box into `out`.
+   * If this box is empty, writes `(0, 0, 0)` into `out`.
    */
   clampPoint(p: ReadonlyVec3, out = new Vec3()): Vec3 {
     if (this.isEmpty()) {
@@ -715,7 +715,7 @@ export class Cuboid implements CuboidLike {
   /**
    * Returns `p` as normalized coordinates relative to `[min, max]` into `out`
    * (`(0, 0, 0)` at `min`, `(1, 1, 1)` at `max`). Axes with zero span map to `0`.
-   * If this cuboid is empty, writes `(0, 0, 0)` into `out`.
+   * If this box is empty, writes `(0, 0, 0)` into `out`.
    */
   getParameter(p: ReadonlyVec3, out = new Vec3()): Vec3 {
     if (this.isEmpty()) {
@@ -733,13 +733,13 @@ export class Cuboid implements CuboidLike {
 
   //////// Comparisons & diagnostics
 
-  /** Returns `true` if this cuboid is empty (`max.x < min.x || max.y < min.y || max.z < min.z`). */
+  /** Returns `true` if this box is empty (`max.x < min.x || max.y < min.y || max.z < min.z`). */
   isEmpty(): boolean {
     return this.max.x < this.min.x || this.max.y < this.min.y || this.max.z < this.min.z;
   }
 
-  /** Returns `true` if this cuboid strictly equals `c`. */
-  equals(c: ReadonlyCuboid): boolean {
+  /** Returns `true` if this box strictly equals `c`. */
+  equals(c: ReadonlyBox3D): boolean {
     return (
       this.min.x === c.min.x &&
       this.min.y === c.min.y &&
@@ -751,7 +751,7 @@ export class Cuboid implements CuboidLike {
   }
 
   /** Returns `true` if `min` and `max` are within `epsilon` of `c`. */
-  approxEquals(c: ReadonlyCuboid, epsilon = Cuboid.EPSILON): boolean {
+  approxEquals(c: ReadonlyBox3D, epsilon = Box3D.EPSILON): boolean {
     return (
       Math.abs(this.min.x - c.min.x) <= epsilon &&
       Math.abs(this.min.y - c.min.y) <= epsilon &&
@@ -768,47 +768,47 @@ export class Cuboid implements CuboidLike {
   }
 
   toString(): string {
-    return `Cuboid(min=(${this.min.x}, ${this.min.y}, ${this.min.z}), max=(${this.max.x}, ${this.max.y}, ${this.max.z}))`;
+    return `Box3D(min=(${this.min.x}, ${this.min.y}, ${this.min.z}), max=(${this.max.x}, ${this.max.y}, ${this.max.z}))`;
   }
 
   //////// Static constructors & buffer helpers
 
   /** Copies `c` into `out`. */
-  static from(c: ReadonlyCuboid, out = new Cuboid()): Cuboid {
+  static from(c: ReadonlyBox3D, out = new Box3D()): Box3D {
     return out.copy(c);
   }
 
-  /** Creates a cuboid from `min` corner `position` and `size` into `out`. */
-  static fromPositionSize(position: ReadonlyVec3, size: ReadonlyVec3, out = new Cuboid()): Cuboid {
+  /** Creates a box from `min` corner `position` and `size` into `out`. */
+  static fromPositionSize(position: ReadonlyVec3, size: ReadonlyVec3, out = new Box3D()): Box3D {
     return out.fromPositionSize(position, size);
   }
 
-  /** Creates a cuboid from `center` and full `size` into `out`. */
-  static fromCenterSize(center: ReadonlyVec3, size: ReadonlyVec3, out = new Cuboid()): Cuboid {
+  /** Creates a box from `center` and full `size` into `out`. */
+  static fromCenterSize(center: ReadonlyVec3, size: ReadonlyVec3, out = new Box3D()): Box3D {
     return out.fromCenterSize(center, size);
   }
 
-  /** Creates a cuboid from `center` and `halfExtents` into `out`. */
+  /** Creates a box from `center` and `halfExtents` into `out`. */
   static fromCenterHalfExtents(
     center: ReadonlyVec3,
     halfExtents: ReadonlyVec3,
-    out = new Cuboid(),
-  ): Cuboid {
+    out = new Box3D(),
+  ): Box3D {
     return out.fromCenterHalfExtents(center, halfExtents);
   }
 
-  /** Fits a tight bounding cuboid around `points` into `out`. */
-  static fromPoints(points: ArrayLike<ReadonlyVec3>, out = new Cuboid()): Cuboid {
+  /** Fits a tight bounding box around `points` into `out`. */
+  static fromPoints(points: ArrayLike<ReadonlyVec3>, out = new Box3D()): Box3D {
     return out.fromPoints(points);
   }
 
-  /** Creates the tight bounding cuboid of sphere `s` into `out`. */
-  static fromSphere(s: ReadonlySphere, out = new Cuboid()): Cuboid {
+  /** Creates the tight bounding box of sphere `s` into `out`. */
+  static fromSphere(s: ReadonlySphere, out = new Box3D()): Box3D {
     return out.fromSphere(s);
   }
 
   /** Reads `[minX, minY, minZ, maxX, maxY, maxZ]` from an interleaved array/TypedArray starting at `offset` into `out`. */
-  static fromArray(array: ArrayLike<number>, offset = 0, out = new Cuboid()): Cuboid {
+  static fromArray(array: ArrayLike<number>, offset = 0, out = new Box3D()): Box3D {
     return out.fromArray(array, offset);
   }
 
@@ -821,45 +821,45 @@ export class Cuboid implements CuboidLike {
     maxYs: ArrayLike<number>,
     maxZs: ArrayLike<number>,
     index: number,
-    out = new Cuboid(),
-  ): Cuboid {
+    out = new Box3D(),
+  ): Box3D {
     return out.fromSoA(minXs, minYs, minZs, maxXs, maxYs, maxZs, index);
   }
 
   //////// Static operations (non-mutating, optional `out` target)
 
   /** Translates `c` by `offset` into `out`. */
-  static translate(c: ReadonlyCuboid, offset: ReadonlyVec3, out = new Cuboid()): Cuboid {
+  static translate(c: ReadonlyBox3D, offset: ReadonlyVec3, out = new Box3D()): Box3D {
     return out.copy(c).translate(offset);
   }
 
   /** Scales `c` uniformly around its center by `Math.abs(factor)` into `out`. */
-  static scale(c: ReadonlyCuboid, factor: number, out = new Cuboid()): Cuboid {
+  static scale(c: ReadonlyBox3D, factor: number, out = new Box3D()): Box3D {
     return out.copy(c).scale(factor);
   }
 
   /** Scales `c` around its center by `(|v.x|, |v.y|, |v.z|)` into `out`. */
-  static scaleBy(c: ReadonlyCuboid, v: ReadonlyVec3, out = new Cuboid()): Cuboid {
+  static scaleBy(c: ReadonlyBox3D, v: ReadonlyVec3, out = new Box3D()): Box3D {
     return out.copy(c).scaleBy(v);
   }
 
   /** Expands `c` on each side by `delta` into `out`. */
-  static expandByScalar(c: ReadonlyCuboid, delta: number, out = new Cuboid()): Cuboid {
+  static expandByScalar(c: ReadonlyBox3D, delta: number, out = new Box3D()): Box3D {
     return out.copy(c).expandByScalar(delta);
   }
 
   /** Expands `c` by `(v.x, v.y, v.z)` on each side into `out`. */
-  static expandByVec(c: ReadonlyCuboid, v: ReadonlyVec3, out = new Cuboid()): Cuboid {
+  static expandByVec(c: ReadonlyBox3D, v: ReadonlyVec3, out = new Box3D()): Box3D {
     return out.copy(c).expandByVec(v);
   }
 
   /** Expands `c` minimally to include `point` into `out`. */
-  static expandByPoint(c: ReadonlyCuboid, point: ReadonlyVec3, out = new Cuboid()): Cuboid {
+  static expandByPoint(c: ReadonlyBox3D, point: ReadonlyVec3, out = new Box3D()): Box3D {
     return out.copy(c).expandByPoint(point);
   }
 
   /** Writes the minimal AABB enclosing both `a` and `b` into `out`. */
-  static union(a: ReadonlyCuboid, b: ReadonlyCuboid, out = new Cuboid()): Cuboid {
+  static union(a: ReadonlyBox3D, b: ReadonlyBox3D, out = new Box3D()): Box3D {
     if (out === b) {
       return out.union(a);
     }
@@ -867,7 +867,7 @@ export class Cuboid implements CuboidLike {
   }
 
   /** Writes the intersection of `a` and `b` into `out` (empty if disjoint). */
-  static intersect(a: ReadonlyCuboid, b: ReadonlyCuboid, out = new Cuboid()): Cuboid {
+  static intersect(a: ReadonlyBox3D, b: ReadonlyBox3D, out = new Box3D()): Box3D {
     if (out === b) {
       return out.intersect(a);
     }
@@ -876,20 +876,20 @@ export class Cuboid implements CuboidLike {
 
   /** Transforms `c` by a 3D TRS transform `t` into `out`. */
   static transformByTransform3D(
-    c: ReadonlyCuboid,
+    c: ReadonlyBox3D,
     t: ReadonlyTransform3D,
-    out = new Cuboid(),
-  ): Cuboid {
+    out = new Box3D(),
+  ): Box3D {
     return out.copy(c).transformByTransform3D(t);
   }
 
   /** Transforms `c` by a 3D affine `Mat4` `m` into `out`. */
-  static transformByMat4(c: ReadonlyCuboid, m: ReadonlyMat4, out = new Cuboid()): Cuboid {
+  static transformByMat4(c: ReadonlyBox3D, m: ReadonlyMat4, out = new Box3D()): Box3D {
     return out.copy(c).transformByMat4(m);
   }
 
   /** Linearly interpolates between `a` and `b` by factor `t` into `out`. */
-  static lerp(a: ReadonlyCuboid, b: ReadonlyCuboid, t: number, out = new Cuboid()): Cuboid {
+  static lerp(a: ReadonlyBox3D, b: ReadonlyBox3D, t: number, out = new Box3D()): Box3D {
     const aMinX = a.min.x;
     const aMinY = a.min.y;
     const aMinZ = a.min.z;
@@ -906,7 +906,7 @@ export class Cuboid implements CuboidLike {
   }
 
   /** Writes the center of `c` into `out` (`(0, 0, 0)` if empty). */
-  static getCenter(c: ReadonlyCuboid, out = new Vec3()): Vec3 {
+  static getCenter(c: ReadonlyBox3D, out = new Vec3()): Vec3 {
     if (c.max.x < c.min.x || c.max.y < c.min.y || c.max.z < c.min.z) {
       return out.set(0, 0, 0);
     }
@@ -914,7 +914,7 @@ export class Cuboid implements CuboidLike {
   }
 
   /** Writes the size `(width, height, depth)` of `c` into `out` (`(0, 0, 0)` if empty). */
-  static getSize(c: ReadonlyCuboid, out = new Vec3()): Vec3 {
+  static getSize(c: ReadonlyBox3D, out = new Vec3()): Vec3 {
     if (c.max.x < c.min.x || c.max.y < c.min.y || c.max.z < c.min.z) {
       return out.set(0, 0, 0);
     }
@@ -922,7 +922,7 @@ export class Cuboid implements CuboidLike {
   }
 
   /** Writes the half-extents of `c` into `out` (`(0, 0, 0)` if empty). */
-  static getHalfExtents(c: ReadonlyCuboid, out = new Vec3()): Vec3 {
+  static getHalfExtents(c: ReadonlyBox3D, out = new Vec3()): Vec3 {
     if (c.max.x < c.min.x || c.max.y < c.min.y || c.max.z < c.min.z) {
       return out.set(0, 0, 0);
     }
@@ -930,7 +930,7 @@ export class Cuboid implements CuboidLike {
   }
 
   /** Clamps `p` to `c` into `out` (`(0, 0, 0)` if empty). */
-  static clampPoint(c: ReadonlyCuboid, p: ReadonlyVec3, out = new Vec3()): Vec3 {
+  static clampPoint(c: ReadonlyBox3D, p: ReadonlyVec3, out = new Vec3()): Vec3 {
     if (c.max.x < c.min.x || c.max.y < c.min.y || c.max.z < c.min.z) {
       return out.set(0, 0, 0);
     }
@@ -942,7 +942,7 @@ export class Cuboid implements CuboidLike {
   }
 
   /** Returns `p` as normalized coordinates relative to `c` into `out`. */
-  static getParameter(c: ReadonlyCuboid, p: ReadonlyVec3, out = new Vec3()): Vec3 {
+  static getParameter(c: ReadonlyBox3D, p: ReadonlyVec3, out = new Vec3()): Vec3 {
     if (c.max.x < c.min.x || c.max.y < c.min.y || c.max.z < c.min.z) {
       return out.set(0, 0, 0);
     }
@@ -959,22 +959,22 @@ export class Cuboid implements CuboidLike {
   //////// Static scalar & query operations
 
   /** Returns the width of `c` (`0` if empty). */
-  static width(c: ReadonlyCuboid): number {
+  static width(c: ReadonlyBox3D): number {
     return c.max.x < c.min.x || c.max.y < c.min.y || c.max.z < c.min.z ? 0 : c.max.x - c.min.x;
   }
 
   /** Returns the height of `c` (`0` if empty). */
-  static height(c: ReadonlyCuboid): number {
+  static height(c: ReadonlyBox3D): number {
     return c.max.x < c.min.x || c.max.y < c.min.y || c.max.z < c.min.z ? 0 : c.max.y - c.min.y;
   }
 
   /** Returns the depth of `c` (`0` if empty). */
-  static depth(c: ReadonlyCuboid): number {
+  static depth(c: ReadonlyBox3D): number {
     return c.max.x < c.min.x || c.max.y < c.min.y || c.max.z < c.min.z ? 0 : c.max.z - c.min.z;
   }
 
   /** Returns the surface area of `c` (`0` if empty). */
-  static surfaceArea(c: ReadonlyCuboid): number {
+  static surfaceArea(c: ReadonlyBox3D): number {
     if (c.max.x < c.min.x || c.max.y < c.min.y || c.max.z < c.min.z) {
       return 0;
     }
@@ -985,19 +985,19 @@ export class Cuboid implements CuboidLike {
   }
 
   /** Returns the volume of `c` (`0` if empty). */
-  static volume(c: ReadonlyCuboid): number {
+  static volume(c: ReadonlyBox3D): number {
     return c.max.x < c.min.x || c.max.y < c.min.y || c.max.z < c.min.z
       ? 0
       : (c.max.x - c.min.x) * (c.max.y - c.min.y) * (c.max.z - c.min.z);
   }
 
   /** Returns `true` if `c` is empty (`max.x < min.x || max.y < min.y || max.z < min.z`). */
-  static isEmpty(c: ReadonlyCuboid): boolean {
+  static isEmpty(c: ReadonlyBox3D): boolean {
     return c.max.x < c.min.x || c.max.y < c.min.y || c.max.z < c.min.z;
   }
 
   /** Returns the signed Euclidean distance from `c`'s surface to `p` (`Infinity` if empty). */
-  static signedDistanceToPoint(c: ReadonlyCuboid, p: ReadonlyVec3): number {
+  static signedDistanceToPoint(c: ReadonlyBox3D, p: ReadonlyVec3): number {
     if (c.max.x < c.min.x || c.max.y < c.min.y || c.max.z < c.min.z) {
       return Infinity;
     }
@@ -1019,7 +1019,7 @@ export class Cuboid implements CuboidLike {
   }
 
   /** Returns the Euclidean distance from `c` to `p` (`0` inside, `Infinity` if empty). */
-  static distanceToPoint(c: ReadonlyCuboid, p: ReadonlyVec3): number {
+  static distanceToPoint(c: ReadonlyBox3D, p: ReadonlyVec3): number {
     if (c.max.x < c.min.x || c.max.y < c.min.y || c.max.z < c.min.z) {
       return Infinity;
     }
@@ -1030,7 +1030,7 @@ export class Cuboid implements CuboidLike {
   }
 
   /** Returns `true` if `a` strictly equals `b`. */
-  static equals(a: ReadonlyCuboid, b: ReadonlyCuboid): boolean {
+  static equals(a: ReadonlyBox3D, b: ReadonlyBox3D): boolean {
     return (
       a.min.x === b.min.x &&
       a.min.y === b.min.y &&
@@ -1042,7 +1042,7 @@ export class Cuboid implements CuboidLike {
   }
 
   /** Returns `true` if `min` and `max` of `a` and `b` are within `epsilon`. */
-  static approxEquals(a: ReadonlyCuboid, b: ReadonlyCuboid, epsilon = Cuboid.EPSILON): boolean {
+  static approxEquals(a: ReadonlyBox3D, b: ReadonlyBox3D, epsilon = Box3D.EPSILON): boolean {
     return (
       Math.abs(a.min.x - b.min.x) <= epsilon &&
       Math.abs(a.min.y - b.min.y) <= epsilon &&

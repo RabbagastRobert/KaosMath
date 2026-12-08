@@ -2,7 +2,7 @@ import type { ReadonlyCapsule3D } from "../geometry/Capsule3D.js";
 import { Capsule3D } from "../geometry/Capsule3D.js";
 import type { ReadonlyCone } from "../geometry/Cone.js";
 import { Cone } from "../geometry/Cone.js";
-import type { ReadonlyCuboid } from "../geometry/Cuboid.js";
+import type { ReadonlyBox3D } from "../geometry/Box3D.js";
 import type { ReadonlyCylinder } from "../geometry/Cylinder.js";
 import { Cylinder } from "../geometry/Cylinder.js";
 import type { ReadonlyFrustum } from "../geometry/Frustum.js";
@@ -174,7 +174,7 @@ function rayCuboidInterval(
   dx: number,
   dy: number,
   dz: number,
-  c: ReadonlyCuboid,
+  c: ReadonlyBox3D,
 ): [number, number] | null {
   let tMin = -Infinity;
   let tMax = Infinity;
@@ -315,8 +315,8 @@ export class Collision3D {
     return dx * dx + dy * dy + dz * dz <= diff * diff;
   }
 
-  /** Returns `true` if cuboid `c` is completely contained within sphere `s` (`false` if either is empty). */
-  static sphereContainsCuboid(s: ReadonlySphere, c: ReadonlyCuboid): boolean {
+  /** Returns `true` if box `c` is completely contained within sphere `s` (`false` if either is empty). */
+  static sphereContainsBox(s: ReadonlySphere, c: ReadonlyBox3D): boolean {
     if (s.radius < 0 || c.max.x < c.min.x || c.max.y < c.min.y || c.max.z < c.min.z) {
       return false;
     }
@@ -350,8 +350,8 @@ export class Collision3D {
     );
   }
 
-  /** Returns `true` if `p` is inside or on the boundary of cuboid `c` (`false` if empty). */
-  static cuboidContainsPoint(c: ReadonlyCuboid, p: ReadonlyVec3): boolean {
+  /** Returns `true` if `p` is inside or on the boundary of box `c` (`false` if empty). */
+  static boxContainsPoint(c: ReadonlyBox3D, p: ReadonlyVec3): boolean {
     if (c.max.x < c.min.x || c.max.y < c.min.y || c.max.z < c.min.z) {
       return false;
     }
@@ -365,8 +365,8 @@ export class Collision3D {
     );
   }
 
-  /** Returns `true` if cuboid `b` is completely contained within cuboid `a` (`false` if either is empty). */
-  static cuboidContainsCuboid(a: ReadonlyCuboid, b: ReadonlyCuboid): boolean {
+  /** Returns `true` if box `b` is completely contained within box `a` (`false` if either is empty). */
+  static boxContainsBox(a: ReadonlyBox3D, b: ReadonlyBox3D): boolean {
     if (
       a.max.x < a.min.x ||
       a.max.y < a.min.y ||
@@ -387,8 +387,8 @@ export class Collision3D {
     );
   }
 
-  /** Returns `true` if sphere `s` is completely contained within cuboid `c` (`false` if either is empty). */
-  static cuboidContainsSphere(c: ReadonlyCuboid, s: ReadonlySphere): boolean {
+  /** Returns `true` if sphere `s` is completely contained within box `c` (`false` if either is empty). */
+  static boxContainsSphere(c: ReadonlyBox3D, s: ReadonlySphere): boolean {
     if (c.max.x < c.min.x || c.max.y < c.min.y || c.max.z < c.min.z || s.radius < 0) {
       return false;
     }
@@ -402,8 +402,8 @@ export class Collision3D {
     );
   }
 
-  /** Returns `true` if cylinder `cyl` is completely contained within cuboid `c` (`false` if either is empty). */
-  static cuboidContainsCylinder(c: ReadonlyCuboid, cyl: ReadonlyCylinder): boolean {
+  /** Returns `true` if cylinder `cyl` is completely contained within box `c` (`false` if either is empty). */
+  static boxContainsCylinder(c: ReadonlyBox3D, cyl: ReadonlyCylinder): boolean {
     if (
       c.max.x < c.min.x ||
       c.max.y < c.min.y ||
@@ -424,17 +424,17 @@ export class Collision3D {
     );
   }
 
-  /** Returns `true` if line segment `l` is completely contained within cuboid `c` (`false` if empty). */
-  static cuboidContainsLine(c: ReadonlyCuboid, l: ReadonlyLine3D): boolean {
-    return Collision3D.cuboidContainsPoint(c, l.start) && Collision3D.cuboidContainsPoint(c, l.end);
+  /** Returns `true` if line segment `l` is completely contained within box `c` (`false` if empty). */
+  static boxContainsLine(c: ReadonlyBox3D, l: ReadonlyLine3D): boolean {
+    return Collision3D.boxContainsPoint(c, l.start) && Collision3D.boxContainsPoint(c, l.end);
   }
 
-  /** Returns `true` if triangle `t` is completely contained within cuboid `c` (`false` if empty). */
-  static cuboidContainsTriangle(c: ReadonlyCuboid, t: ReadonlyTriangle3D): boolean {
+  /** Returns `true` if triangle `t` is completely contained within box `c` (`false` if empty). */
+  static boxContainsTriangle(c: ReadonlyBox3D, t: ReadonlyTriangle3D): boolean {
     return (
-      Collision3D.cuboidContainsPoint(c, t.a) &&
-      Collision3D.cuboidContainsPoint(c, t.b) &&
-      Collision3D.cuboidContainsPoint(c, t.c)
+      Collision3D.boxContainsPoint(c, t.a) &&
+      Collision3D.boxContainsPoint(c, t.b) &&
+      Collision3D.boxContainsPoint(c, t.c)
     );
   }
 
@@ -483,8 +483,8 @@ export class Collision3D {
     return dx * dx + dz * dz <= diff * diff;
   }
 
-  /** Returns `true` if cuboid `c` is completely contained within cylinder `cyl` (`false` if either is empty). */
-  static cylinderContainsCuboid(cyl: ReadonlyCylinder, c: ReadonlyCuboid): boolean {
+  /** Returns `true` if box `c` is completely contained within cylinder `cyl` (`false` if either is empty). */
+  static cylinderContainsBox(cyl: ReadonlyCylinder, c: ReadonlyBox3D): boolean {
     if (
       cyl.radius < 0 ||
       cyl.height < 0 ||
@@ -534,8 +534,8 @@ export class Collision3D {
     return dx * dx + dy * dy + dz * dz <= rSum * rSum;
   }
 
-  /** Returns `true` if sphere `s` and cuboid `c` overlap or touch (`false` if either is empty). */
-  static sphereIntersectsCuboid(s: ReadonlySphere, c: ReadonlyCuboid): boolean {
+  /** Returns `true` if sphere `s` and box `c` overlap or touch (`false` if either is empty). */
+  static sphereIntersectsBox(s: ReadonlySphere, c: ReadonlyBox3D): boolean {
     if (s.radius < 0 || c.max.x < c.min.x || c.max.y < c.min.y || c.max.z < c.min.z) {
       return false;
     }
@@ -548,8 +548,8 @@ export class Collision3D {
     return dx * dx + dy * dy + dz * dz <= s.radius * s.radius;
   }
 
-  /** Returns `true` if cuboids `a` and `b` overlap or touch (`false` if either is empty). */
-  static cuboidIntersectsCuboid(a: ReadonlyCuboid, b: ReadonlyCuboid): boolean {
+  /** Returns `true` if boxes `a` and `b` overlap or touch (`false` if either is empty). */
+  static boxIntersectsBox(a: ReadonlyBox3D, b: ReadonlyBox3D): boolean {
     if (
       a.max.x < a.min.x ||
       a.max.y < a.min.y ||
@@ -596,8 +596,8 @@ export class Collision3D {
     return dx * dx + dy * dy + dz * dz <= s.radius * s.radius;
   }
 
-  /** Returns `true` if cylinder `cyl` and cuboid `c` overlap or touch (`false` if either is empty). */
-  static cylinderIntersectsCuboid(cyl: ReadonlyCylinder, c: ReadonlyCuboid): boolean {
+  /** Returns `true` if cylinder `cyl` and box `c` overlap or touch (`false` if either is empty). */
+  static cylinderIntersectsBox(cyl: ReadonlyCylinder, c: ReadonlyBox3D): boolean {
     if (
       cyl.radius < 0 ||
       cyl.height < 0 ||
@@ -633,8 +633,8 @@ export class Collision3D {
     return dist <= s.radius * nLen;
   }
 
-  /** Returns `true` if plane `p` intersects or touches cuboid `c` (`false` if cuboid is empty). */
-  static planeIntersectsCuboid(p: ReadonlyPlane, c: ReadonlyCuboid): boolean {
+  /** Returns `true` if plane `p` intersects or touches box `c` (`false` if box is empty). */
+  static planeIntersectsBox(p: ReadonlyPlane, c: ReadonlyBox3D): boolean {
     if (c.max.x < c.min.x || c.max.y < c.min.y || c.max.z < c.min.z) {
       return false;
     }
@@ -720,8 +720,8 @@ export class Collision3D {
     return Line3D.distanceToPointSq(l, s.center) <= s.radius * s.radius;
   }
 
-  /** Returns `true` if line segment `l` intersects or is inside cuboid `c` (`false` if empty). */
-  static lineIntersectsCuboid(l: ReadonlyLine3D, c: ReadonlyCuboid): boolean {
+  /** Returns `true` if line segment `l` intersects or is inside box `c` (`false` if empty). */
+  static lineIntersectsBox(l: ReadonlyLine3D, c: ReadonlyBox3D): boolean {
     if (c.max.x < c.min.x || c.max.y < c.min.y || c.max.z < c.min.z) {
       return false;
     }
@@ -787,10 +787,10 @@ export class Collision3D {
   }
 
   /**
-   * Returns `true` if triangle `t` and cuboid `c` overlap or touch (`false` if cuboid is empty).
+   * Returns `true` if triangle `t` and box `c` overlap or touch (`false` if box is empty).
    * Uses the 13-axis Separating Axis Theorem (Akenine-Möller).
    */
-  static triangleIntersectsCuboid(t: ReadonlyTriangle3D, c: ReadonlyCuboid): boolean {
+  static triangleIntersectsBox(t: ReadonlyTriangle3D, c: ReadonlyBox3D): boolean {
     if (c.max.x < c.min.x || c.max.y < c.min.y || c.max.z < c.min.z) {
       return false;
     }
@@ -877,9 +877,9 @@ export class Collision3D {
     return Collision3D.rayIntersectSphere(ray, s) !== null;
   }
 
-  /** Returns `true` if ray `ray` intersects cuboid `c` (`false` if empty). */
-  static rayIntersectsCuboid(ray: ReadonlyRay3D, c: ReadonlyCuboid): boolean {
-    return Collision3D.rayIntersectCuboid(ray, c) !== null;
+  /** Returns `true` if ray `ray` intersects box `c` (`false` if empty). */
+  static rayIntersectsBox(ray: ReadonlyRay3D, c: ReadonlyBox3D): boolean {
+    return Collision3D.rayIntersectBox(ray, c) !== null;
   }
 
   /** Returns `true` if ray `ray` intersects cylinder `cyl` (`false` if empty). */
@@ -972,10 +972,10 @@ export class Collision3D {
   }
 
   /**
-   * Computes the nearest forward hit point of `ray` against cuboid `c` into `out`, or `null` if no hit.
+   * Computes the nearest forward hit point of `ray` against box `c` into `out`, or `null` if no hit.
    * If `ray.origin` is inside `c`, returns the exit point on the surface.
    */
-  static rayIntersectCuboid(ray: ReadonlyRay3D, c: ReadonlyCuboid, out = new Vec3()): Vec3 | null {
+  static rayIntersectBox(ray: ReadonlyRay3D, c: ReadonlyBox3D, out = new Vec3()): Vec3 | null {
     if (c.max.x < c.min.x || c.max.y < c.min.y || c.max.z < c.min.z) {
       return null;
     }
@@ -983,7 +983,7 @@ export class Collision3D {
     const dy = ray.direction.y;
     const dz = ray.direction.z;
     if (dx === 0 && dy === 0 && dz === 0) {
-      return Collision3D.cuboidContainsPoint(c, ray.origin)
+      return Collision3D.boxContainsPoint(c, ray.origin)
         ? out.set(ray.origin.x, ray.origin.y, ray.origin.z)
         : null;
     }
@@ -1118,10 +1118,10 @@ export class Collision3D {
   }
 
   /**
-   * Computes the first intersection point of line segment `l` with cuboid `c` into `out`, or `null` if disjoint.
+   * Computes the first intersection point of line segment `l` with box `c` into `out`, or `null` if disjoint.
    * If `l` starts inside `c`, returns the exit point if it exits `c`, or `l.start` if fully enclosed.
    */
-  static lineIntersectCuboid(l: ReadonlyLine3D, c: ReadonlyCuboid, out = new Vec3()): Vec3 | null {
+  static lineIntersectBox(l: ReadonlyLine3D, c: ReadonlyBox3D, out = new Vec3()): Vec3 | null {
     if (c.max.x < c.min.x || c.max.y < c.min.y || c.max.z < c.min.z) {
       return null;
     }
@@ -1129,7 +1129,7 @@ export class Collision3D {
     const dy = l.end.y - l.start.y;
     const dz = l.end.z - l.start.z;
     if (dx === 0 && dy === 0 && dz === 0) {
-      return Collision3D.cuboidContainsPoint(c, l.start)
+      return Collision3D.boxContainsPoint(c, l.start)
         ? out.set(l.start.x, l.start.y, l.start.z)
         : null;
     }
@@ -1233,12 +1233,12 @@ export class Collision3D {
   }
 
   /** Returns `true` if `c` completely contains `cap`. */
-  static cuboidContainsCapsule(c: ReadonlyCuboid, cap: ReadonlyCapsule3D): boolean {
+  static boxContainsCapsule(c: ReadonlyBox3D, cap: ReadonlyCapsule3D): boolean {
     if (c.max.x < c.min.x || c.max.y < c.min.y || c.max.z < c.min.z || cap.radius < 0) {
       return false;
     }
     const bounds = Capsule3D.getBounds(cap);
-    return Collision3D.cuboidContainsCuboid(c, bounds);
+    return Collision3D.boxContainsBox(c, bounds);
   }
 
   /** Returns `true` if `cone` contains `p`. */
@@ -1285,8 +1285,8 @@ export class Collision3D {
     );
   }
 
-  /** Returns `true` if frustum `f` (outward normals) completely contains cuboid `c`. */
-  static frustumContainsCuboid(f: ReadonlyFrustum, c: ReadonlyCuboid): boolean {
+  /** Returns `true` if frustum `f` (outward normals) completely contains box `c`. */
+  static frustumContainsBox(f: ReadonlyFrustum, c: ReadonlyBox3D): boolean {
     if (c.max.x < c.min.x || c.max.y < c.min.y || c.max.z < c.min.z) {
       return false;
     }
@@ -1395,8 +1395,8 @@ export class Collision3D {
     );
   }
 
-  /** Returns `true` if frustum `f` (outward normals) intersects cuboid `c`. */
-  static frustumIntersectsCuboid(f: ReadonlyFrustum, c: ReadonlyCuboid): boolean {
+  /** Returns `true` if frustum `f` (outward normals) intersects box `c`. */
+  static frustumIntersectsBox(f: ReadonlyFrustum, c: ReadonlyBox3D): boolean {
     if (c.max.x < c.min.x || c.max.y < c.min.y || c.max.z < c.min.z) {
       return false;
     }

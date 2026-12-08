@@ -3,7 +3,7 @@ import type { ReadonlyTransform3D } from "../transform/Transform3D.js";
 import type { MutableArrayLike } from "../utils.js";
 import type { ReadonlyVec3 } from "../vector/Vec3.js";
 import { Vec3 } from "../vector/Vec3.js";
-import { Cuboid } from "./Cuboid.js";
+import { Box3D } from "./Box3D.js";
 import type { PlaneLike, ReadonlyPlane } from "./Plane.js";
 import { Plane } from "./Plane.js";
 
@@ -82,7 +82,7 @@ function intersectThreePlanes(
  *
  * With outward normals, a point `p` is inside or on the frustum iff
  * `plane.distanceToPoint(p) <= 0` for all 6 planes — matching the SDF sign convention
- * of `Sphere`, `Cuboid`, `Cylinder`, `Capsule3D`, and `Cone`.
+ * of `Sphere`, `Box3D`, `Cylinder`, `Capsule3D`, and `Cone`.
  */
 export class Frustum implements FrustumLike {
   //////// Constants
@@ -293,8 +293,8 @@ export class Frustum implements FrustumLike {
     return Frustum.getCorners(this, out);
   }
 
-  /** Writes the axis-aligned bounding `Cuboid` enclosing all 8 frustum corners into `out`. */
-  getBounds(out = new Cuboid()): Cuboid {
+  /** Writes the axis-aligned bounding `Box3D` enclosing all 8 frustum corners into `out`. */
+  getBounds(out = new Box3D()): Box3D {
     return Frustum.getBounds(this, out);
   }
 
@@ -436,8 +436,8 @@ export class Frustum implements FrustumLike {
     return out;
   }
 
-  /** Writes the axis-aligned bounding `Cuboid` of `f`'s 8 corners into `out`. */
-  static getBounds(f: ReadonlyFrustum, out = new Cuboid()): Cuboid {
+  /** Writes the axis-aligned bounding `Box3D` of `f`'s 8 corners into `out`. */
+  static getBounds(f: ReadonlyFrustum, out = new Box3D()): Box3D {
     const corners = Frustum.getCorners(f);
     return out.fromPoints(corners);
   }

@@ -1,16 +1,16 @@
 import { describe, expect, it } from "vitest";
 
-import { Cuboid } from "../../src/geometry/Cuboid.js";
+import { Box3D } from "../../src/geometry/Box3D.js";
 import { Sphere } from "../../src/geometry/Sphere.js";
 import { Mat4 } from "../../src/matrix/Mat4.js";
 import { Quat } from "../../src/transform/Quat.js";
 import { Transform3D } from "../../src/transform/Transform3D.js";
 import { Vec3 } from "../../src/vector/Vec3.js";
 
-describe("Cuboid", () => {
+describe("Box3D", () => {
   describe("construction and constants", () => {
     it("defaults to min (0, 0, 0) and max (0, 0, 0)", () => {
-      const c = new Cuboid();
+      const c = new Box3D();
       expect(c.min).toEqual({ x: 0, y: 0, z: 0 });
       expect(c.max).toEqual({ x: 0, y: 0, z: 0 });
       expect(c.isEmpty()).toBe(false);
@@ -19,7 +19,7 @@ describe("Cuboid", () => {
     it("initializes with cloned min and max vectors", () => {
       const min = new Vec3(1, 2, 3);
       const max = new Vec3(5, 8, 11);
-      const c = new Cuboid(min, max);
+      const c = new Box3D(min, max);
       expect(c.min).toEqual({ x: 1, y: 2, z: 3 });
       expect(c.max).toEqual({ x: 5, y: 8, z: 11 });
 
@@ -30,23 +30,23 @@ describe("Cuboid", () => {
     });
 
     it("provides deeply frozen ZERO and UNIT constants", () => {
-      expect(Cuboid.ZERO.min).toEqual({ x: 0, y: 0, z: 0 });
-      expect(Cuboid.ZERO.max).toEqual({ x: 0, y: 0, z: 0 });
-      expect(Object.isFrozen(Cuboid.ZERO)).toBe(true);
-      expect(Object.isFrozen(Cuboid.ZERO.min)).toBe(true);
-      expect(Object.isFrozen(Cuboid.ZERO.max)).toBe(true);
+      expect(Box3D.ZERO.min).toEqual({ x: 0, y: 0, z: 0 });
+      expect(Box3D.ZERO.max).toEqual({ x: 0, y: 0, z: 0 });
+      expect(Object.isFrozen(Box3D.ZERO)).toBe(true);
+      expect(Object.isFrozen(Box3D.ZERO.min)).toBe(true);
+      expect(Object.isFrozen(Box3D.ZERO.max)).toBe(true);
 
-      expect(Cuboid.UNIT.min).toEqual({ x: 0, y: 0, z: 0 });
-      expect(Cuboid.UNIT.max).toEqual({ x: 1, y: 1, z: 1 });
-      expect(Object.isFrozen(Cuboid.UNIT)).toBe(true);
-      expect(Object.isFrozen(Cuboid.UNIT.min)).toBe(true);
-      expect(Object.isFrozen(Cuboid.UNIT.max)).toBe(true);
+      expect(Box3D.UNIT.min).toEqual({ x: 0, y: 0, z: 0 });
+      expect(Box3D.UNIT.max).toEqual({ x: 1, y: 1, z: 1 });
+      expect(Object.isFrozen(Box3D.UNIT)).toBe(true);
+      expect(Object.isFrozen(Box3D.UNIT.min)).toBe(true);
+      expect(Object.isFrozen(Box3D.UNIT.max)).toBe(true);
     });
   });
 
   describe("assignment, cloning, and buffer interop", () => {
     it("supports setters, zero, makeEmpty, copy, and clone", () => {
-      const c = new Cuboid();
+      const c = new Box3D();
       expect(c.set({ x: 1, y: 2, z: 3 }, { x: 4, y: 5, z: 6 })).toBe(c);
       expect(c.min).toEqual({ x: 1, y: 2, z: 3 });
       expect(c.max).toEqual({ x: 4, y: 5, z: 6 });
@@ -76,7 +76,7 @@ describe("Cuboid", () => {
 
       expect(c.zero()).toBe(c);
       expect(c.isEmpty()).toBe(false);
-      expect(c.equals(Cuboid.ZERO)).toBe(true);
+      expect(c.equals(Box3D.ZERO)).toBe(true);
 
       expect(c.copy(cloned)).toBe(c);
       expect(c.equals(cloned)).toBe(true);
@@ -84,7 +84,7 @@ describe("Cuboid", () => {
 
     it("reads and writes interleaved arrays/TypedArrays and SoA buffers", () => {
       const buf = new Float32Array([0, 0, 1, 2, 3, 10, 20, 30, 0]);
-      const c = new Cuboid();
+      const c = new Box3D();
 
       expect(c.fromArray(buf, 2)).toBe(c);
       expect(c.min).toEqual({ x: 1, y: 2, z: 3 });
@@ -94,7 +94,7 @@ describe("Cuboid", () => {
       expect(c.toArray()).toEqual([3, 4, 5, 8, 12, 15]);
       expect(c.toArray(buf, 1)).toBe(buf);
       expect(Array.from(buf.slice(1, 7))).toEqual([3, 4, 5, 8, 12, 15]);
-      expect(Cuboid.fromArray(buf, 1).equals(c)).toBe(true);
+      expect(Box3D.fromArray(buf, 1).equals(c)).toBe(true);
 
       const minXs = new Float32Array([0, 5]);
       const minYs = new Float32Array([0, 6]);
@@ -112,13 +112,13 @@ describe("Cuboid", () => {
       expect([minXs[0], minYs[0], minZs[0], maxXs[0], maxYs[0], maxZs[0]]).toEqual([
         1, 2, 3, 4, 5, 6,
       ]);
-      expect(Cuboid.fromSoA(minXs, minYs, minZs, maxXs, maxYs, maxZs, 0).equals(c)).toBe(true);
+      expect(Box3D.fromSoA(minXs, minYs, minZs, maxXs, maxYs, maxZs, 0).equals(c)).toBe(true);
     });
   });
 
   describe("construction helpers and metrics", () => {
     it("constructs from position+size, center+size, center+halfExtents, points, and sphere", () => {
-      const c = new Cuboid();
+      const c = new Box3D();
 
       expect(c.fromPositionSize({ x: 2, y: 3, z: 4 }, { x: 4, y: 6, z: 8 })).toBe(c);
       expect(c.min).toEqual({ x: 2, y: 3, z: 4 });
@@ -149,7 +149,7 @@ describe("Cuboid", () => {
     });
 
     it("computes width, height, depth, surfaceArea, volume, center, size, and halfExtents", () => {
-      const c = new Cuboid({ x: 2, y: 4, z: 6 }, { x: 8, y: 14, z: 10 });
+      const c = new Box3D({ x: 2, y: 4, z: 6 }, { x: 8, y: 14, z: 10 });
       const out = new Vec3();
 
       expect(c.width()).toBe(6);
@@ -163,7 +163,7 @@ describe("Cuboid", () => {
       expect(c.getSize(out)).toEqual({ x: 6, y: 10, z: 4 });
       expect(c.getHalfExtents(out)).toEqual({ x: 3, y: 5, z: 2 });
 
-      const empty = new Cuboid().makeEmpty();
+      const empty = new Box3D().makeEmpty();
       expect(empty.width()).toBe(0);
       expect(empty.height()).toBe(0);
       expect(empty.depth()).toBe(0);
@@ -177,7 +177,7 @@ describe("Cuboid", () => {
 
   describe("transformations and bounding operations", () => {
     it("supports translate, scale, scaleBy, expandByScalar, and expandByVec", () => {
-      const c = new Cuboid({ x: 0, y: 0, z: 0 }, { x: 4, y: 6, z: 8 });
+      const c = new Box3D({ x: 0, y: 0, z: 0 }, { x: 4, y: 6, z: 8 });
 
       expect(c.translate({ x: 2, y: -1, z: 3 })).toBe(c);
       expect(c.min).toEqual({ x: 2, y: -1, z: 3 });
@@ -211,7 +211,7 @@ describe("Cuboid", () => {
       expect(c.min).toEqual({ x: 4, y: 1, z: 5 });
       expect(c.max).toEqual({ x: 4, y: 3, z: 9 });
 
-      const empty = new Cuboid().makeEmpty();
+      const empty = new Box3D().makeEmpty();
       empty
         .translate({ x: 1, y: 2, z: 3 })
         .scale(2)
@@ -222,7 +222,7 @@ describe("Cuboid", () => {
     });
 
     it("supports expandByPoint, union, and intersect", () => {
-      const c = new Cuboid().makeEmpty();
+      const c = new Box3D().makeEmpty();
       c.expandByPoint({ x: 2, y: 3, z: 4 });
       expect(c.min).toEqual({ x: 2, y: 3, z: 4 });
       expect(c.max).toEqual({ x: 2, y: 3, z: 4 });
@@ -231,21 +231,19 @@ describe("Cuboid", () => {
       expect(c.min).toEqual({ x: -1, y: 3, z: 1 });
       expect(c.max).toEqual({ x: 2, y: 7, z: 4 });
 
-      const a = new Cuboid({ x: 0, y: 0, z: 0 }, { x: 4, y: 4, z: 4 });
-      const b = new Cuboid({ x: 2, y: 1, z: -1 }, { x: 6, y: 5, z: 3 });
-      const empty = new Cuboid().makeEmpty();
+      const a = new Box3D({ x: 0, y: 0, z: 0 }, { x: 4, y: 4, z: 4 });
+      const b = new Box3D({ x: 2, y: 1, z: -1 }, { x: 6, y: 5, z: 3 });
+      const empty = new Box3D().makeEmpty();
 
-      expect(a.clone().union(b)).toEqual(new Cuboid({ x: 0, y: 0, z: -1 }, { x: 6, y: 5, z: 4 }));
+      expect(a.clone().union(b)).toEqual(new Box3D({ x: 0, y: 0, z: -1 }, { x: 6, y: 5, z: 4 }));
       expect(a.clone().union(empty).equals(a)).toBe(true);
       expect(empty.clone().union(a).equals(a)).toBe(true);
 
-      expect(a.clone().intersect(b)).toEqual(
-        new Cuboid({ x: 2, y: 1, z: 0 }, { x: 4, y: 4, z: 3 }),
-      );
+      expect(a.clone().intersect(b)).toEqual(new Box3D({ x: 2, y: 1, z: 0 }, { x: 4, y: 4, z: 3 }));
       expect(
         a
           .clone()
-          .intersect(new Cuboid({ x: 5, y: 5, z: 5 }, { x: 6, y: 6, z: 6 }))
+          .intersect(new Box3D({ x: 5, y: 5, z: 5 }, { x: 6, y: 6, z: 6 }))
           .isEmpty(),
       ).toBe(true);
       expect(a.clone().intersect(empty).isEmpty()).toBe(true);
@@ -257,8 +255,8 @@ describe("Cuboid", () => {
       const t = new Transform3D({ x: 10, y: -5, z: 3 }, rot, { x: 2, y: -3, z: 1.5 });
       const m = t.toMat4(new Mat4());
 
-      const c1 = new Cuboid({ x: 1, y: 2, z: -1 }, { x: 3, y: 5, z: 4 }).transformByTransform3D(t);
-      const c2 = new Cuboid({ x: 1, y: 2, z: -1 }, { x: 3, y: 5, z: 4 }).transformByMat4(m);
+      const c1 = new Box3D({ x: 1, y: 2, z: -1 }, { x: 3, y: 5, z: 4 }).transformByTransform3D(t);
+      const c2 = new Box3D({ x: 1, y: 2, z: -1 }, { x: 3, y: 5, z: 4 }).transformByMat4(m);
 
       // Compute exact AABB from the 8 transformed corners
       const xs = [1, 3];
@@ -272,19 +270,19 @@ describe("Cuboid", () => {
           }
         }
       }
-      const expected = Cuboid.fromPoints(corners);
+      const expected = Box3D.fromPoints(corners);
 
       expect(c1.approxEquals(expected)).toBe(true);
       expect(c2.approxEquals(expected)).toBe(true);
 
-      const empty = new Cuboid().makeEmpty();
+      const empty = new Box3D().makeEmpty();
       expect(empty.transformByTransform3D(t).isEmpty()).toBe(true);
       expect(empty.transformByMat4(m).isEmpty()).toBe(true);
     });
 
     it("interpolates with lerp", () => {
-      const a = new Cuboid({ x: 0, y: 2, z: 4 }, { x: 4, y: 6, z: 8 });
-      const b = new Cuboid({ x: 4, y: 6, z: 8 }, { x: 8, y: 14, z: 16 });
+      const a = new Box3D({ x: 0, y: 2, z: 4 }, { x: 4, y: 6, z: 8 });
+      const b = new Box3D({ x: 4, y: 6, z: 8 }, { x: 8, y: 14, z: 16 });
       expect(a.lerp(b, 0.25)).toBe(a);
       expect(a.min).toEqual({ x: 1, y: 3, z: 5 });
       expect(a.max).toEqual({ x: 5, y: 8, z: 10 });
@@ -293,7 +291,7 @@ describe("Cuboid", () => {
 
   describe("spatial queries", () => {
     it("computes signedDistanceToPoint, distanceToPoint, clampPoint, and getParameter", () => {
-      const c = new Cuboid({ x: 0, y: 0, z: 0 }, { x: 10, y: 6, z: 8 });
+      const c = new Box3D({ x: 0, y: 0, z: 0 }, { x: 10, y: 6, z: 8 });
 
       expect(c.signedDistanceToPoint({ x: 5, y: 3, z: 4 })).toBe(-3);
       expect(c.signedDistanceToPoint({ x: 2, y: 3, z: 4 })).toBe(-2);
@@ -319,13 +317,13 @@ describe("Cuboid", () => {
       expect(c.getParameter({ x: 5, y: 3, z: 4 }, out)).toEqual({ x: 0.5, y: 0.5, z: 0.5 });
       expect(c.getParameter({ x: 0, y: 6, z: 8 }, out)).toEqual({ x: 0, y: 1, z: 1 });
       expect(
-        new Cuboid({ x: 2, y: 2, z: 2 }, { x: 2, y: 6, z: 2 }).getParameter(
+        new Box3D({ x: 2, y: 2, z: 2 }, { x: 2, y: 6, z: 2 }).getParameter(
           { x: 5, y: 4, z: 9 },
           out,
         ),
       ).toEqual({ x: 0, y: 0.5, z: 0 });
 
-      const empty = new Cuboid().makeEmpty();
+      const empty = new Box3D().makeEmpty();
       expect(empty.signedDistanceToPoint({ x: 0, y: 0, z: 0 })).toBe(Infinity);
       expect(empty.distanceToPoint({ x: 0, y: 0, z: 0 })).toBe(Infinity);
       expect(empty.clampPoint({ x: 5, y: 5, z: 5 }, out)).toEqual({ x: 0, y: 0, z: 0 });
@@ -335,8 +333,8 @@ describe("Cuboid", () => {
 
   describe("comparisons, diagnostics, and static helpers", () => {
     it("supports equals, approxEquals, isFinite, and toString", () => {
-      const a = new Cuboid({ x: 1, y: 2, z: 3 }, { x: 4, y: 5, z: 6 });
-      const b = new Cuboid(
+      const a = new Box3D({ x: 1, y: 2, z: 3 }, { x: 4, y: 5, z: 6 });
+      const b = new Box3D(
         { x: 1 + 1e-7, y: 2 - 1e-7, z: 3 + 1e-7 },
         { x: 4 + 1e-7, y: 5 - 1e-7, z: 6 + 1e-7 },
       );
@@ -347,36 +345,34 @@ describe("Cuboid", () => {
       expect(a.approxEquals(b, 1e-9)).toBe(false);
 
       expect(a.isFinite()).toBe(true);
-      expect(new Cuboid().makeEmpty().isFinite()).toBe(false);
-      expect(new Cuboid({ x: Number.NaN, y: 0, z: 0 }, { x: 1, y: 1, z: 1 }).isFinite()).toBe(
-        false,
-      );
+      expect(new Box3D().makeEmpty().isFinite()).toBe(false);
+      expect(new Box3D({ x: Number.NaN, y: 0, z: 0 }, { x: 1, y: 1, z: 1 }).isFinite()).toBe(false);
 
-      expect(a.toString()).toBe("Cuboid(min=(1, 2, 3), max=(4, 5, 6))");
+      expect(a.toString()).toBe("Box3D(min=(1, 2, 3), max=(4, 5, 6))");
     });
 
     it("provides non-mutating static operations with optional out and aliasing safety", () => {
-      const a = new Cuboid({ x: 0, y: 0, z: 0 }, { x: 4, y: 4, z: 4 });
-      const b = new Cuboid({ x: 2, y: 2, z: 2 }, { x: 6, y: 6, z: 6 });
-      const out = new Cuboid();
+      const a = new Box3D({ x: 0, y: 0, z: 0 }, { x: 4, y: 4, z: 4 });
+      const b = new Box3D({ x: 2, y: 2, z: 2 }, { x: 6, y: 6, z: 6 });
+      const out = new Box3D();
       const vOut = new Vec3();
 
-      expect(Cuboid.from(a, out)).toBe(out);
+      expect(Box3D.from(a, out)).toBe(out);
       expect(out.equals(a)).toBe(true);
 
-      expect(Cuboid.fromPositionSize({ x: 1, y: 2, z: 3 }, { x: 3, y: 4, z: 5 }, out).max).toEqual({
+      expect(Box3D.fromPositionSize({ x: 1, y: 2, z: 3 }, { x: 3, y: 4, z: 5 }, out).max).toEqual({
         x: 4,
         y: 6,
         z: 8,
       });
-      expect(Cuboid.fromCenterSize({ x: 2, y: 2, z: 2 }, { x: 4, y: 4, z: 4 }, out).equals(a)).toBe(
+      expect(Box3D.fromCenterSize({ x: 2, y: 2, z: 2 }, { x: 4, y: 4, z: 4 }, out).equals(a)).toBe(
         true,
       );
       expect(
-        Cuboid.fromCenterHalfExtents({ x: 2, y: 2, z: 2 }, { x: 2, y: 2, z: 2 }, out).equals(a),
+        Box3D.fromCenterHalfExtents({ x: 2, y: 2, z: 2 }, { x: 2, y: 2, z: 2 }, out).equals(a),
       ).toBe(true);
       expect(
-        Cuboid.fromPoints(
+        Box3D.fromPoints(
           [
             { x: 0, y: 0, z: 0 },
             { x: 4, y: 4, z: 4 },
@@ -384,63 +380,63 @@ describe("Cuboid", () => {
           out,
         ).equals(a),
       ).toBe(true);
-      expect(Cuboid.fromSphere(new Sphere({ x: 2, y: 2, z: 2 }, 2), out).equals(a)).toBe(true);
+      expect(Box3D.fromSphere(new Sphere({ x: 2, y: 2, z: 2 }, 2), out).equals(a)).toBe(true);
 
-      expect(Cuboid.translate(a, { x: 1, y: 2, z: 3 }, out).min).toEqual({ x: 1, y: 2, z: 3 });
+      expect(Box3D.translate(a, { x: 1, y: 2, z: 3 }, out).min).toEqual({ x: 1, y: 2, z: 3 });
       expect(a.min).toEqual({ x: 0, y: 0, z: 0 });
 
-      expect(Cuboid.scale(a, 2, out).width()).toBe(8);
-      expect(Cuboid.scaleBy(a, { x: 2, y: 0.5, z: 1.5 }, out).getSize(vOut)).toEqual({
+      expect(Box3D.scale(a, 2, out).width()).toBe(8);
+      expect(Box3D.scaleBy(a, { x: 2, y: 0.5, z: 1.5 }, out).getSize(vOut)).toEqual({
         x: 8,
         y: 2,
         z: 6,
       });
-      expect(Cuboid.expandByScalar(a, 1, out).width()).toBe(6);
-      expect(Cuboid.expandByVec(a, { x: 1, y: 2, z: 3 }, out).getSize(vOut)).toEqual({
+      expect(Box3D.expandByScalar(a, 1, out).width()).toBe(6);
+      expect(Box3D.expandByVec(a, { x: 1, y: 2, z: 3 }, out).getSize(vOut)).toEqual({
         x: 6,
         y: 8,
         z: 10,
       });
-      expect(Cuboid.expandByPoint(a, { x: 10, y: 0, z: 0 }, out).max.x).toBe(10);
+      expect(Box3D.expandByPoint(a, { x: 10, y: 0, z: 0 }, out).max.x).toBe(10);
 
       // Union and intersect with out aliasing b
       const bUnion = b.clone();
-      expect(Cuboid.union(a, bUnion, bUnion)).toBe(bUnion);
+      expect(Box3D.union(a, bUnion, bUnion)).toBe(bUnion);
       expect(bUnion.equals({ min: { x: 0, y: 0, z: 0 }, max: { x: 6, y: 6, z: 6 } })).toBe(true);
 
       const bIntersect = b.clone();
-      expect(Cuboid.intersect(a, bIntersect, bIntersect)).toBe(bIntersect);
+      expect(Box3D.intersect(a, bIntersect, bIntersect)).toBe(bIntersect);
       expect(bIntersect.equals({ min: { x: 2, y: 2, z: 2 }, max: { x: 4, y: 4, z: 4 } })).toBe(
         true,
       );
 
       // Lerp with out aliasing b
       const bLerp = b.clone();
-      expect(Cuboid.lerp(a, bLerp, 0.5, bLerp)).toBe(bLerp);
+      expect(Box3D.lerp(a, bLerp, 0.5, bLerp)).toBe(bLerp);
       expect(bLerp.equals({ min: { x: 1, y: 1, z: 1 }, max: { x: 5, y: 5, z: 5 } })).toBe(true);
 
       const t = new Transform3D({ x: 1, y: 2, z: 3 }, Quat.IDENTITY, { x: 2, y: 2, z: 2 });
-      expect(Cuboid.transformByTransform3D(a, t, out).width()).toBe(8);
-      expect(Cuboid.transformByMat4(a, t.toMat4(), out).width()).toBe(8);
+      expect(Box3D.transformByTransform3D(a, t, out).width()).toBe(8);
+      expect(Box3D.transformByMat4(a, t.toMat4(), out).width()).toBe(8);
 
-      expect(Cuboid.getCenter(a, vOut)).toEqual({ x: 2, y: 2, z: 2 });
-      expect(Cuboid.getSize(a, vOut)).toEqual({ x: 4, y: 4, z: 4 });
-      expect(Cuboid.getHalfExtents(a, vOut)).toEqual({ x: 2, y: 2, z: 2 });
-      expect(Cuboid.clampPoint(a, { x: 10, y: -5, z: 2 }, vOut)).toEqual({ x: 4, y: 0, z: 2 });
-      expect(Cuboid.getParameter(a, { x: 2, y: 1, z: 4 }, vOut)).toEqual({ x: 0.5, y: 0.25, z: 1 });
+      expect(Box3D.getCenter(a, vOut)).toEqual({ x: 2, y: 2, z: 2 });
+      expect(Box3D.getSize(a, vOut)).toEqual({ x: 4, y: 4, z: 4 });
+      expect(Box3D.getHalfExtents(a, vOut)).toEqual({ x: 2, y: 2, z: 2 });
+      expect(Box3D.clampPoint(a, { x: 10, y: -5, z: 2 }, vOut)).toEqual({ x: 4, y: 0, z: 2 });
+      expect(Box3D.getParameter(a, { x: 2, y: 1, z: 4 }, vOut)).toEqual({ x: 0.5, y: 0.25, z: 1 });
 
       // Static scalar & query helpers
-      expect(Cuboid.width(a)).toBe(4);
-      expect(Cuboid.height(a)).toBe(4);
-      expect(Cuboid.depth(a)).toBe(4);
-      expect(Cuboid.surfaceArea(a)).toBe(96);
-      expect(Cuboid.volume(a)).toBe(64);
-      expect(Cuboid.isEmpty(a)).toBe(false);
-      expect(Cuboid.signedDistanceToPoint(a, { x: 2, y: 2, z: 2 })).toBe(-2);
-      expect(Cuboid.distanceToPoint(a, { x: 7, y: 2, z: 2 })).toBe(3);
-      expect(Cuboid.equals(a, { min: { x: 0, y: 0, z: 0 }, max: { x: 4, y: 4, z: 4 } })).toBe(true);
+      expect(Box3D.width(a)).toBe(4);
+      expect(Box3D.height(a)).toBe(4);
+      expect(Box3D.depth(a)).toBe(4);
+      expect(Box3D.surfaceArea(a)).toBe(96);
+      expect(Box3D.volume(a)).toBe(64);
+      expect(Box3D.isEmpty(a)).toBe(false);
+      expect(Box3D.signedDistanceToPoint(a, { x: 2, y: 2, z: 2 })).toBe(-2);
+      expect(Box3D.distanceToPoint(a, { x: 7, y: 2, z: 2 })).toBe(3);
+      expect(Box3D.equals(a, { min: { x: 0, y: 0, z: 0 }, max: { x: 4, y: 4, z: 4 } })).toBe(true);
       expect(
-        Cuboid.approxEquals(a, { min: { x: 1e-7, y: 0, z: 0 }, max: { x: 4, y: 4, z: 4 } }),
+        Box3D.approxEquals(a, { min: { x: 1e-7, y: 0, z: 0 }, max: { x: 4, y: 4, z: 4 } }),
       ).toBe(true);
     });
   });

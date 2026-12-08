@@ -1,21 +1,21 @@
 import { describe, expect, it } from "vitest";
 
-import { Polygon2D } from "../../src/geometry/Polygon2D.js";
-import { Rect } from "../../src/geometry/Rect.js";
+import { Polygon } from "../../src/geometry/Polygon.js";
+import { Box2D } from "../../src/geometry/Box2D.js";
 import { Mat3 } from "../../src/matrix/Mat3.js";
 import { Transform2D } from "../../src/transform/Transform2D.js";
 
-describe("Polygon2D", () => {
+describe("Polygon", () => {
   it("constructs, computes metrics, winding, bounds, and buffer interop", () => {
-    const empty = new Polygon2D();
+    const empty = new Polygon();
     expect(empty.isEmpty()).toBe(true);
-    expect(empty.equals(Polygon2D.EMPTY)).toBe(true);
-    expect(Object.isFrozen(Polygon2D.EMPTY)).toBe(true);
+    expect(empty.equals(Polygon.EMPTY)).toBe(true);
+    expect(Object.isFrozen(Polygon.EMPTY)).toBe(true);
     expect(empty.area()).toBe(0);
     expect(empty.perimeter()).toBe(0);
     expect(empty.signedDistanceToPoint({ x: 0, y: 0 })).toBe(Infinity);
 
-    const rectPoly = Polygon2D.fromRect(new Rect({ x: 0, y: 0 }, { x: 4, y: 2 }));
+    const rectPoly = Polygon.fromBox(new Box2D({ x: 0, y: 0 }, { x: 4, y: 2 }));
     expect(rectPoly.vertexCount()).toBe(4);
     expect(rectPoly.isCounterClockwise()).toBe(true);
     expect(rectPoly.isClockwise()).toBe(false);
@@ -37,9 +37,9 @@ describe("Polygon2D", () => {
 
     const arr = rectPoly.toArray();
     expect(arr).toEqual([0, 0, 4, 0, 4, 2, 0, 2]);
-    expect(Polygon2D.fromArray(arr).equals(rectPoly)).toBe(true);
+    expect(Polygon.fromArray(arr).equals(rectPoly)).toBe(true);
 
-    const hex = Polygon2D.fromRegular({ x: 0, y: 0 }, 2, 6);
+    const hex = Polygon.fromRegular({ x: 0, y: 0 }, 2, 6);
     expect(hex.vertexCount()).toBe(6);
     expect(hex.isConvex()).toBe(true);
     expect(hex.area()).toBeCloseTo(((3 * Math.sqrt(3)) / 2) * 4);
@@ -47,7 +47,7 @@ describe("Polygon2D", () => {
 
   it("supports convex hull, concave ear-clipping triangulation, transforms, and spatial queries", () => {
     // Convex hull with interior and collinear points
-    const hull = Polygon2D.fromConvexHull([
+    const hull = Polygon.fromConvexHull([
       { x: 0, y: 0 },
       { x: 2, y: 0 },
       { x: 4, y: 0 },
@@ -62,7 +62,7 @@ describe("Polygon2D", () => {
     expect(hull.area()).toBeCloseTo(16);
 
     // Concave L-shaped polygon: area = 4*4 - 2*2 = 12
-    const lShape = new Polygon2D([
+    const lShape = new Polygon([
       { x: 0, y: 0 },
       { x: 4, y: 0 },
       { x: 4, y: 2 },
@@ -87,17 +87,17 @@ describe("Polygon2D", () => {
     expect(lShape.clampPoint({ x: 5, y: 1 })).toEqual({ x: 4, y: 1 });
 
     // Transforms
-    const moved = Polygon2D.transformByTransform2D(
-      Polygon2D.fromRect(new Rect({ x: 0, y: 0 }, { x: 2, y: 2 })),
+    const moved = Polygon.transformByTransform2D(
+      Polygon.fromBox(new Box2D({ x: 0, y: 0 }, { x: 2, y: 2 })),
       new Transform2D({ x: 10, y: 5 }, 0, { x: 2, y: 2 }),
     );
     expect(moved.area()).toBeCloseTo(16);
     expect(moved.getBounds().min).toEqual({ x: 10, y: 5 });
 
-    const matMoved = Polygon2D.transformByMat3(lShape, Mat3.fromTranslation(1, 2));
+    const matMoved = Polygon.transformByMat3(lShape, Mat3.fromTranslation(1, 2));
     expect(matMoved.vertices[0]).toEqual({ x: 1, y: 2 });
 
     expect(lShape.isFinite()).toBe(true);
-    expect(lShape.toString()).toContain("Polygon2D(");
+    expect(lShape.toString()).toContain("Polygon(");
   });
 });

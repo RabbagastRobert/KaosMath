@@ -3,7 +3,7 @@ import type { ReadonlyTransform3D } from "../transform/Transform3D.js";
 import type { MutableArrayLike } from "../utils.js";
 import type { ReadonlyVec3, Vec3Like } from "../vector/Vec3.js";
 import { Vec3 } from "../vector/Vec3.js";
-import { Cuboid } from "./Cuboid.js";
+import { Box3D } from "./Box3D.js";
 
 /** A mutable 3D capsule-like object defined by segment endpoints `start`, `end`, and `radius`. */
 export interface Capsule3DLike {
@@ -340,8 +340,8 @@ export class Capsule3D implements Capsule3DLike {
     return out.set(dx * inv, dy * inv, dz * inv);
   }
 
-  /** Writes the tight axis-aligned bounding `Cuboid` of this capsule into `out`. */
-  getBounds(out = new Cuboid()): Cuboid {
+  /** Writes the tight axis-aligned bounding `Box3D` of this capsule into `out`. */
+  getBounds(out = new Box3D()): Box3D {
     return Capsule3D.getBounds(this, out);
   }
 
@@ -690,8 +690,8 @@ export class Capsule3D implements Capsule3DLike {
     );
   }
 
-  /** Writes the tight axis-aligned bounding `Cuboid` of `c` into `out`. */
-  static getBounds(c: ReadonlyCapsule3D, out = new Cuboid()): Cuboid {
+  /** Writes the tight axis-aligned bounding `Box3D` of `c` into `out`. */
+  static getBounds(c: ReadonlyCapsule3D, out = new Box3D()): Box3D {
     if (c.radius < 0) {
       return out.makeEmpty();
     }

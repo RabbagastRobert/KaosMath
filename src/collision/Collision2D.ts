@@ -5,11 +5,11 @@ import type { ReadonlyEllipse } from "../geometry/Ellipse.js";
 import { Ellipse } from "../geometry/Ellipse.js";
 import type { ReadonlyLine2D } from "../geometry/Line2D.js";
 import { Line2D } from "../geometry/Line2D.js";
-import type { ReadonlyPolygon2D } from "../geometry/Polygon2D.js";
-import { Polygon2D } from "../geometry/Polygon2D.js";
+import type { ReadonlyPolygon } from "../geometry/Polygon.js";
+import { Polygon } from "../geometry/Polygon.js";
 import type { ReadonlyRay2D } from "../geometry/Ray2D.js";
-import type { ReadonlyRect } from "../geometry/Rect.js";
-import { Rect } from "../geometry/Rect.js";
+import type { ReadonlyBox2D } from "../geometry/Box2D.js";
+import { Box2D } from "../geometry/Box2D.js";
 import type { ReadonlyTriangle2D } from "../geometry/Triangle2D.js";
 import { Triangle2D } from "../geometry/Triangle2D.js";
 import type { ReadonlyVec2 } from "../vector/Vec2.js";
@@ -196,8 +196,8 @@ export class Collision2D {
     return dx * dx + dy * dy <= diff * diff;
   }
 
-  /** Returns `true` if rectangle `r` is completely contained within circle `c` (`false` if either is empty). */
-  static circleContainsRect(c: ReadonlyCircle, r: ReadonlyRect): boolean {
+  /** Returns `true` if box `r` is completely contained within circle `c` (`false` if either is empty). */
+  static circleContainsBox(c: ReadonlyCircle, r: ReadonlyBox2D): boolean {
     if (c.radius < 0 || r.max.x < r.min.x || r.max.y < r.min.y) {
       return false;
     }
@@ -220,24 +220,24 @@ export class Collision2D {
     );
   }
 
-  /** Returns `true` if `p` is inside or on the boundary of rectangle `r` (`false` if empty). */
-  static rectContainsPoint(r: ReadonlyRect, p: ReadonlyVec2): boolean {
+  /** Returns `true` if `p` is inside or on the boundary of box `r` (`false` if empty). */
+  static boxContainsPoint(r: ReadonlyBox2D, p: ReadonlyVec2): boolean {
     if (r.max.x < r.min.x || r.max.y < r.min.y) {
       return false;
     }
     return p.x >= r.min.x && p.x <= r.max.x && p.y >= r.min.y && p.y <= r.max.y;
   }
 
-  /** Returns `true` if rectangle `b` is completely contained within rectangle `a` (`false` if either is empty). */
-  static rectContainsRect(a: ReadonlyRect, b: ReadonlyRect): boolean {
+  /** Returns `true` if box `b` is completely contained within box `a` (`false` if either is empty). */
+  static boxContainsBox(a: ReadonlyBox2D, b: ReadonlyBox2D): boolean {
     if (a.max.x < a.min.x || a.max.y < a.min.y || b.max.x < b.min.x || b.max.y < b.min.y) {
       return false;
     }
     return b.min.x >= a.min.x && b.max.x <= a.max.x && b.min.y >= a.min.y && b.max.y <= a.max.y;
   }
 
-  /** Returns `true` if circle `c` is completely contained within rectangle `r` (`false` if either is empty). */
-  static rectContainsCircle(r: ReadonlyRect, c: ReadonlyCircle): boolean {
+  /** Returns `true` if circle `c` is completely contained within box `r` (`false` if either is empty). */
+  static boxContainsCircle(r: ReadonlyBox2D, c: ReadonlyCircle): boolean {
     if (r.max.x < r.min.x || r.max.y < r.min.y || c.radius < 0) {
       return false;
     }
@@ -249,17 +249,17 @@ export class Collision2D {
     );
   }
 
-  /** Returns `true` if line segment `l` is completely contained within rectangle `r` (`false` if empty). */
-  static rectContainsLine(r: ReadonlyRect, l: ReadonlyLine2D): boolean {
-    return Collision2D.rectContainsPoint(r, l.start) && Collision2D.rectContainsPoint(r, l.end);
+  /** Returns `true` if line segment `l` is completely contained within box `r` (`false` if empty). */
+  static boxContainsLine(r: ReadonlyBox2D, l: ReadonlyLine2D): boolean {
+    return Collision2D.boxContainsPoint(r, l.start) && Collision2D.boxContainsPoint(r, l.end);
   }
 
-  /** Returns `true` if triangle `t` is completely contained within rectangle `r` (`false` if empty). */
-  static rectContainsTriangle(r: ReadonlyRect, t: ReadonlyTriangle2D): boolean {
+  /** Returns `true` if triangle `t` is completely contained within box `r` (`false` if empty). */
+  static boxContainsTriangle(r: ReadonlyBox2D, t: ReadonlyTriangle2D): boolean {
     return (
-      Collision2D.rectContainsPoint(r, t.a) &&
-      Collision2D.rectContainsPoint(r, t.b) &&
-      Collision2D.rectContainsPoint(r, t.c)
+      Collision2D.boxContainsPoint(r, t.a) &&
+      Collision2D.boxContainsPoint(r, t.b) &&
+      Collision2D.boxContainsPoint(r, t.c)
     );
   }
 
@@ -325,8 +325,8 @@ export class Collision2D {
     return d2 >= rSq;
   }
 
-  /** Returns `true` if rectangle `r` is completely contained within triangle `t` (`false` if rect is empty). */
-  static triangleContainsRect(t: ReadonlyTriangle2D, r: ReadonlyRect): boolean {
+  /** Returns `true` if box `r` is completely contained within triangle `t` (`false` if rect is empty). */
+  static triangleContainsBox(t: ReadonlyTriangle2D, r: ReadonlyBox2D): boolean {
     if (r.max.x < r.min.x || r.max.y < r.min.y) {
       return false;
     }
@@ -351,8 +351,8 @@ export class Collision2D {
     return dx * dx + dy * dy <= rSum * rSum;
   }
 
-  /** Returns `true` if circle `c` and rectangle `r` overlap or touch (`false` if either is empty). */
-  static circleIntersectsRect(c: ReadonlyCircle, r: ReadonlyRect): boolean {
+  /** Returns `true` if circle `c` and box `r` overlap or touch (`false` if either is empty). */
+  static circleIntersectsBox(c: ReadonlyCircle, r: ReadonlyBox2D): boolean {
     if (c.radius < 0 || r.max.x < r.min.x || r.max.y < r.min.y) {
       return false;
     }
@@ -363,8 +363,8 @@ export class Collision2D {
     return dx * dx + dy * dy <= c.radius * c.radius;
   }
 
-  /** Returns `true` if rectangles `a` and `b` overlap or touch (`false` if either is empty). */
-  static rectIntersectsRect(a: ReadonlyRect, b: ReadonlyRect): boolean {
+  /** Returns `true` if boxes `a` and `b` overlap or touch (`false` if either is empty). */
+  static boxIntersectsBox(a: ReadonlyBox2D, b: ReadonlyBox2D): boolean {
     if (a.max.x < a.min.x || a.max.y < a.min.y || b.max.x < b.min.x || b.max.y < b.min.y) {
       return false;
     }
@@ -395,8 +395,8 @@ export class Collision2D {
     return Line2D.distanceToPointSq(l, c.center) <= c.radius * c.radius;
   }
 
-  /** Returns `true` if line segment `l` intersects or is inside rectangle `r` (`false` if empty). */
-  static lineIntersectsRect(l: ReadonlyLine2D, r: ReadonlyRect): boolean {
+  /** Returns `true` if line segment `l` intersects or is inside box `r` (`false` if empty). */
+  static lineIntersectsBox(l: ReadonlyLine2D, r: ReadonlyBox2D): boolean {
     if (r.max.x < r.min.x || r.max.y < r.min.y) {
       return false;
     }
@@ -469,15 +469,15 @@ export class Collision2D {
     return dx * dx + dy * dy <= c.radius * c.radius;
   }
 
-  /** Returns `true` if triangle `t` and rectangle `r` overlap or touch (`false` if rect is empty). */
-  static triangleIntersectsRect(t: ReadonlyTriangle2D, r: ReadonlyRect): boolean {
+  /** Returns `true` if triangle `t` and box `r` overlap or touch (`false` if rect is empty). */
+  static triangleIntersectsBox(t: ReadonlyTriangle2D, r: ReadonlyBox2D): boolean {
     if (r.max.x < r.min.x || r.max.y < r.min.y) {
       return false;
     }
     if (
-      Collision2D.rectContainsPoint(r, t.a) ||
-      Collision2D.rectContainsPoint(r, t.b) ||
-      Collision2D.rectContainsPoint(r, t.c)
+      Collision2D.boxContainsPoint(r, t.a) ||
+      Collision2D.boxContainsPoint(r, t.b) ||
+      Collision2D.boxContainsPoint(r, t.c)
     ) {
       return true;
     }
@@ -490,9 +490,9 @@ export class Collision2D {
       return true;
     }
     return (
-      Collision2D.lineIntersectsRect({ start: t.a, end: t.b }, r) ||
-      Collision2D.lineIntersectsRect({ start: t.b, end: t.c }, r) ||
-      Collision2D.lineIntersectsRect({ start: t.c, end: t.a }, r)
+      Collision2D.lineIntersectsBox({ start: t.a, end: t.b }, r) ||
+      Collision2D.lineIntersectsBox({ start: t.b, end: t.c }, r) ||
+      Collision2D.lineIntersectsBox({ start: t.c, end: t.a }, r)
     );
   }
 
@@ -535,9 +535,9 @@ export class Collision2D {
     return Collision2D.rayIntersectCircle(ray, c) !== null;
   }
 
-  /** Returns `true` if ray `ray` intersects rectangle `r` (`false` if empty). */
-  static rayIntersectsRect(ray: ReadonlyRay2D, r: ReadonlyRect): boolean {
-    return Collision2D.rayIntersectRect(ray, r) !== null;
+  /** Returns `true` if ray `ray` intersects box `r` (`false` if empty). */
+  static rayIntersectsBox(ray: ReadonlyRay2D, r: ReadonlyBox2D): boolean {
+    return Collision2D.rayIntersectBox(ray, r) !== null;
   }
 
   /** Returns `true` if ray `ray` intersects line segment `l`. */
@@ -621,10 +621,10 @@ export class Collision2D {
   }
 
   /**
-   * Computes the nearest forward hit point of `ray` against rectangle `r` into `out`, or `null` if no hit.
+   * Computes the nearest forward hit point of `ray` against box `r` into `out`, or `null` if no hit.
    * If `ray.origin` is inside `r`, returns the exit point on the boundary.
    */
-  static rayIntersectRect(ray: ReadonlyRay2D, r: ReadonlyRect, out = new Vec2()): Vec2 | null {
+  static rayIntersectBox(ray: ReadonlyRay2D, r: ReadonlyBox2D, out = new Vec2()): Vec2 | null {
     if (r.max.x < r.min.x || r.max.y < r.min.y) {
       return null;
     }
@@ -634,7 +634,7 @@ export class Collision2D {
     const dy = ray.direction.y;
 
     if (dx === 0 && dy === 0) {
-      return Collision2D.rectContainsPoint(r, ray.origin) ? out.set(ox, oy) : null;
+      return Collision2D.boxContainsPoint(r, ray.origin) ? out.set(ox, oy) : null;
     }
 
     let tMin = -Infinity;
@@ -770,7 +770,7 @@ export class Collision2D {
     return null;
   }
 
-  //////// Capsule2D, Ellipse, and Polygon2D queries
+  //////// Capsule2D, Ellipse, and Polygon queries
 
   /** Returns `true` if `cap` contains `p`. */
   static capsuleContainsPoint(cap: ReadonlyCapsule2D, p: ReadonlyVec2): boolean {
@@ -803,12 +803,12 @@ export class Collision2D {
   }
 
   /** Returns `true` if `r` completely contains `cap`. */
-  static rectContainsCapsule(r: ReadonlyRect, cap: ReadonlyCapsule2D): boolean {
+  static boxContainsCapsule(r: ReadonlyBox2D, cap: ReadonlyCapsule2D): boolean {
     if (r.max.x < r.min.x || r.max.y < r.min.y || cap.radius < 0) {
       return false;
     }
-    const bounds = Capsule2D.getBounds(cap, new Rect());
-    return Collision2D.rectContainsRect(r, bounds);
+    const bounds = Capsule2D.getBounds(cap, new Box2D());
+    return Collision2D.boxContainsBox(r, bounds);
   }
 
   /** Returns `true` if `e` contains `p`. */
@@ -837,37 +837,37 @@ export class Collision2D {
   }
 
   /** Returns `true` if `r` completely contains `e`. */
-  static rectContainsEllipse(r: ReadonlyRect, e: ReadonlyEllipse): boolean {
+  static boxContainsEllipse(r: ReadonlyBox2D, e: ReadonlyEllipse): boolean {
     if (r.max.x < r.min.x || r.max.y < r.min.y || e.radiusX < 0 || e.radiusY < 0) {
       return false;
     }
-    const bounds = Ellipse.getBounds(e, new Rect());
-    return Collision2D.rectContainsRect(r, bounds);
+    const bounds = Ellipse.getBounds(e, new Box2D());
+    return Collision2D.boxContainsBox(r, bounds);
   }
 
   /** Returns `true` if `poly` contains `p`. */
-  static polygonContainsPoint(poly: ReadonlyPolygon2D, p: ReadonlyVec2): boolean {
+  static polygonContainsPoint(poly: ReadonlyPolygon, p: ReadonlyVec2): boolean {
     if (poly.vertices.length < 3) {
       return false;
     }
-    return Polygon2D.signedDistanceToPoint(poly, p) <= 0;
+    return Polygon.signedDistanceToPoint(poly, p) <= 0;
   }
 
   /** Returns `true` if `poly` completely contains circle `c`. */
-  static polygonContainsCircle(poly: ReadonlyPolygon2D, c: ReadonlyCircle): boolean {
+  static polygonContainsCircle(poly: ReadonlyPolygon, c: ReadonlyCircle): boolean {
     if (poly.vertices.length < 3 || c.radius < 0) {
       return false;
     }
-    return Polygon2D.signedDistanceToPoint(poly, c.center) <= -c.radius;
+    return Polygon.signedDistanceToPoint(poly, c.center) <= -c.radius;
   }
 
   /** Returns `true` if `r` completely contains `poly`. */
-  static rectContainsPolygon(r: ReadonlyRect, poly: ReadonlyPolygon2D): boolean {
+  static boxContainsPolygon(r: ReadonlyBox2D, poly: ReadonlyPolygon): boolean {
     if (r.max.x < r.min.x || r.max.y < r.min.y || poly.vertices.length === 0) {
       return false;
     }
     for (let i = 0; i < poly.vertices.length; i++) {
-      if (!Collision2D.rectContainsPoint(r, poly.vertices[i])) {
+      if (!Collision2D.boxContainsPoint(r, poly.vertices[i])) {
         return false;
       }
     }
@@ -875,7 +875,7 @@ export class Collision2D {
   }
 
   /** Returns `true` if `c` completely contains `poly`. */
-  static circleContainsPolygon(c: ReadonlyCircle, poly: ReadonlyPolygon2D): boolean {
+  static circleContainsPolygon(c: ReadonlyCircle, poly: ReadonlyPolygon): boolean {
     if (c.radius < 0 || poly.vertices.length === 0) {
       return false;
     }
@@ -933,13 +933,13 @@ export class Collision2D {
     return distSq <= cap.radius * cap.radius;
   }
 
-  /** Returns `true` if `cap` intersects `Rect` `r`. */
-  static capsuleIntersectsRect(cap: ReadonlyCapsule2D, r: ReadonlyRect): boolean {
+  /** Returns `true` if `cap` intersects `Box2D` `r`. */
+  static capsuleIntersectsBox(cap: ReadonlyCapsule2D, r: ReadonlyBox2D): boolean {
     if (cap.radius < 0 || r.max.x < r.min.x || r.max.y < r.min.y) {
       return false;
     }
     const seg = { start: cap.start, end: cap.end };
-    if (Collision2D.lineIntersectsRect(seg, r)) {
+    if (Collision2D.lineIntersectsBox(seg, r)) {
       return true;
     }
     const rSq = cap.radius * cap.radius;
@@ -1020,12 +1020,12 @@ export class Collision2D {
     return d <= 1;
   }
 
-  /** Returns `true` if `e` intersects `Rect` `r`. */
-  static ellipseIntersectsRect(e: ReadonlyEllipse, r: ReadonlyRect): boolean {
+  /** Returns `true` if `e` intersects `Box2D` `r`. */
+  static ellipseIntersectsBox(e: ReadonlyEllipse, r: ReadonlyBox2D): boolean {
     if (e.radiusX < 0 || e.radiusY < 0 || r.max.x < r.min.x || r.max.y < r.min.y) {
       return false;
     }
-    if (Collision2D.rectContainsPoint(r, e.center)) {
+    if (Collision2D.boxContainsPoint(r, e.center)) {
       return true;
     }
     if (Collision2D.ellipseContainsPoint(e, r.min)) {
@@ -1046,7 +1046,7 @@ export class Collision2D {
   }
 
   /** Returns `true` if `poly` intersects line segment `l`. */
-  static polygonIntersectsLine(poly: ReadonlyPolygon2D, l: ReadonlyLine2D): boolean {
+  static polygonIntersectsLine(poly: ReadonlyPolygon, l: ReadonlyLine2D): boolean {
     const verts = poly.vertices;
     const n = verts.length;
     if (n === 0) {
@@ -1071,22 +1071,22 @@ export class Collision2D {
   }
 
   /** Returns `true` if `poly` intersects circle `c`. */
-  static polygonIntersectsCircle(poly: ReadonlyPolygon2D, c: ReadonlyCircle): boolean {
+  static polygonIntersectsCircle(poly: ReadonlyPolygon, c: ReadonlyCircle): boolean {
     if (poly.vertices.length === 0 || c.radius < 0) {
       return false;
     }
-    return Polygon2D.distanceToPoint(poly, c.center) <= c.radius;
+    return Polygon.distanceToPoint(poly, c.center) <= c.radius;
   }
 
-  /** Returns `true` if `poly` intersects `Rect` `r`. */
-  static polygonIntersectsRect(poly: ReadonlyPolygon2D, r: ReadonlyRect): boolean {
+  /** Returns `true` if `poly` intersects `Box2D` `r`. */
+  static polygonIntersectsBox(poly: ReadonlyPolygon, r: ReadonlyBox2D): boolean {
     const verts = poly.vertices;
     const n = verts.length;
     if (n === 0 || r.max.x < r.min.x || r.max.y < r.min.y) {
       return false;
     }
     for (let i = 0; i < n; i++) {
-      if (Collision2D.rectContainsPoint(r, verts[i])) {
+      if (Collision2D.boxContainsPoint(r, verts[i])) {
         return true;
       }
     }
@@ -1095,7 +1095,7 @@ export class Collision2D {
     }
     const edgeCount = n === 2 ? 1 : n;
     for (let i = 0; i < edgeCount; i++) {
-      if (Collision2D.lineIntersectsRect({ start: verts[i], end: verts[(i + 1) % n] }, r)) {
+      if (Collision2D.lineIntersectsBox({ start: verts[i], end: verts[(i + 1) % n] }, r)) {
         return true;
       }
     }
@@ -1103,7 +1103,7 @@ export class Collision2D {
   }
 
   /** Returns `true` if polygons `a` and `b` intersect (supports convex and simple concave polygons). */
-  static polygonIntersectsPolygon(a: ReadonlyPolygon2D, b: ReadonlyPolygon2D): boolean {
+  static polygonIntersectsPolygon(a: ReadonlyPolygon, b: ReadonlyPolygon): boolean {
     const va = a.vertices;
     const vb = b.vertices;
     const na = va.length;
@@ -1152,7 +1152,7 @@ export class Collision2D {
   }
 
   /** Returns `true` if `ray` intersects `poly`. */
-  static rayIntersectsPolygon(ray: ReadonlyRay2D, poly: ReadonlyPolygon2D): boolean {
+  static rayIntersectsPolygon(ray: ReadonlyRay2D, poly: ReadonlyPolygon): boolean {
     return Collision2D.rayIntersectPolygon(ray, poly) !== null;
   }
 
@@ -1312,7 +1312,7 @@ export class Collision2D {
   /** Computes the closest intersection point of `ray` with `poly` into `out`, or `null` if disjoint. */
   static rayIntersectPolygon(
     ray: ReadonlyRay2D,
-    poly: ReadonlyPolygon2D,
+    poly: ReadonlyPolygon,
     out = new Vec2(),
   ): Vec2 | null {
     const verts = poly.vertices;

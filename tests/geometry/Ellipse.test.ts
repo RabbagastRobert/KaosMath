@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { Circle } from "../../src/geometry/Circle.js";
 import { Ellipse } from "../../src/geometry/Ellipse.js";
-import { Rect } from "../../src/geometry/Rect.js";
+import { Box2D } from "../../src/geometry/Box2D.js";
 import { Mat3 } from "../../src/matrix/Mat3.js";
 import { Transform2D } from "../../src/transform/Transform2D.js";
 
@@ -40,10 +40,10 @@ describe("Ellipse", () => {
     expect(Ellipse.fromArray(buf).equals(e)).toBe(true);
 
     expect(Ellipse.fromCircle(new Circle({ x: 2, y: 3 }, 4)).area()).toBeCloseTo(Math.PI * 16);
-    const fromRect = Ellipse.fromRect(new Rect({ x: 0, y: 0 }, { x: 10, y: 4 }));
-    expect(fromRect.center).toEqual({ x: 5, y: 2 });
-    expect(fromRect.radiusX).toBe(5);
-    expect(fromRect.radiusY).toBe(2);
+    const fromBox = Ellipse.fromBox(new Box2D({ x: 0, y: 0 }, { x: 10, y: 4 }));
+    expect(fromBox.center).toEqual({ x: 5, y: 2 });
+    expect(fromBox.radiusX).toBe(5);
+    expect(fromBox.radiusY).toBe(2);
   });
 
   it("supports bounds, pointAtAngle, transforms, and exact distance/clamp queries", () => {

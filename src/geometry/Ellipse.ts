@@ -4,8 +4,8 @@ import type { MutableArrayLike } from "../utils.js";
 import type { ReadonlyVec2, Vec2Like } from "../vector/Vec2.js";
 import { Vec2 } from "../vector/Vec2.js";
 import type { ReadonlyCircle } from "./Circle.js";
-import type { ReadonlyRect } from "./Rect.js";
-import { Rect } from "./Rect.js";
+import type { ReadonlyBox2D } from "./Box2D.js";
+import { Box2D } from "./Box2D.js";
 
 /** A mutable 2D oriented ellipse-like object with `center`, `radiusX`, `radiusY`, and `rotation`. */
 export interface EllipseLike {
@@ -305,14 +305,14 @@ export class Ellipse implements EllipseLike {
     return this;
   }
 
-  /** Sets this ellipse to the ellipse inscribed in axis-aligned `Rect` `r` (`rotation = 0`). */
-  fromRect(r: ReadonlyRect): this {
-    if (r.max.x < r.min.x || r.max.y < r.min.y) {
+  /** Sets this ellipse to the ellipse inscribed in axis-aligned `Box2D` `b` (`rotation = 0`). */
+  fromBox(b: ReadonlyBox2D): this {
+    if (b.max.x < b.min.x || b.max.y < b.min.y) {
       return this.makeEmpty();
     }
-    this.center.set((r.min.x + r.max.x) * 0.5, (r.min.y + r.max.y) * 0.5);
-    this.radiusX = (r.max.x - r.min.x) * 0.5;
-    this.radiusY = (r.max.y - r.min.y) * 0.5;
+    this.center.set((b.min.x + b.max.x) * 0.5, (b.min.y + b.max.y) * 0.5);
+    this.radiusX = (b.max.x - b.min.x) * 0.5;
+    this.radiusY = (b.max.y - b.min.y) * 0.5;
     this.rotation = 0;
     return this;
   }
@@ -387,8 +387,8 @@ export class Ellipse implements EllipseLike {
     return Ellipse.pointAtAngle(this, radians, out);
   }
 
-  /** Writes the exact tight axis-aligned bounding `Rect` of this ellipse into `out`. */
-  getBounds(out = new Rect()): Rect {
+  /** Writes the exact tight axis-aligned bounding `Box2D` of this ellipse into `out`. */
+  getBounds(out = new Box2D()): Box2D {
     return Ellipse.getBounds(this, out);
   }
 
@@ -627,9 +627,9 @@ export class Ellipse implements EllipseLike {
     return out.fromCircle(c);
   }
 
-  /** Creates an ellipse inscribed in `Rect` `r` into `out`. */
-  static fromRect(r: ReadonlyRect, out = new Ellipse()): Ellipse {
-    return out.fromRect(r);
+  /** Creates an ellipse inscribed in `Box2D` `b` into `out`. */
+  static fromBox(b: ReadonlyBox2D, out = new Ellipse()): Ellipse {
+    return out.fromBox(b);
   }
 
   /** Reads `[cx, cy, radiusX, radiusY, rotation]` from an interleaved array/TypedArray starting at `offset` into `out`. */
@@ -718,8 +718,8 @@ export class Ellipse implements EllipseLike {
     return out.set(e.center.x + lx * c - ly * s, e.center.y + lx * s + ly * c);
   }
 
-  /** Writes the tight axis-aligned bounding `Rect` of `e` into `out`. */
-  static getBounds(e: ReadonlyEllipse, out = new Rect()): Rect {
+  /** Writes the tight axis-aligned bounding `Box2D` of `e` into `out`. */
+  static getBounds(e: ReadonlyEllipse, out = new Box2D()): Box2D {
     if (e.radiusX < 0 || e.radiusY < 0) {
       return out.makeEmpty();
     }
