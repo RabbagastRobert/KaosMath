@@ -381,21 +381,23 @@ export class Quat implements QuatLike {
   }
 
   /**
-   * Extracts the normalized rotation axis of this unit quaternion into `out`.
+   * Extracts the normalized rotation axis of this quaternion into `out`
+   * (canonicalized so `getAngle()` lies in `[0, PI]`).
    * Returns `(1, 0, 0)` when the rotation angle is effectively zero.
    */
   getAxis(out = new Vec3()): Vec3 {
-    const sinHalfSq = 1 - this.w * this.w;
+    const sinHalfSq = this.x * this.x + this.y * this.y + this.z * this.z;
     if (sinHalfSq <= 1e-12) {
       return out.set(1, 0, 0);
     }
-    const invSinHalf = 1 / Math.sqrt(sinHalfSq);
+    const invSinHalf = (this.w < 0 ? -1 : 1) / Math.sqrt(sinHalfSq);
     return out.set(this.x * invSinHalf, this.y * invSinHalf, this.z * invSinHalf);
   }
 
-  /** Returns the rotation angle in radians `[0, 2 * PI]` of this unit quaternion. */
+  /** Returns the shortest rotation angle in radians `[0, PI]` of this quaternion. */
   getAngle(): number {
-    return 2 * Math.acos(clamp(this.w, -1, 1));
+    const sinHalf = Math.hypot(this.x, this.y, this.z);
+    return 2 * Math.atan2(sinHalf, Math.abs(this.w));
   }
 
   /**
@@ -751,13 +753,13 @@ export class Quat implements QuatLike {
     }
 
     const halfTheta = Math.acos(clamp(cosHalfTheta, -1, 1));
-    const sinHalfTheta = Math.sqrt(1 - cosHalfTheta * cosHalfTheta);
+    const sinHalfTheta = Math.sqrt(Math.max(0, 1 - cosHalfTheta * cosHalfTheta));
 
     if (sinHalfTheta < 1e-6) {
-      this.x = ax * 0.5 + bx * 0.5;
-      this.y = ay * 0.5 + by * 0.5;
-      this.z = az * 0.5 + bz * 0.5;
-      this.w = aw * 0.5 + bw * 0.5;
+      this.x = ax + (bx - ax) * t;
+      this.y = ay + (by - ay) * t;
+      this.z = az + (bz - az) * t;
+      this.w = aw + (bw - aw) * t;
       return this.normalize();
     }
 
@@ -855,27 +857,40 @@ export class Quat implements QuatLike {
     const trace = m00 + m11 + m22;
 
     if (trace > 0) {
-      const s = 0.5 / Math.sqrt(trace + 1);
+      const root = Math.sqrt(trace + 1);
+      const s = 0.5 / root;
       this.w = 0.25 / s;
       this.x = (m21 - m12) * s;
       this.y = (m02 - m20) * s;
       this.z = (m10 - m01) * s;
     } else if (m00 > m11 && m00 > m22) {
-      const s = 2 * Math.sqrt(1 + m00 - m11 - m22);
+      const radicand = 1 + m00 - m11 - m22;
+      if (radicand <= 0) {
+        return this.identity();
+      }
+      const s = 2 * Math.sqrt(radicand);
       const invS = 1 / s;
       this.w = (m21 - m12) * invS;
       this.x = 0.25 * s;
       this.y = (m01 + m10) * invS;
       this.z = (m02 + m20) * invS;
     } else if (m11 > m22) {
-      const s = 2 * Math.sqrt(1 + m11 - m00 - m22);
+      const radicand = 1 + m11 - m00 - m22;
+      if (radicand <= 0) {
+        return this.identity();
+      }
+      const s = 2 * Math.sqrt(radicand);
       const invS = 1 / s;
       this.w = (m02 - m20) * invS;
       this.x = (m01 + m10) * invS;
       this.y = 0.25 * s;
       this.z = (m12 + m21) * invS;
     } else {
-      const s = 2 * Math.sqrt(1 + m22 - m00 - m11);
+      const radicand = 1 + m22 - m00 - m11;
+      if (radicand <= 0) {
+        return this.identity();
+      }
+      const s = 2 * Math.sqrt(radicand);
       const invS = 1 / s;
       this.w = (m10 - m01) * invS;
       this.x = (m02 + m20) * invS;
@@ -883,7 +898,7 @@ export class Quat implements QuatLike {
       this.z = 0.25 * s;
     }
 
-    return this;
+    return this.normalize();
   }
 
   //////// Static constructors & buffer helpers
@@ -1154,13 +1169,13 @@ export class Quat implements QuatLike {
     }
 
     const halfTheta = Math.acos(clamp(cosHalfTheta, -1, 1));
-    const sinHalfTheta = Math.sqrt(1 - cosHalfTheta * cosHalfTheta);
+    const sinHalfTheta = Math.sqrt(Math.max(0, 1 - cosHalfTheta * cosHalfTheta));
 
     if (sinHalfTheta < 1e-6) {
-      out.x = ax * 0.5 + bx * 0.5;
-      out.y = ay * 0.5 + by * 0.5;
-      out.z = az * 0.5 + bz * 0.5;
-      out.w = aw * 0.5 + bw * 0.5;
+      out.x = ax + (bx - ax) * t;
+      out.y = ay + (by - ay) * t;
+      out.z = az + (bz - az) * t;
+      out.w = aw + (bw - aw) * t;
       return out.normalize();
     }
 
@@ -1308,7 +1323,7 @@ export class Quat implements QuatLike {
     const m12 = yz - wx;
     const m22 = 1 - (xx + yy);
 
-    const gimbalLock = 0.9999999;
+    const gimbalLock = 0.999999;
 
     switch (order) {
       case "XYZ":

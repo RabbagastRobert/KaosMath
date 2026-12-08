@@ -646,7 +646,29 @@ export class Transform2D implements Transform2DLike {
     alpha: number,
     out = new Transform2D(),
   ): Transform2D {
-    return out.copy(a).lerp(b, alpha);
+    const ax = a.position.x;
+    const ay = a.position.y;
+    const bx = b.position.x;
+    const by = b.position.y;
+    const aRot = a.rotation;
+    const bRot = b.rotation;
+    const aSx = a.scale.x;
+    const aSy = a.scale.y;
+    const bSx = b.scale.x;
+    const bSy = b.scale.y;
+
+    out.position.x = ax + (bx - ax) * alpha;
+    out.position.y = ay + (by - ay) * alpha;
+    let diff = (bRot - aRot) % (Math.PI * 2);
+    if (diff > Math.PI) {
+      diff -= Math.PI * 2;
+    } else if (diff < -Math.PI) {
+      diff += Math.PI * 2;
+    }
+    out.rotation = aRot + diff * alpha;
+    out.scale.x = aSx + (bSx - aSx) * alpha;
+    out.scale.y = aSy + (bSy - aSy) * alpha;
+    return out;
   }
 
   /** Transforms a 2D point `v` by `t` into `out`. */

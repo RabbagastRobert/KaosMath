@@ -455,7 +455,7 @@ export class Transform3D implements Transform3DLike {
     const invSy = this.scale.y !== 0 ? 1 / this.scale.y : 0;
     const invSz = this.scale.z !== 0 ? 1 / this.scale.z : 0;
 
-    this.rotation.invert();
+    this.rotation.normalize().conjugate();
 
     const qx = this.rotation.x;
     const qy = this.rotation.y;
@@ -953,7 +953,27 @@ export class Transform3D implements Transform3DLike {
     alpha: number,
     out = new Transform3D(),
   ): Transform3D {
-    return out.copy(a).lerp(b, alpha);
+    const ax = a.position.x;
+    const ay = a.position.y;
+    const az = a.position.z;
+    const bx = b.position.x;
+    const by = b.position.y;
+    const bz = b.position.z;
+    const aSx = a.scale.x;
+    const aSy = a.scale.y;
+    const aSz = a.scale.z;
+    const bSx = b.scale.x;
+    const bSy = b.scale.y;
+    const bSz = b.scale.z;
+
+    out.position.x = ax + (bx - ax) * alpha;
+    out.position.y = ay + (by - ay) * alpha;
+    out.position.z = az + (bz - az) * alpha;
+    Quat.slerp(a.rotation, b.rotation, alpha, out.rotation);
+    out.scale.x = aSx + (bSx - aSx) * alpha;
+    out.scale.y = aSy + (bSy - aSy) * alpha;
+    out.scale.z = aSz + (bSz - aSz) * alpha;
+    return out;
   }
 
   /** Interpolates between `a` and `b` by `alpha` (nlerp for rotation) into `out`. */
@@ -963,7 +983,27 @@ export class Transform3D implements Transform3DLike {
     alpha: number,
     out = new Transform3D(),
   ): Transform3D {
-    return out.copy(a).nlerp(b, alpha);
+    const ax = a.position.x;
+    const ay = a.position.y;
+    const az = a.position.z;
+    const bx = b.position.x;
+    const by = b.position.y;
+    const bz = b.position.z;
+    const aSx = a.scale.x;
+    const aSy = a.scale.y;
+    const aSz = a.scale.z;
+    const bSx = b.scale.x;
+    const bSy = b.scale.y;
+    const bSz = b.scale.z;
+
+    out.position.x = ax + (bx - ax) * alpha;
+    out.position.y = ay + (by - ay) * alpha;
+    out.position.z = az + (bz - az) * alpha;
+    Quat.nlerp(a.rotation, b.rotation, alpha, out.rotation);
+    out.scale.x = aSx + (bSx - aSx) * alpha;
+    out.scale.y = aSy + (bSy - aSy) * alpha;
+    out.scale.z = aSz + (bSz - aSz) * alpha;
+    return out;
   }
 
   /** Transforms a 3D point `v` by `t` into `out`. */
