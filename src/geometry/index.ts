@@ -11,6 +11,7 @@ export * from "./Line2D.js";
 export * from "./Line3D.js";
 export * from "./OBB2D.js";
 export * from "./OBB3D.js";
+export * from "./OrientedCapsule2D.js";
 export * from "./Plane.js";
 export * from "./Polygon.js";
 export * from "./Ray2D.js";
