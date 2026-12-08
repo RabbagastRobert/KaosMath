@@ -1,9 +1,11 @@
+import type { ReadonlyQuat } from "../transform/Quat.js";
 import type { MutableArrayLike } from "../utils.js";
 import { Vec2 } from "../vector/Vec2.js";
 import type { ReadonlyVec2 } from "../vector/Vec2.js";
 import { Vec3 } from "../vector/Vec3.js";
 import type { ReadonlyVec3 } from "../vector/Vec3.js";
 import type { ReadonlyMat2 } from "./Mat2.js";
+import type { ReadonlyMat4 } from "./Mat4.js";
 
 /**
  * A mutable 3x3 column-major matrix-like object.
@@ -213,6 +215,201 @@ export class Mat3 implements Mat3Like {
     this.m12 = 0;
     this.m22 = 1;
     return this;
+  }
+
+  /** Extracts the upper-left 3x3 submatrix from `m`. */
+  fromMat4(m: ReadonlyMat4): this {
+    this.m00 = m.m00;
+    this.m10 = m.m10;
+    this.m20 = m.m20;
+    this.m01 = m.m01;
+    this.m11 = m.m11;
+    this.m21 = m.m21;
+    this.m02 = m.m02;
+    this.m12 = m.m12;
+    this.m22 = m.m22;
+    return this;
+  }
+
+  /**
+   * Computes the 3x3 normal matrix (`transpose(inverse(mat3(m)))`) from `m` for transforming
+   * surface normals under non-uniform scale or shear.
+   * Falls back to `identity()` if the upper-left 3x3 is singular.
+   */
+  normalFromMat4(m: ReadonlyMat4): this {
+    const a00 = m.m00;
+    const a10 = m.m10;
+    const a20 = m.m20;
+    const a01 = m.m01;
+    const a11 = m.m11;
+    const a21 = m.m21;
+    const a02 = m.m02;
+    const a12 = m.m12;
+    const a22 = m.m22;
+
+    const c00 = a11 * a22 - a12 * a21;
+    const c01 = a12 * a20 - a10 * a22;
+    const c02 = a10 * a21 - a11 * a20;
+
+    const det = a00 * c00 + a01 * c01 + a02 * c02;
+    if (!(Math.abs(det) > 1e-30) || !Number.isFinite(det)) {
+      return this.identity();
+    }
+
+    const invDet = 1 / det;
+    // (A^-1)^T = cof(A) / det(A)
+    this.m00 = c00 * invDet;
+    this.m10 = (a02 * a21 - a01 * a22) * invDet;
+    this.m20 = (a01 * a12 - a02 * a11) * invDet;
+
+    this.m01 = c01 * invDet;
+    this.m11 = (a00 * a22 - a02 * a20) * invDet;
+    this.m21 = (a02 * a10 - a00 * a12) * invDet;
+
+    this.m02 = c02 * invDet;
+    this.m12 = (a01 * a20 - a00 * a21) * invDet;
+    this.m22 = (a00 * a11 - a01 * a10) * invDet;
+    return this;
+  }
+
+  /** Sets this matrix to the 3x3 rotation matrix represented by unit quaternion `q`. */
+  fromQuat(q: ReadonlyQuat): this {
+    const x = q.x;
+    const y = q.y;
+    const z = q.z;
+    const w = q.w;
+    const x2 = x + x;
+    const y2 = y + y;
+    const z2 = z + z;
+    const xx = x * x2;
+    const xy = x * y2;
+    const xz = x * z2;
+    const yy = y * y2;
+    const yz = y * z2;
+    const zz = z * z2;
+    const wx = w * x2;
+    const wy = w * y2;
+    const wz = w * z2;
+
+    this.m00 = 1 - (yy + zz);
+    this.m10 = xy + wz;
+    this.m20 = xz - wy;
+    this.m01 = xy - wz;
+    this.m11 = 1 - (xx + zz);
+    this.m21 = yz + wx;
+    this.m02 = xz + wy;
+    this.m12 = yz - wx;
+    this.m22 = 1 - (xx + yy);
+    return this;
+  }
+
+  /**
+   * Sets this matrix to the skew-symmetric cross-product matrix `[v]_x` such that
+   * `this.transformVec3(u) === Vec3.cross(v, u)` (useful for impulse/inertia calculations).
+   */
+  fromSkewSymmetric(v: ReadonlyVec3): this {
+    const x = v.x;
+    const y = v.y;
+    const z = v.z;
+    this.m00 = 0;
+    this.m10 = z;
+    this.m20 = -y;
+    this.m01 = -z;
+    this.m11 = 0;
+    this.m21 = x;
+    this.m02 = y;
+    this.m12 = -x;
+    this.m22 = 0;
+    return this;
+  }
+
+  /** Sets this matrix to the outer product `a * b^T` (`m_{ij} = a_i * b_j`). */
+  outerProduct(a: ReadonlyVec3, b: ReadonlyVec3): this {
+    const ax = a.x;
+    const ay = a.y;
+    const az = a.z;
+    const bx = b.x;
+    const by = b.y;
+    const bz = b.z;
+    this.m00 = ax * bx;
+    this.m10 = ay * bx;
+    this.m20 = az * bx;
+    this.m01 = ax * by;
+    this.m11 = ay * by;
+    this.m21 = az * by;
+    this.m02 = ax * bz;
+    this.m12 = ay * bz;
+    this.m22 = az * bz;
+    return this;
+  }
+
+  /**
+   * Reads a 12-float WGSL `mat3x3<f32>` / WebGL2 `std140` padded column-major matrix
+   * `[m00, m10, m20, _, m01, m11, m21, _, m02, m12, m22, _]` starting at `offset`.
+   */
+  fromPaddedArray(array: ArrayLike<number>, offset = 0): this {
+    this.m00 = array[offset];
+    this.m10 = array[offset + 1];
+    this.m20 = array[offset + 2];
+    this.m01 = array[offset + 4];
+    this.m11 = array[offset + 5];
+    this.m21 = array[offset + 6];
+    this.m02 = array[offset + 8];
+    this.m12 = array[offset + 9];
+    this.m22 = array[offset + 10];
+    return this;
+  }
+
+  /**
+   * Writes a 12-float WGSL `mat3x3<f32>` / WebGL2 `std140` padded column-major matrix
+   * `[m00, m10, m20, 0, m01, m11, m21, 0, m02, m12, m22, 0]` into `out` starting at `offset`,
+   * or returns a new 12-element tuple.
+   */
+  toPaddedArray(): [
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+  ];
+  toPaddedArray<T extends MutableArrayLike<number>>(out: T, offset?: number): T;
+  toPaddedArray(out?: MutableArrayLike<number>, offset = 0): MutableArrayLike<number> {
+    if (out === undefined) {
+      return [
+        this.m00,
+        this.m10,
+        this.m20,
+        0,
+        this.m01,
+        this.m11,
+        this.m21,
+        0,
+        this.m02,
+        this.m12,
+        this.m22,
+        0,
+      ];
+    }
+    out[offset] = this.m00;
+    out[offset + 1] = this.m10;
+    out[offset + 2] = this.m20;
+    out[offset + 3] = 0;
+    out[offset + 4] = this.m01;
+    out[offset + 5] = this.m11;
+    out[offset + 6] = this.m21;
+    out[offset + 7] = 0;
+    out[offset + 8] = this.m02;
+    out[offset + 9] = this.m12;
+    out[offset + 10] = this.m22;
+    out[offset + 11] = 0;
+    return out;
   }
 
   /** Reads `[m00, m10, m20, m01, m11, m21, m02, m12, m22]` from a column-major array/TypedArray starting at `offset`. */
@@ -563,10 +760,107 @@ export class Mat3 implements Mat3Like {
   }
 
   /**
-   * Inverts this matrix in-place.
-   * Safe for singular matrices (`determinant === 0`): resets to the zero matrix instead of producing `NaN`/`Infinity`.
+   * Post-multiplies this matrix by the transpose of `m` (`this = this * m^T`).
+   * Useful for world-space inertia tensors `R * I_local * R^T`.
    */
-  invert(): this {
+  mulTranspose(m: ReadonlyMat3): this {
+    const a00 = this.m00;
+    const a10 = this.m10;
+    const a20 = this.m20;
+    const a01 = this.m01;
+    const a11 = this.m11;
+    const a21 = this.m21;
+    const a02 = this.m02;
+    const a12 = this.m12;
+    const a22 = this.m22;
+
+    const b00 = m.m00;
+    const b10 = m.m10;
+    const b20 = m.m20;
+    const b01 = m.m01;
+    const b11 = m.m11;
+    const b21 = m.m21;
+    const b02 = m.m02;
+    const b12 = m.m12;
+    const b22 = m.m22;
+
+    this.m00 = a00 * b00 + a01 * b01 + a02 * b02;
+    this.m10 = a10 * b00 + a11 * b01 + a12 * b02;
+    this.m20 = a20 * b00 + a21 * b01 + a22 * b02;
+
+    this.m01 = a00 * b10 + a01 * b11 + a02 * b12;
+    this.m11 = a10 * b10 + a11 * b11 + a12 * b12;
+    this.m21 = a20 * b10 + a21 * b11 + a22 * b12;
+
+    this.m02 = a00 * b20 + a01 * b21 + a02 * b22;
+    this.m12 = a10 * b20 + a11 * b21 + a12 * b22;
+    this.m22 = a20 * b20 + a21 * b21 + a22 * b22;
+    return this;
+  }
+
+  /**
+   * Re-orthonormalizes the columns of this matrix in-place via Gram-Schmidt into a
+   * right-handed orthonormal rotation matrix (`det = +1`).
+   */
+  orthonormalize(): this {
+    let x0 = this.m00;
+    let y0 = this.m10;
+    let z0 = this.m20;
+    const l0 = Math.hypot(x0, y0, z0);
+    if (l0 > 0) {
+      const inv0 = 1 / l0;
+      x0 *= inv0;
+      y0 *= inv0;
+      z0 *= inv0;
+    } else {
+      x0 = 1;
+      y0 = 0;
+      z0 = 0;
+    }
+
+    const dot01 = this.m01 * x0 + this.m11 * y0 + this.m21 * z0;
+    let x1 = this.m01 - dot01 * x0;
+    let y1 = this.m11 - dot01 * y0;
+    let z1 = this.m21 - dot01 * z0;
+    const l1 = Math.hypot(x1, y1, z1);
+    if (l1 > 0) {
+      const inv1 = 1 / l1;
+      x1 *= inv1;
+      y1 *= inv1;
+      z1 *= inv1;
+    } else {
+      // Pick arbitrary vector perpendicular to col0
+      if (Math.abs(x0) < 0.9) {
+        const inv = 1 / Math.hypot(z0, y0);
+        x1 = 0;
+        y1 = -z0 * inv;
+        z1 = y0 * inv;
+      } else {
+        const inv = 1 / Math.hypot(z0, x0);
+        x1 = z0 * inv;
+        y1 = 0;
+        z1 = -x0 * inv;
+      }
+    }
+
+    // col2 = col0 × col1 (guaranteed unit, orthogonal, and right-handed)
+    this.m00 = x0;
+    this.m10 = y0;
+    this.m20 = z0;
+    this.m01 = x1;
+    this.m11 = y1;
+    this.m21 = z1;
+    this.m02 = y0 * z1 - z0 * y1;
+    this.m12 = z0 * x1 - x0 * z1;
+    this.m22 = x0 * y1 - y0 * x1;
+    return this;
+  }
+
+  /**
+   * Attempts to invert this matrix in-place.
+   * Returns `true` on success; returns `false` and leaves this matrix unchanged if singular.
+   */
+  tryInvert(): boolean {
     const a00 = this.m00;
     const a10 = this.m10;
     const a20 = this.m20;
@@ -582,8 +876,8 @@ export class Mat3 implements Mat3Like {
     const b20 = a10 * a21 - a11 * a20;
 
     const det = a00 * b00 + a01 * b10 + a02 * b20;
-    if (det === 0) {
-      return this.zero();
+    if (!(Math.abs(det) > 1e-30) || !Number.isFinite(det)) {
+      return false;
     }
 
     const invDet = 1 / det;
@@ -598,7 +892,26 @@ export class Mat3 implements Mat3Like {
     this.m02 = (a01 * a12 - a02 * a11) * invDet;
     this.m12 = (a02 * a10 - a00 * a12) * invDet;
     this.m22 = (a00 * a11 - a01 * a10) * invDet;
+    return true;
+  }
+
+  /**
+   * Inverts this matrix in-place.
+   * Safe for singular matrices (`determinant === 0`): resets to the zero matrix instead of producing `NaN`/`Infinity`.
+   */
+  invert(): this {
+    if (!this.tryInvert()) {
+      return this.zero();
+    }
     return this;
+  }
+
+  /**
+   * Solves the linear system `this * x = b` for `x` into `out`, or returns `null` if singular
+   * (leaves `out` untouched on failure).
+   */
+  solve(b: ReadonlyVec3, out = new Vec3()): Vec3 | null {
+    return Mat3.solve(this, b, out);
   }
 
   //////// 2D affine & 3D linear transformations & interpolation
@@ -855,6 +1168,17 @@ export class Mat3 implements Mat3Like {
     out.x = this.m00 * x + this.m01 * y + this.m02 * z;
     out.y = this.m10 * x + this.m11 * y + this.m12 * z;
     out.z = this.m20 * x + this.m21 * y + this.m22 * z;
+    return out;
+  }
+
+  /** Transforms a 3D column vector `v` by the transpose of this matrix (`out = this^T * v`). */
+  transformVec3Transpose(v: ReadonlyVec3, out = new Vec3()): Vec3 {
+    const x = v.x;
+    const y = v.y;
+    const z = v.z;
+    out.x = this.m00 * x + this.m10 * y + this.m20 * z;
+    out.y = this.m01 * x + this.m11 * y + this.m21 * z;
+    out.z = this.m02 * x + this.m12 * y + this.m22 * z;
     return out;
   }
 
@@ -1424,6 +1748,112 @@ export class Mat3 implements Mat3Like {
     const y = v.y;
     out.x = m.m00 * x + m.m01 * y;
     out.y = m.m10 * x + m.m11 * y;
+    return out;
+  }
+
+  static fromMat4(m: ReadonlyMat4, out = new Mat3()): Mat3 {
+    return out.fromMat4(m);
+  }
+
+  static normalFromMat4(m: ReadonlyMat4, out = new Mat3()): Mat3 {
+    return out.normalFromMat4(m);
+  }
+
+  static fromQuat(q: ReadonlyQuat, out = new Mat3()): Mat3 {
+    return out.fromQuat(q);
+  }
+
+  static fromSkewSymmetric(v: ReadonlyVec3, out = new Mat3()): Mat3 {
+    return out.fromSkewSymmetric(v);
+  }
+
+  static outerProduct(a: ReadonlyVec3, b: ReadonlyVec3, out = new Mat3()): Mat3 {
+    return out.outerProduct(a, b);
+  }
+
+  static fromPaddedArray(array: ArrayLike<number>, offset = 0, out = new Mat3()): Mat3 {
+    return out.fromPaddedArray(array, offset);
+  }
+
+  static mulTranspose(a: ReadonlyMat3, b: ReadonlyMat3, out = new Mat3()): Mat3 {
+    const a00 = a.m00;
+    const a10 = a.m10;
+    const a20 = a.m20;
+    const a01 = a.m01;
+    const a11 = a.m11;
+    const a21 = a.m21;
+    const a02 = a.m02;
+    const a12 = a.m12;
+    const a22 = a.m22;
+
+    const b00 = b.m00;
+    const b10 = b.m10;
+    const b20 = b.m20;
+    const b01 = b.m01;
+    const b11 = b.m11;
+    const b21 = b.m21;
+    const b02 = b.m02;
+    const b12 = b.m12;
+    const b22 = b.m22;
+
+    out.m00 = a00 * b00 + a01 * b01 + a02 * b02;
+    out.m10 = a10 * b00 + a11 * b01 + a12 * b02;
+    out.m20 = a20 * b00 + a21 * b01 + a22 * b02;
+
+    out.m01 = a00 * b10 + a01 * b11 + a02 * b12;
+    out.m11 = a10 * b10 + a11 * b11 + a12 * b12;
+    out.m21 = a20 * b10 + a21 * b11 + a22 * b12;
+
+    out.m02 = a00 * b20 + a01 * b21 + a02 * b22;
+    out.m12 = a10 * b20 + a11 * b21 + a12 * b22;
+    out.m22 = a20 * b20 + a21 * b21 + a22 * b22;
+    return out;
+  }
+
+  static orthonormalize(m: ReadonlyMat3, out = new Mat3()): Mat3 {
+    return out.copy(m).orthonormalize();
+  }
+
+  static transformVec3Transpose(m: ReadonlyMat3, v: ReadonlyVec3, out = new Vec3()): Vec3 {
+    const x = v.x;
+    const y = v.y;
+    const z = v.z;
+    out.x = m.m00 * x + m.m10 * y + m.m20 * z;
+    out.y = m.m01 * x + m.m11 * y + m.m21 * z;
+    out.z = m.m02 * x + m.m12 * y + m.m22 * z;
+    return out;
+  }
+
+  static solve(m: ReadonlyMat3, b: ReadonlyVec3, out = new Vec3()): Vec3 | null {
+    const a00 = m.m00;
+    const a10 = m.m10;
+    const a20 = m.m20;
+    const a01 = m.m01;
+    const a11 = m.m11;
+    const a21 = m.m21;
+    const a02 = m.m02;
+    const a12 = m.m12;
+    const a22 = m.m22;
+
+    const c00 = a11 * a22 - a12 * a21;
+    const c10 = a12 * a20 - a10 * a22;
+    const c20 = a10 * a21 - a11 * a20;
+
+    const det = a00 * c00 + a01 * c10 + a02 * c20;
+    if (!(Math.abs(det) > 1e-30) || !Number.isFinite(det)) {
+      return null;
+    }
+
+    const bx = b.x;
+    const by = b.y;
+    const bz = b.z;
+    const invDet = 1 / det;
+    const x = (c00 * bx + (a02 * a21 - a01 * a22) * by + (a01 * a12 - a02 * a11) * bz) * invDet;
+    const y = (c10 * bx + (a00 * a22 - a02 * a20) * by + (a02 * a10 - a00 * a12) * bz) * invDet;
+    const z = (c20 * bx + (a01 * a20 - a00 * a21) * by + (a00 * a11 - a01 * a10) * bz) * invDet;
+    out.x = x;
+    out.y = y;
+    out.z = z;
     return out;
   }
 

@@ -322,27 +322,37 @@ export class Mat2 implements Mat2Like {
   }
 
   /**
-   * Inverts this matrix in-place.
-   * Safe for singular matrices (`determinant === 0`): resets to the zero matrix instead of producing `NaN`/`Infinity`.
+   * Attempts to invert this matrix in-place.
+   * Returns `true` on success; returns `false` and leaves this matrix unchanged if singular.
    */
-  invert(): this {
+  tryInvert(): boolean {
     const a00 = this.m00;
     const a10 = this.m10;
     const a01 = this.m01;
     const a11 = this.m11;
     const det = a00 * a11 - a01 * a10;
-    if (det === 0) {
-      this.m00 = 0;
-      this.m10 = 0;
-      this.m01 = 0;
-      this.m11 = 0;
-      return this;
+    if (!(Math.abs(det) > 1e-30) || !Number.isFinite(det)) {
+      return false;
     }
     const invDet = 1 / det;
     this.m00 = a11 * invDet;
     this.m10 = -a10 * invDet;
     this.m01 = -a01 * invDet;
     this.m11 = a00 * invDet;
+    return true;
+  }
+
+  /**
+   * Inverts this matrix in-place.
+   * Safe for singular matrices (`determinant === 0`): resets to the zero matrix instead of producing `NaN`/`Infinity`.
+   */
+  invert(): this {
+    if (!this.tryInvert()) {
+      this.m00 = 0;
+      this.m10 = 0;
+      this.m01 = 0;
+      this.m11 = 0;
+    }
     return this;
   }
 
