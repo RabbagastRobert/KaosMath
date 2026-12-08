@@ -1,3 +1,4 @@
+import { maxSingularValue2x2 } from "../../_internal.js";
 import type { ReadonlyMat3 } from "../../matrix/Mat3.js";
 import type { ReadonlyTransform2D } from "../../transform/Transform2D.js";
 import type { MutableArrayLike } from "../../utils.js";
@@ -500,9 +501,7 @@ export class OrientedCapsule2D implements OrientedCapsule2DLike {
     this.halfHeight *= dirLen;
     this.rotation = dirLen > 0 ? Math.atan2(-dirX, dirY) : 0;
 
-    const scaleX = Math.hypot(m.m00, m.m10);
-    const scaleY = Math.hypot(m.m01, m.m11);
-    this.radius *= Math.max(scaleX, scaleY);
+    this.radius *= maxSingularValue2x2(m.m00, m.m01, m.m10, m.m11);
     return this;
   }
 

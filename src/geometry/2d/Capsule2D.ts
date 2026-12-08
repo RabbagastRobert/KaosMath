@@ -1,3 +1,4 @@
+import { maxSingularValue2x2 } from "../../_internal.js";
 import type { ReadonlyMat3 } from "../../matrix/Mat3.js";
 import type { ReadonlyTransform2D } from "../../transform/Transform2D.js";
 import type { MutableArrayLike } from "../../utils.js";
@@ -383,7 +384,8 @@ export class Capsule2D implements Capsule2DLike {
 
   /**
    * Transforms this capsule by a 2D affine 3x3 column-major matrix `m`.
-   * Transforms `start` and `end` as 2D points and scales `radius` by `max(||col0||, ||col1||)`.
+   * Transforms `start` and `end` as 2D points and scales `radius` by the largest singular value
+   * `sigma_max` of the upper-left 2x2 linear part (guaranteed enclosing even under shear).
    * No-op if empty.
    */
   transformByMat3(m: ReadonlyMat3): this {
@@ -400,9 +402,7 @@ export class Capsule2D implements Capsule2DLike {
     this.end.x = m.m00 * ex + m.m01 * ey + m.m02;
     this.end.y = m.m10 * ex + m.m11 * ey + m.m12;
 
-    const scaleX = Math.hypot(m.m00, m.m10);
-    const scaleY = Math.hypot(m.m01, m.m11);
-    this.radius *= Math.max(scaleX, scaleY);
+    this.radius *= maxSingularValue2x2(m.m00, m.m01, m.m10, m.m11);
     return this;
   }
 

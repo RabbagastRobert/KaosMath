@@ -1,3 +1,4 @@
+import { maxSingularValue2x2 } from "../../_internal.js";
 import type { ReadonlyMat3 } from "../../matrix/Mat3.js";
 import type { ReadonlyTransform2D } from "../../transform/Transform2D.js";
 import type { MutableArrayLike } from "../../utils.js";
@@ -345,8 +346,9 @@ export class Circle implements CircleLike {
 
   /**
    * Transforms this circle by a 2D affine 3x3 column-major matrix `m`.
-   * Transforms `center` as a 2D point and scales `radius` by the maximum axis scale
-   * `max(||col0||, ||col1||)`. No-op if empty.
+   * Transforms `center` as a 2D point and scales `radius` by the largest singular value
+   * `sigma_max` of the upper-left 2x2 linear part (guaranteed enclosing even under shear).
+   * No-op if empty.
    */
   transformByMat3(m: ReadonlyMat3): this {
     if (this.radius < 0) {
@@ -356,9 +358,7 @@ export class Circle implements CircleLike {
     const y = this.center.y;
     this.center.x = m.m00 * x + m.m01 * y + m.m02;
     this.center.y = m.m10 * x + m.m11 * y + m.m12;
-    const scaleX = Math.hypot(m.m00, m.m10);
-    const scaleY = Math.hypot(m.m01, m.m11);
-    this.radius *= Math.max(scaleX, scaleY);
+    this.radius *= maxSingularValue2x2(m.m00, m.m01, m.m10, m.m11);
     return this;
   }
 

@@ -61,7 +61,7 @@ function pointInPolygonRayCast(vertices: readonly ReadonlyVec2[], px: number, py
       if (t >= 0 && t <= 1) {
         const cx = xj + dx * t - px;
         const cy = yj + dy * t - py;
-        if (cx * cx + cy * cy <= GEOM_EPS) {
+        if (cx * cx + cy * cy <= GEOM_EPS * GEOM_EPS) {
           return true;
         }
       }
@@ -756,29 +756,82 @@ export class Polygon implements PolygonLike {
     return total;
   }
 
-  /** Returns `true` if `p` is convex with at least 3 vertices. */
+  /** Returns `true` if `p` is a simple convex polygon with at least 3 non-collinear vertices. */
   static isConvex(p: ReadonlyPolygon): boolean {
     const verts = p.vertices;
     const n = verts.length;
     if (n < 3) {
       return false;
     }
+
+    // Collect non-zero directed edge vectors while checking turn sign and total exterior turning angle.
+    // Checking |totalTurn| ≈ 2*PI rejects self-intersecting star polygons (e.g., pentagrams have |totalTurn| = 4*PI).
+    let prevDx = 0;
+    let prevDy = 0;
+    let prevLen = 0;
+    let firstDx = 0;
+    let firstDy = 0;
+    let firstLen = 0;
+    let edgeCount = 0;
     let sign = 0;
-    for (let i = 0; i < n; i++) {
-      const a = verts[i];
-      const b = verts[(i + 1) % n];
-      const c = verts[(i + 2) % n];
-      const cp = cross2D(a.x, a.y, b.x, b.y, c.x, c.y);
-      if (Math.abs(cp) > GEOM_EPS) {
+    let totalTurn = 0;
+
+    const processTurn = (
+      e1x: number,
+      e1y: number,
+      len1: number,
+      e2x: number,
+      e2y: number,
+      len2: number,
+    ): boolean => {
+      const cp = e1x * e2y - e1y * e2x;
+      const dp = e1x * e2x + e1y * e2y;
+      const tol = GEOM_EPS * len1 * len2;
+      if (Math.abs(cp) > tol) {
         const s = cp > 0 ? 1 : -1;
         if (sign === 0) {
           sign = s;
         } else if (sign !== s) {
           return false;
         }
+        totalTurn += Math.atan2(cp, dp);
+      } else if (dp < 0) {
+        // 180-degree backtrack along the same line (degenerate / self-overlapping)
+        return false;
       }
+      return true;
+    };
+
+    for (let i = 0; i < n; i++) {
+      const a = verts[i];
+      const b = verts[(i + 1) % n];
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const len = Math.hypot(dx, dy);
+      if (len === 0) {
+        continue;
+      }
+      if (edgeCount === 0) {
+        firstDx = dx;
+        firstDy = dy;
+        firstLen = len;
+      } else if (!processTurn(prevDx, prevDy, prevLen, dx, dy, len)) {
+        return false;
+      }
+      prevDx = dx;
+      prevDy = dy;
+      prevLen = len;
+      edgeCount++;
     }
-    return sign !== 0;
+
+    if (edgeCount < 3) {
+      return false;
+    }
+    if (!processTurn(prevDx, prevDy, prevLen, firstDx, firstDy, firstLen)) {
+      return false;
+    }
+
+    return sign !== 0 && Math.abs(Math.abs(totalTurn) - Math.PI * 2) <= 1e-4;
   }
 
   /** Returns `true` if `p` is empty (`vertices.length === 0`). */
@@ -891,8 +944,11 @@ export class Polygon implements PolygonLike {
     }
     const tmp = new Vec2();
     const dist = closestPointOnBoundary(p.vertices, point.x, point.y, tmp);
+    if (dist <= GEOM_EPS) {
+      return 0;
+    }
     const inside = pointInPolygonRayCast(p.vertices, point.x, point.y);
-    return inside ? (dist === 0 ? 0 : -dist) : dist;
+    return inside ? -dist : dist;
   }
 
   /** Returns the Euclidean distance from `p` to `point` (`0` inside, `Infinity` if empty). */

@@ -912,7 +912,18 @@ export class OBB2D implements OBB2DLike {
    * (`false` if either is empty).
    */
   static intersects(a: ReadonlyOBB2D, b: ReadonlyOBB2D): boolean {
-    if (a.halfExtents.x < 0 || a.halfExtents.y < 0 || b.halfExtents.x < 0 || b.halfExtents.y < 0) {
+    if (!(
+      a.halfExtents.x >= 0 &&
+      a.halfExtents.y >= 0 &&
+      b.halfExtents.x >= 0 &&
+      b.halfExtents.y >= 0 &&
+      Number.isFinite(a.center.x) &&
+      Number.isFinite(a.center.y) &&
+      Number.isFinite(a.rotation) &&
+      Number.isFinite(b.center.x) &&
+      Number.isFinite(b.center.y) &&
+      Number.isFinite(b.rotation)
+    )) {
       return false;
     }
 
@@ -938,19 +949,19 @@ export class OBB2D implements OBB2DLike {
     const r01 = Math.abs(-ca * sb + sa * cb);
 
     // Test A's local X axis
-    if (Math.abs(dx * ca + dy * sa) > ahx + bhx * r00 + bhy * r01) {
+    if (!(Math.abs(dx * ca + dy * sa) <= ahx + bhx * r00 + bhy * r01)) {
       return false;
     }
     // Test A's local Y axis (|a1.b0| = r01, |a1.b1| = r00)
-    if (Math.abs(-dx * sa + dy * ca) > ahy + bhx * r01 + bhy * r00) {
+    if (!(Math.abs(-dx * sa + dy * ca) <= ahy + bhx * r01 + bhy * r00)) {
       return false;
     }
     // Test B's local X axis
-    if (Math.abs(dx * cb + dy * sb) > bhx + ahx * r00 + ahy * r01) {
+    if (!(Math.abs(dx * cb + dy * sb) <= bhx + ahx * r00 + ahy * r01)) {
       return false;
     }
     // Test B's local Y axis
-    if (Math.abs(-dx * sb + dy * cb) > bhy + ahx * r01 + ahy * r00) {
+    if (!(Math.abs(-dx * sb + dy * cb) <= bhy + ahx * r01 + ahy * r00)) {
       return false;
     }
 

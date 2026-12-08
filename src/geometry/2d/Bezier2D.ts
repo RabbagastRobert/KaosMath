@@ -904,6 +904,12 @@ export class Bezier2D implements Bezier2DLike {
 
   /** Extracts the exact sub-curve of `b` over parameter interval `[t0, t1]` into `out`. */
   static subCurve(b: ReadonlyBezier2D, t0: number, t1: number, out = new Bezier2D()): Bezier2D {
+    if (t0 === 0 && t1 === 1) {
+      return out.copy(b);
+    }
+    if (t0 === 1 && t1 === 0) {
+      return out.copy(b).flip();
+    }
     if (t0 === t1) {
       const x = evalAxis(b.p0.x, b.p1.x, b.p2.x, b.p3.x, t0);
       const y = evalAxis(b.p0.y, b.p1.y, b.p2.y, b.p3.y, t0);

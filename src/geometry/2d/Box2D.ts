@@ -520,6 +520,15 @@ export class Box2D implements Box2DLike {
 
   /** Linearly interpolates `min` and `max` toward `r` by factor `t`. */
   lerp(r: ReadonlyBox2D, t: number): this {
+    if (t === 0) {
+      return this;
+    }
+    if (t === 1) {
+      return this.copy(r);
+    }
+    if (this.isEmpty() || Box2D.isEmpty(r)) {
+      return this.makeEmpty();
+    }
     this.min.x += (r.min.x - this.min.x) * t;
     this.min.y += (r.min.y - this.min.y) * t;
     this.max.x += (r.max.x - this.max.x) * t;
@@ -740,6 +749,15 @@ export class Box2D implements Box2DLike {
 
   /** Linearly interpolates between `a` and `b` by factor `t` into `out`. */
   static lerp(a: ReadonlyBox2D, b: ReadonlyBox2D, t: number, out = new Box2D()): Box2D {
+    if (t === 0) {
+      return out.copy(a);
+    }
+    if (t === 1) {
+      return out.copy(b);
+    }
+    if (Box2D.isEmpty(a) || Box2D.isEmpty(b)) {
+      return out.makeEmpty();
+    }
     const aMinX = a.min.x;
     const aMinY = a.min.y;
     const aMaxX = a.max.x;
