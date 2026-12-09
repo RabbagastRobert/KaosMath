@@ -309,5 +309,28 @@ describe("Mat2", () => {
       expect(out.fromPaddedArray(buf, 2)).toBe(out);
       expect(out.equals(m)).toBe(true);
     });
+
+    it("solves 2x2 linear systems via instance and static solve()", () => {
+      // [3 1; 2 4] * [2; -1] = [5; 0]
+      const m = new Mat2(3, 2, 1, 4);
+      const b = new Vec2(5, 0);
+
+      const x1 = m.solve(b);
+      expect(x1).not.toBeNull();
+      expect(x1!.x).toBeCloseTo(2, 12);
+      expect(x1!.y).toBeCloseTo(-1, 12);
+
+      // Reused out parameter and aliasing out === b
+      const alias = new Vec2(5, 0);
+      expect(Mat2.solve(m, alias, alias)).toBe(alias);
+      expect(alias.x).toBeCloseTo(2, 12);
+      expect(alias.y).toBeCloseTo(-1, 12);
+
+      // Singular matrix returns null without mutating out
+      const singular = new Mat2(1, 2, 2, 4);
+      const untouched = new Vec2(7, 8);
+      expect(singular.solve(b, untouched)).toBeNull();
+      expect(untouched).toEqual({ x: 7, y: 8 });
+    });
   });
 });

@@ -461,6 +461,15 @@ export class Mat2 implements Mat2Like {
     return out;
   }
 
+  /**
+   * Solves the 2x2 linear system `this * x = b` for `x` via Cramer's rule.
+   * Returns `out` populated with the solution, or `null` if this matrix is singular (leaving `out` unchanged).
+   * Safe when `out === b`.
+   */
+  solve(b: ReadonlyVec2, out = new Vec2()): Vec2 | null {
+    return Mat2.solve(this, b, out);
+  }
+
   /** Linearly interpolates this matrix element-wise toward `m` by factor `t`. */
   lerp(m: ReadonlyMat2, t: number): this {
     this.m00 += (m.m00 - this.m00) * t;
@@ -711,6 +720,28 @@ export class Mat2 implements Mat2Like {
     const y = v.y;
     out.x = m.m00 * x + m.m01 * y;
     out.y = m.m10 * x + m.m11 * y;
+    return out;
+  }
+
+  /**
+   * Solves the 2x2 linear system `m * x = b` for `x` via Cramer's rule.
+   * Returns `out` populated with the solution, or `null` if `m` is singular (leaving `out` unchanged).
+   * Safe when `out === b`.
+   */
+  static solve(m: ReadonlyMat2, b: ReadonlyVec2, out = new Vec2()): Vec2 | null {
+    const a00 = m.m00;
+    const a10 = m.m10;
+    const a01 = m.m01;
+    const a11 = m.m11;
+    const det = a00 * a11 - a01 * a10;
+    if (!(Math.abs(det) > 1e-30) || !Number.isFinite(det)) {
+      return null;
+    }
+    const bx = b.x;
+    const by = b.y;
+    const invDet = 1 / det;
+    out.x = (a11 * bx - a01 * by) * invDet;
+    out.y = (a00 * by - a10 * bx) * invDet;
     return out;
   }
 
