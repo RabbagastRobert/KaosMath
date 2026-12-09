@@ -2,6 +2,7 @@
   "name": "kaosmath",
   "version": "0.1.0",
   "description": "KaosMath - Math library for game development",
+  "license": "MIT",
   "files": [
     "dist"
   ],
