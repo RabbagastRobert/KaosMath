@@ -960,7 +960,6 @@ export class TriangleMesh implements TriangleMeshLike {
     return out.fromVertices(vertices, indices);
   }
 
-  /** Populates `out` from flat positions `[x0, y0, z0, ...]` and optional `indices`. */
   /** Populates `out` from a serialized buffer `[vertexCount, indexCount, ...positions, ...indices]` starting at `offset`. */
   static fromArray(array: ArrayLike<number>, offset = 0, out = new TriangleMesh()): TriangleMesh {
     return out.fromArray(array, offset);

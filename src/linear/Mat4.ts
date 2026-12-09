@@ -2056,9 +2056,9 @@ export class Mat4 implements Mat4Like {
     return out;
   }
 
-  /** Transforms a 3D direction vector `v` (implicit `w = 0`, ignoring translation) by this matrix into `out`. */
   /**
-   * Transforms a 3D vector `v` by the upper-left 3x3 linear part of this matrix (includes scale and rotation, ignores translation) into `out`.
+   * Transforms a 3D direction vector `v` by the upper-left 3x3 linear part of this matrix
+   * (implicit `w = 0`; includes scale and rotation, ignores translation) into `out`.
    */
   transformVector(v: ReadonlyVec3, out = new Vec3()): Vec3 {
     const x = v.x;

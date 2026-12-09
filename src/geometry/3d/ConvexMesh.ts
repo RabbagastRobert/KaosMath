@@ -419,7 +419,7 @@ export class ConvexMesh implements ConvexMeshLike {
 
   /**
    * Returns the deduplicated outward-facing unit bounding `Plane`s of this convex mesh.
-   * For any point `p` inside or on the mesh, `plane.distanceToPoint(p) <= 0` for all planes.
+   * For any point `p` inside or on the mesh, `plane.signedDistanceToPoint(p) <= 0` for all planes.
    */
   getFacePlanes(epsilon = ConvexMesh.EPSILON): Plane[] {
     return ConvexMesh.getFacePlanes(this, epsilon);
@@ -692,7 +692,6 @@ export class ConvexMesh implements ConvexMeshLike {
     return out.fromTriangles(triangles);
   }
 
-  /** Populates `out` from flat positions `[x0, y0, z0, ...]` and optional `indices`. */
   /** Populates `out` from a serialized buffer `[vertexCount, indexCount, ...positions, ...indices]` starting at `offset`. */
   static fromArray(array: ArrayLike<number>, offset = 0, out = new ConvexMesh()): ConvexMesh {
     return out.fromArray(array, offset);
