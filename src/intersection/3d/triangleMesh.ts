@@ -531,8 +531,11 @@ export function lineIntersectsTriangleMesh(l: ReadonlyLine3D, m: ReadonlyTriangl
 }
 
 /**
- * Computes the closest intersection point along `ray` against mesh `m` into `out`,
- * or `null` if disjoint.
+ * Computes the closest surface intersection point along `ray` against the triangles of mesh `m`
+ * into `out`, or `null` if disjoint.
+ *
+ * Treats `TriangleMesh` as a triangle surface (open or closed) rather than a solid volume,
+ * avoiding false `t = 0` hits on open/non-watertight meshes.
  */
 export function rayIntersectTriangleMesh(
   ray: ReadonlyRay3D,
@@ -545,9 +548,6 @@ export function rayIntersectTriangleMesh(
   const box = TriangleMesh.getBounds(m);
   if (!rayIntersectsAABB(ray, box)) {
     return null;
-  }
-  if (TriangleMesh.containsPoint(m, ray.origin)) {
-    return out.set(ray.origin.x, ray.origin.y, ray.origin.z);
   }
   return linearIntersectMesh3D(
     ray.origin.x,
@@ -564,8 +564,11 @@ export function rayIntersectTriangleMesh(
 }
 
 /**
- * Computes the closest intersection point along segment `seg` against mesh `m` into `out`,
- * or `null` if disjoint.
+ * Computes the closest surface intersection point along segment `seg` against the triangles of
+ * mesh `m` into `out`, or `null` if disjoint.
+ *
+ * Treats `TriangleMesh` as a triangle surface (open or closed) rather than a solid volume,
+ * avoiding false `t = 0` hits on open/non-watertight meshes.
  */
 export function segmentIntersectTriangleMesh(
   seg: ReadonlySegment3D,
@@ -578,9 +581,6 @@ export function segmentIntersectTriangleMesh(
   const box = TriangleMesh.getBounds(m);
   if (!segmentIntersectsAABB(seg, box)) {
     return null;
-  }
-  if (TriangleMesh.containsPoint(m, seg.start)) {
-    return out.set(seg.start.x, seg.start.y, seg.start.z);
   }
   return linearIntersectMesh3D(
     seg.start.x,
