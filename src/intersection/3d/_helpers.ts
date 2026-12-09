@@ -1380,7 +1380,7 @@ export function getFrustumCornersForBounds(
   if (!(farthestDepth >= 0)) {
     return null;
   }
-  return Frustum.getCorners(f, undefined, farthestDepth + 1);
+  return Frustum.getCorners(f, farthestDepth + 1);
 }
 
 /**

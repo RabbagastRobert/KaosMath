@@ -177,7 +177,7 @@ describe("P2 ECS Buffer Interop & Zero-Allocation Cleanup", () => {
       const infFrustum = Frustum.fromMat4ReversedZO(
         Mat4.perspectiveReversedZO(Math.PI / 2, 1, 1, Infinity),
       );
-      const capped = Frustum.getBounds(infFrustum, new AABB3D(), 9);
+      const capped = Frustum.getBounds(infFrustum, 9, new AABB3D());
       expect(capped.min.z).toBeCloseTo(-10, 5);
       expect(capped.max.z).toBeCloseTo(-1, 5);
 

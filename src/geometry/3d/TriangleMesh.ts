@@ -997,8 +997,8 @@ export class TriangleMesh implements TriangleMeshLike {
   /** Builds a `TriangleMesh` from a `Frustum` into `out`. */
   static fromFrustum(
     frustum: ReadonlyFrustum,
-    out = new TriangleMesh(),
     maxFarDistance?: number,
+    out = new TriangleMesh(),
   ): TriangleMesh {
     return out.fromFrustum(frustum, maxFarDistance);
   }

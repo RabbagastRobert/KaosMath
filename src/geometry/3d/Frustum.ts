@@ -30,6 +30,109 @@ export interface ReadonlyFrustum {
 
 const DET_EPS = 1e-12;
 
+const scratchCorners: [Vec3, Vec3, Vec3, Vec3, Vec3, Vec3, Vec3, Vec3] = [
+  new Vec3(),
+  new Vec3(),
+  new Vec3(),
+  new Vec3(),
+  new Vec3(),
+  new Vec3(),
+  new Vec3(),
+  new Vec3(),
+];
+
+function pointTriangleDistanceSq(
+  px: number,
+  py: number,
+  pz: number,
+  a: ReadonlyVec3,
+  b: ReadonlyVec3,
+  c: ReadonlyVec3,
+): number {
+  const abx = b.x - a.x;
+  const aby = b.y - a.y;
+  const abz = b.z - a.z;
+  const acx = c.x - a.x;
+  const acy = c.y - a.y;
+  const acz = c.z - a.z;
+  const apx = px - a.x;
+  const apy = py - a.y;
+  const apz = pz - a.z;
+
+  const d1 = abx * apx + aby * apy + abz * apz;
+  const d2 = acx * apx + acy * apy + acz * apz;
+  if (d1 <= 0 && d2 <= 0) {
+    return apx * apx + apy * apy + apz * apz;
+  }
+
+  const bpx = px - b.x;
+  const bpy = py - b.y;
+  const bpz = pz - b.z;
+  const d3 = abx * bpx + aby * bpy + abz * bpz;
+  const d4 = acx * bpx + acy * bpy + acz * bpz;
+  if (d3 >= 0 && d4 <= d3) {
+    return bpx * bpx + bpy * bpy + bpz * bpz;
+  }
+
+  const vc = d1 * d4 - d3 * d2;
+  if (vc <= 0 && d1 >= 0 && d3 <= 0) {
+    const v = d1 / (d1 - d3);
+    const dx = a.x + v * abx - px;
+    const dy = a.y + v * aby - py;
+    const dz = a.z + v * abz - pz;
+    return dx * dx + dy * dy + dz * dz;
+  }
+
+  const cpx = px - c.x;
+  const cpy = py - c.y;
+  const cpz = pz - c.z;
+  const d5 = abx * cpx + aby * cpy + abz * cpz;
+  const d6 = acx * cpx + acy * cpy + acz * cpz;
+  if (d6 >= 0 && d5 <= d6) {
+    return cpx * cpx + cpy * cpy + cpz * cpz;
+  }
+
+  const vb = d5 * d2 - d1 * d6;
+  if (vb <= 0 && d2 >= 0 && d6 <= 0) {
+    const w = d2 / (d2 - d6);
+    const dx = a.x + w * acx - px;
+    const dy = a.y + w * acy - py;
+    const dz = a.z + w * acz - pz;
+    return dx * dx + dy * dy + dz * dz;
+  }
+
+  const va = d3 * d6 - d5 * d4;
+  if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) {
+    const w = (d4 - d3) / (d4 - d3 + (d5 - d6));
+    const dx = b.x + w * (c.x - b.x) - px;
+    const dy = b.y + w * (c.y - b.y) - py;
+    const dz = b.z + w * (c.z - b.z) - pz;
+    return dx * dx + dy * dy + dz * dz;
+  }
+
+  const denom = 1 / (va + vb + vc);
+  const v = vb * denom;
+  const w = vc * denom;
+  const dx = a.x + abx * v + acx * w - px;
+  const dy = a.y + aby * v + acy * w - py;
+  const dz = a.z + abz * v + acz * w - pz;
+  return dx * dx + dy * dy + dz * dz;
+}
+
+function pointQuadDistanceSq(
+  px: number,
+  py: number,
+  pz: number,
+  a: ReadonlyVec3,
+  b: ReadonlyVec3,
+  c: ReadonlyVec3,
+  d: ReadonlyVec3,
+): number {
+  const d1 = pointTriangleDistanceSq(px, py, pz, a, b, c);
+  const d2 = pointTriangleDistanceSq(px, py, pz, a, c, d);
+  return d1 < d2 ? d1 : d2;
+}
+
 function setNormalizedPlane(p: Plane, nx: number, ny: number, nz: number, c: number): void {
   const len = Math.hypot(nx, ny, nz);
   if (len === 0) {
@@ -480,6 +583,7 @@ export class Frustum implements FrustumLike {
    * their respective corner rays.
    */
   getCorners(
+    maxFarDistance?: number,
     out: [Vec3, Vec3, Vec3, Vec3, Vec3, Vec3, Vec3, Vec3] = [
       new Vec3(),
       new Vec3(),
@@ -490,17 +594,16 @@ export class Frustum implements FrustumLike {
       new Vec3(),
       new Vec3(),
     ],
-    maxFarDistance?: number,
   ): [Vec3, Vec3, Vec3, Vec3, Vec3, Vec3, Vec3, Vec3] {
-    return Frustum.getCorners(this, out, maxFarDistance);
+    return Frustum.getCorners(this, maxFarDistance, out);
   }
 
   /**
    * Writes the axis-aligned bounding `AABB3D` enclosing all 8 frustum corners into `out`.
    * For infinite-far frustums, pass a finite `maxFarDistance` to cap the far plane depth.
    */
-  getBounds(out = new AABB3D(), maxFarDistance?: number): AABB3D {
-    return Frustum.getBounds(this, out, maxFarDistance);
+  getBounds(maxFarDistance?: number, out = new AABB3D()): AABB3D {
+    return Frustum.getBounds(this, maxFarDistance, out);
   }
 
   /** Translates all 6 planes by `offset`. */
@@ -561,8 +664,8 @@ export class Frustum implements FrustumLike {
    * Writes the farthest corner of this frustum in `direction` (convex support point) into `out`.
    * For infinite-far frustums, pass a finite `maxFarDistance`.
    */
-  getSupport(direction: ReadonlyVec3, out = new Vec3(), maxFarDistance?: number): Vec3 {
-    return Frustum.getSupport(this, direction, out, maxFarDistance);
+  getSupport(direction: ReadonlyVec3, maxFarDistance?: number, out = new Vec3()): Vec3 {
+    return Frustum.getSupport(this, direction, maxFarDistance, out);
   }
 
   //////// Comparisons & diagnostics
@@ -703,6 +806,7 @@ export class Frustum implements FrustumLike {
    */
   static getCorners(
     f: ReadonlyFrustum,
+    maxFarDistance?: number,
     out: [Vec3, Vec3, Vec3, Vec3, Vec3, Vec3, Vec3, Vec3] = [
       new Vec3(),
       new Vec3(),
@@ -713,7 +817,6 @@ export class Frustum implements FrustumLike {
       new Vec3(),
       new Vec3(),
     ],
-    maxFarDistance?: number,
   ): [Vec3, Vec3, Vec3, Vec3, Vec3, Vec3, Vec3, Vec3] {
     intersectThreePlanes(f.left, f.bottom, f.near, out[0]);
     intersectThreePlanes(f.right, f.bottom, f.near, out[1]);
@@ -749,7 +852,7 @@ export class Frustum implements FrustumLike {
    * Writes the axis-aligned bounding `AABB3D` of `f`'s 8 corners into `out`.
    * For infinite-far frustums, pass a finite `maxFarDistance` to cap the far plane depth.
    */
-  static getBounds(f: ReadonlyFrustum, out = new AABB3D(), maxFarDistance?: number): AABB3D {
+  static getBounds(f: ReadonlyFrustum, maxFarDistance?: number, out = new AABB3D()): AABB3D {
     out.makeEmpty();
     const near = f.near;
     const nnx = near.normal.x;
@@ -806,13 +909,76 @@ export class Frustum implements FrustumLike {
 
   /** Returns the unsigned Euclidean distance from `f` to `p` (`0` inside). */
   static distanceToPoint(f: ReadonlyFrustum, p: ReadonlyVec3): number {
-    return Math.max(0, Frustum.signedDistanceToPoint(f, p));
+    return Math.sqrt(Frustum.distanceToPointSq(f, p));
   }
 
   /** Returns the squared Euclidean distance from `f` to `p` (`0` inside). */
   static distanceToPointSq(f: ReadonlyFrustum, p: ReadonlyVec3): number {
-    const d = Frustum.distanceToPoint(f, p);
-    return d * d;
+    const dL = Plane.signedDistanceToPoint(f.left, p);
+    const dR = Plane.signedDistanceToPoint(f.right, p);
+    const dB = Plane.signedDistanceToPoint(f.bottom, p);
+    const dT = Plane.signedDistanceToPoint(f.top, p);
+    const dN = Plane.signedDistanceToPoint(f.near, p);
+    const dF = Plane.signedDistanceToPoint(f.far, p);
+
+    if (dL <= 0 && dR <= 0 && dB <= 0 && dT <= 0 && dN <= 0 && dF <= 0) {
+      return 0;
+    }
+
+    const px = p.x;
+    const py = p.y;
+    const pz = p.z;
+    const infFar = isInfiniteFarPlane(f.far);
+
+    if (infFar) {
+      // Compute the 4 near corners first to get an exact upper bound on the closest point depth.
+      intersectThreePlanes(f.left, f.bottom, f.near, scratchCorners[0]);
+      const d0 = Math.hypot(
+        px - scratchCorners[0].x,
+        py - scratchCorners[0].y,
+        pz - scratchCorners[0].z,
+      );
+      const capDepth = Math.max(1, Math.max(0, -dN) + d0 + 1);
+      Frustum.getCorners(f, capDepth, scratchCorners);
+    } else {
+      Frustum.getCorners(f, undefined, scratchCorners);
+    }
+
+    const c0 = scratchCorners[0];
+    const c1 = scratchCorners[1];
+    const c2 = scratchCorners[2];
+    const c3 = scratchCorners[3];
+    const c4 = scratchCorners[4];
+    const c5 = scratchCorners[5];
+    const c6 = scratchCorners[6];
+    const c7 = scratchCorners[7];
+
+    let minDistSq = Number.POSITIVE_INFINITY;
+    if (dN > 0) {
+      const d = pointQuadDistanceSq(px, py, pz, c0, c1, c2, c3);
+      if (d < minDistSq) minDistSq = d;
+    }
+    if (!infFar && dF > 0) {
+      const d = pointQuadDistanceSq(px, py, pz, c4, c5, c6, c7);
+      if (d < minDistSq) minDistSq = d;
+    }
+    if (dL > 0) {
+      const d = pointQuadDistanceSq(px, py, pz, c0, c3, c7, c4);
+      if (d < minDistSq) minDistSq = d;
+    }
+    if (dR > 0) {
+      const d = pointQuadDistanceSq(px, py, pz, c1, c2, c6, c5);
+      if (d < minDistSq) minDistSq = d;
+    }
+    if (dB > 0) {
+      const d = pointQuadDistanceSq(px, py, pz, c0, c1, c5, c4);
+      if (d < minDistSq) minDistSq = d;
+    }
+    if (dT > 0) {
+      const d = pointQuadDistanceSq(px, py, pz, c3, c2, c6, c7);
+      if (d < minDistSq) minDistSq = d;
+    }
+    return minDistSq;
   }
 
   /**
@@ -822,13 +988,13 @@ export class Frustum implements FrustumLike {
   static getSupport(
     f: ReadonlyFrustum,
     direction: ReadonlyVec3,
-    out = new Vec3(),
     maxFarDistance?: number,
+    out = new Vec3(),
   ): Vec3 {
     const dx = direction.x;
     const dy = direction.y;
     const dz = direction.z;
-    const corners = Frustum.getCorners(f, undefined, maxFarDistance);
+    const corners = Frustum.getCorners(f, maxFarDistance);
     let bestIdx = 0;
     let bestDot = corners[0].x * dx + corners[0].y * dy + corners[0].z * dz;
     for (let i = 1; i < 8; i++) {

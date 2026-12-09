@@ -707,8 +707,8 @@ export class ConvexMesh implements ConvexMeshLike {
   /** Builds a `ConvexMesh` from a `Frustum` into `out`. */
   static fromFrustum(
     frustum: ReadonlyFrustum,
-    out = new ConvexMesh(),
     maxFarDistance?: number,
+    out = new ConvexMesh(),
   ): ConvexMesh {
     return out.fromFrustum(frustum, maxFarDistance);
   }

@@ -674,7 +674,7 @@ export function buildFrustumMesh(
   ) {
     return emptyRawMesh();
   }
-  const corners = Frustum.getCorners(frustum, undefined, maxFarDistance);
+  const corners = Frustum.getCorners(frustum, maxFarDistance);
   const positions = new Float32Array(24);
   for (let i = 0; i < 8; i++) {
     const c = corners[i];

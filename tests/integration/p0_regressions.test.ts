@@ -103,11 +103,11 @@ describe("P0 Regressions, Reversed-Z, Infinite Frustum, and TypedArray Meshes", 
         expect(bounds.max.z).toBeCloseTo(-0.1, 5);
 
         // Capped getCorners/getBounds with maxFarDistance = 99.9 yields finite corners at z = -100
-        const capped = f.getCorners(undefined, 99.9);
+        const capped = f.getCorners(99.9);
         for (let i = 4; i < 8; i++) {
           expect(capped[i].z).toBeCloseTo(-100, 4);
         }
-        const cappedBounds = f.getBounds(undefined, 99.9);
+        const cappedBounds = f.getBounds(99.9);
         expect(cappedBounds.min.z).toBeCloseTo(-100, 4);
         expect(cappedBounds.max.z).toBeCloseTo(-0.1, 4);
 
