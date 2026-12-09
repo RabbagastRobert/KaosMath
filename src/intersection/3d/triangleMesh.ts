@@ -256,6 +256,21 @@ export function triangleMeshIntersectsAABB(m: ReadonlyTriangleMesh, c: ReadonlyA
   if (!aabbIntersectsAABB(boxA, c)) {
     return false;
   }
+  if (m.bvh && !m.bvh.isEmpty()) {
+    let hit = false;
+    m.bvh.queryAABB(c, (i) => {
+      TriangleMesh.getTriangle(m, i, scratchTriA);
+      if (triangleIntersectsAABB(scratchTriA, c)) {
+        hit = true;
+        return false;
+      }
+      return true;
+    });
+    if (hit) {
+      return true;
+    }
+    return TriangleMesh.containsPoint(m, c.min);
+  }
   const triCount = Math.floor(m.indices.length / 3);
   for (let i = 0; i < triCount; i++) {
     TriangleMesh.getTriangle(m, i, scratchTriA);
@@ -281,6 +296,21 @@ export function triangleMeshIntersectsOBB(m: ReadonlyTriangleMesh, obb: Readonly
   if (!aabbIntersectsAABB(boxA, boxB)) {
     return false;
   }
+  if (m.bvh && !m.bvh.isEmpty()) {
+    let hit = false;
+    m.bvh.queryAABB(boxB, (i) => {
+      TriangleMesh.getTriangle(m, i, scratchTriA);
+      if (obbIntersectsTriangle(obb, scratchTriA)) {
+        hit = true;
+        return false;
+      }
+      return true;
+    });
+    if (hit) {
+      return true;
+    }
+    return TriangleMesh.containsPoint(m, obb.center);
+  }
   const triCount = Math.floor(m.indices.length / 3);
   for (let i = 0; i < triCount; i++) {
     TriangleMesh.getTriangle(m, i, scratchTriA);
@@ -295,6 +325,35 @@ export function triangleMeshIntersectsOBB(m: ReadonlyTriangleMesh, obb: Readonly
 export function triangleMeshIntersectsPlane(m: ReadonlyTriangleMesh, p: ReadonlyPlane): boolean {
   if (TriangleMesh.isEmpty(m)) {
     return false;
+  }
+  if (m.bvh && !m.bvh.isEmpty()) {
+    const nx = p.normal.x;
+    const ny = p.normal.y;
+    const nz = p.normal.z;
+    const c = p.constant;
+    let hit = false;
+    m.bvh.queryBounds(
+      (minX, minY, minZ, maxX, maxY, maxZ) => {
+        const pMinX = nx >= 0 ? minX : maxX;
+        const pMinY = ny >= 0 ? minY : maxY;
+        const pMinZ = nz >= 0 ? minZ : maxZ;
+        const pMaxX = nx >= 0 ? maxX : minX;
+        const pMaxY = ny >= 0 ? maxY : minY;
+        const pMaxZ = nz >= 0 ? maxZ : minZ;
+        const dMin = nx * pMinX + ny * pMinY + nz * pMinZ + c;
+        const dMax = nx * pMaxX + ny * pMaxY + nz * pMaxZ + c;
+        return dMin <= GJK_EPS && dMax >= -GJK_EPS;
+      },
+      (i) => {
+        TriangleMesh.getTriangle(m, i, scratchTriA);
+        if (planeIntersectsTriangle(p, scratchTriA)) {
+          hit = true;
+          return false;
+        }
+        return true;
+      },
+    );
+    return hit;
   }
   const triCount = Math.floor(m.indices.length / 3);
   for (let i = 0; i < triCount; i++) {
@@ -313,6 +372,22 @@ export function triangleMeshIntersectsTriangle(
 ): boolean {
   if (TriangleMesh.isEmpty(m)) {
     return false;
+  }
+  if (m.bvh && !m.bvh.isEmpty()) {
+    const triBox = Triangle3D.getBounds(tri, scratchBoxB);
+    let hit = false;
+    m.bvh.queryAABB(triBox, (i) => {
+      TriangleMesh.getTriangle(m, i, scratchTriA);
+      if (gjkIntersects3DRaw(scratchTriA, Triangle3D.getSupport, tri, Triangle3D.getSupport)) {
+        hit = true;
+        return false;
+      }
+      return true;
+    });
+    if (hit) {
+      return true;
+    }
+    return TriangleMesh.containsPoint(m, tri.a);
   }
   const triCount = Math.floor(m.indices.length / 3);
   for (let i = 0; i < triCount; i++) {
@@ -346,6 +421,22 @@ export function triangleMeshIntersectsCapsule(
   if (TriangleMesh.isEmpty(m) || cap.radius < 0) {
     return false;
   }
+  if (m.bvh && !m.bvh.isEmpty()) {
+    const capBox = Capsule3D.getBounds(cap, scratchBoxB);
+    let hit = false;
+    m.bvh.queryAABB(capBox, (i) => {
+      TriangleMesh.getTriangle(m, i, scratchTriA);
+      if (gjkIntersects3DRaw(scratchTriA, Triangle3D.getSupport, cap, Capsule3D.getSupport)) {
+        hit = true;
+        return false;
+      }
+      return true;
+    });
+    if (hit) {
+      return true;
+    }
+    return TriangleMesh.containsPoint(m, cap.start);
+  }
   const triCount = Math.floor(m.indices.length / 3);
   for (let i = 0; i < triCount; i++) {
     TriangleMesh.getTriangle(m, i, scratchTriA);
@@ -375,6 +466,22 @@ export function triangleMeshIntersectsCylinder(
   if (TriangleMesh.isEmpty(m) || cyl.radius < 0 || cyl.height < 0) {
     return false;
   }
+  if (m.bvh && !m.bvh.isEmpty()) {
+    const cylBox = Cylinder.getBounds(cyl, scratchBoxB);
+    let hit = false;
+    m.bvh.queryAABB(cylBox, (i) => {
+      TriangleMesh.getTriangle(m, i, scratchTriA);
+      if (gjkIntersects3DRaw(scratchTriA, Triangle3D.getSupport, cyl, Cylinder.getSupport)) {
+        hit = true;
+        return false;
+      }
+      return true;
+    });
+    if (hit) {
+      return true;
+    }
+    return TriangleMesh.containsPoint(m, cyl.center);
+  }
   const triCount = Math.floor(m.indices.length / 3);
   for (let i = 0; i < triCount; i++) {
     TriangleMesh.getTriangle(m, i, scratchTriA);
@@ -389,6 +496,22 @@ export function triangleMeshIntersectsCylinder(
 export function triangleMeshIntersectsCone(m: ReadonlyTriangleMesh, cone: ReadonlyCone): boolean {
   if (TriangleMesh.isEmpty(m) || cone.radius < 0 || cone.height < 0) {
     return false;
+  }
+  if (m.bvh && !m.bvh.isEmpty()) {
+    const coneBox = Cone.getBounds(cone, scratchBoxB);
+    let hit = false;
+    m.bvh.queryAABB(coneBox, (i) => {
+      TriangleMesh.getTriangle(m, i, scratchTriA);
+      if (gjkIntersects3DRaw(scratchTriA, Triangle3D.getSupport, cone, Cone.getSupport)) {
+        hit = true;
+        return false;
+      }
+      return true;
+    });
+    if (hit) {
+      return true;
+    }
+    return TriangleMesh.containsPoint(m, cone.apex);
   }
   const triCount = Math.floor(m.indices.length / 3);
   for (let i = 0; i < triCount; i++) {
@@ -416,6 +539,21 @@ export function triangleMeshIntersectsFrustum(
   if (corners === null) {
     return false;
   }
+  if (m.bvh && !m.bvh.isEmpty()) {
+    let hit = false;
+    m.bvh.queryFrustum(f, (i) => {
+      TriangleMesh.getTriangle(m, i, scratchTriA);
+      if (gjkIntersects3DRaw(scratchTriA, Triangle3D.getSupport, corners, pointCloudSupport3D)) {
+        hit = true;
+        return false;
+      }
+      return true;
+    });
+    if (hit) {
+      return true;
+    }
+    return TriangleMesh.containsPoint(m, corners[0]);
+  }
   const triCount = Math.floor(m.indices.length / 3);
   for (let i = 0; i < triCount; i++) {
     TriangleMesh.getTriangle(m, i, scratchTriA);
@@ -439,11 +577,26 @@ export function triangleMeshIntersectsConvexMesh(
   if (!aabbIntersectsAABB(boxA, boxB)) {
     return false;
   }
-  const triCount = Math.floor(m.indices.length / 3);
-  for (let i = 0; i < triCount; i++) {
-    TriangleMesh.getTriangle(m, i, scratchTriA);
-    if (gjkIntersects3DRaw(scratchTriA, Triangle3D.getSupport, cm, ConvexMesh.getSupport)) {
+  if (m.bvh && !m.bvh.isEmpty()) {
+    let hit = false;
+    m.bvh.queryAABB(boxB, (i) => {
+      TriangleMesh.getTriangle(m, i, scratchTriA);
+      if (gjkIntersects3DRaw(scratchTriA, Triangle3D.getSupport, cm, ConvexMesh.getSupport)) {
+        hit = true;
+        return false;
+      }
       return true;
+    });
+    if (hit) {
+      return true;
+    }
+  } else {
+    const triCount = Math.floor(m.indices.length / 3);
+    for (let i = 0; i < triCount; i++) {
+      TriangleMesh.getTriangle(m, i, scratchTriA);
+      if (gjkIntersects3DRaw(scratchTriA, Triangle3D.getSupport, cm, ConvexMesh.getSupport)) {
+        return true;
+      }
     }
   }
   // Check full enclosure in both directions (cm inside m, or any component of m inside cm)
@@ -474,16 +627,76 @@ export function triangleMeshIntersectsTriangleMesh(
   if (!aabbIntersectsAABB(boxA, boxB)) {
     return false;
   }
-  const triCountA = Math.floor(a.indices.length / 3);
-  const triCountB = Math.floor(b.indices.length / 3);
-  for (let i = 0; i < triCountA; i++) {
-    TriangleMesh.getTriangle(a, i, scratchTriA);
-    for (let j = 0; j < triCountB; j++) {
+  const hasBvhA = Boolean(a.bvh && !a.bvh.isEmpty());
+  const hasBvhB = Boolean(b.bvh && !b.bvh.isEmpty());
+  if (hasBvhA && hasBvhB) {
+    let hit = false;
+    a.bvh!.queryBVH(b.bvh!, (i, j) => {
+      TriangleMesh.getTriangle(a, i, scratchTriA);
       TriangleMesh.getTriangle(b, j, scratchTriB);
       if (
         gjkIntersects3DRaw(scratchTriA, Triangle3D.getSupport, scratchTriB, Triangle3D.getSupport)
       ) {
+        hit = true;
+        return false;
+      }
+      return true;
+    });
+    if (hit) {
+      return true;
+    }
+  } else if (hasBvhA) {
+    const triCountB = Math.floor(b.indices.length / 3);
+    let hit = false;
+    for (let j = 0; j < triCountB; j++) {
+      TriangleMesh.getTriangle(b, j, scratchTriB);
+      Triangle3D.getBounds(scratchTriB, scratchBoxB);
+      a.bvh!.queryAABB(scratchBoxB, (i) => {
+        TriangleMesh.getTriangle(a, i, scratchTriA);
+        if (
+          gjkIntersects3DRaw(scratchTriA, Triangle3D.getSupport, scratchTriB, Triangle3D.getSupport)
+        ) {
+          hit = true;
+          return false;
+        }
         return true;
+      });
+      if (hit) {
+        return true;
+      }
+    }
+  } else if (hasBvhB) {
+    const triCountA = Math.floor(a.indices.length / 3);
+    let hit = false;
+    for (let i = 0; i < triCountA; i++) {
+      TriangleMesh.getTriangle(a, i, scratchTriA);
+      Triangle3D.getBounds(scratchTriA, scratchBoxA);
+      b.bvh!.queryAABB(scratchBoxA, (j) => {
+        TriangleMesh.getTriangle(b, j, scratchTriB);
+        if (
+          gjkIntersects3DRaw(scratchTriA, Triangle3D.getSupport, scratchTriB, Triangle3D.getSupport)
+        ) {
+          hit = true;
+          return false;
+        }
+        return true;
+      });
+      if (hit) {
+        return true;
+      }
+    }
+  } else {
+    const triCountA = Math.floor(a.indices.length / 3);
+    const triCountB = Math.floor(b.indices.length / 3);
+    for (let i = 0; i < triCountA; i++) {
+      TriangleMesh.getTriangle(a, i, scratchTriA);
+      for (let j = 0; j < triCountB; j++) {
+        TriangleMesh.getTriangle(b, j, scratchTriB);
+        if (
+          gjkIntersects3DRaw(scratchTriA, Triangle3D.getSupport, scratchTriB, Triangle3D.getSupport)
+        ) {
+          return true;
+        }
       }
     }
   }

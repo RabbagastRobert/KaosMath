@@ -23,6 +23,7 @@ import { Triangle3D } from "../../geometry/3d/Triangle3D.js";
 import { TriangleMesh } from "../../geometry/3d/TriangleMesh.js";
 import { Quat } from "../../linear/Quat.js";
 import { Vec3 } from "../../linear/Vec3.js";
+import { BVHRayHit } from "../../spatial/types.js";
 import { EPSILON, orientedCapsule3DToCapsule, rayCylinderInterval } from "./_helpers.js";
 import { obbContainsPoint } from "./obb.js";
 import { aabbContainsPoint, cylinderContainsPoint, sphereContainsPoint } from "./primitives.js";
@@ -103,6 +104,7 @@ const scratchInvQ = /* @__PURE__ */ new Quat();
 const scratchBounds = /* @__PURE__ */ new AABB3D();
 const scratchTri = /* @__PURE__ */ new Triangle3D();
 const scratchHit = /* @__PURE__ */ new RayHit3D();
+const scratchBvhRayHit = /* @__PURE__ */ new BVHRayHit();
 const scratchRay3D = {
   origin: /* @__PURE__ */ new Vec3(),
   direction: /* @__PURE__ */ new Vec3(),
@@ -758,6 +760,43 @@ function linearCastTriangleMesh3D(
   const count = TriangleMesh.triangleCount(mesh);
   let bestT = maxT;
   let bestIdx = -1;
+
+  if (mesh.bvh && !mesh.bvh.isEmpty()) {
+    mesh.bvh.raycastLinear(
+      ox,
+      oy,
+      oz,
+      dx,
+      dy,
+      dz,
+      maxT,
+      (triIdx, curBestT) => {
+        TriangleMesh.getTriangle(mesh, triIdx, scratchTri);
+        const hit = linearCastTriangle3D(
+          ox,
+          oy,
+          oz,
+          dx,
+          dy,
+          dz,
+          curBestT,
+          scratchTri,
+          backfaceCulling,
+          scratchHit,
+        );
+        if (hit && hit.t <= bestT && (bestIdx < 0 || hit.t < bestT)) {
+          bestT = hit.t;
+          bestIdx = triIdx;
+          out.copy(hit);
+          out.triangleIndex = triIdx;
+          return hit.t;
+        }
+        return -1;
+      },
+      scratchBvhRayHit,
+    );
+    return bestIdx >= 0 ? out : null;
+  }
 
   for (let i = 0; i < count; i++) {
     TriangleMesh.getTriangle(mesh, i, scratchTri);

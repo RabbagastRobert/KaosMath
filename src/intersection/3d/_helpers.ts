@@ -20,6 +20,7 @@ import { ConvexMesh } from "../../geometry/3d/ConvexMesh.js";
 import { Frustum } from "../../geometry/3d/Frustum.js";
 import { Plane } from "../../geometry/3d/Plane.js";
 import { Vec3 } from "../../linear/Vec3.js";
+import { BVHRayHit } from "../../spatial/types.js";
 import {
   aabbContainsPoint,
   aabbIntersectsAABB,
@@ -54,6 +55,7 @@ export const discardVec3 = /* @__PURE__ */ new Vec3();
 const scratchCorner = /* @__PURE__ */ new Vec3();
 const scratchOrientedCap = /* @__PURE__ */ new Capsule3D();
 const scratchObbLocalBox = /* @__PURE__ */ new AABB3D();
+const scratchBvhRayHit = /* @__PURE__ */ new BVHRayHit();
 
 /** Tests all 8 corners of `obb` against `containsPoint(shape, corner)` without allocating a corner array. */
 export function obbAllCornersContain<T>(
@@ -1518,6 +1520,80 @@ export function linearIntersectMesh3D(
   const idx = m.indices;
   let bestT = Infinity;
   let hit = false;
+
+  if (tMin === 0 && m.bvh && !m.bvh.isEmpty()) {
+    const searchMaxT = tMax === Infinity ? Infinity : tMax + GJK_EPS;
+    m.bvh.raycastLinear(
+      ox,
+      oy,
+      oz,
+      dx,
+      dy,
+      dz,
+      searchMaxT,
+      (triIdx, curBestT) => {
+        const base = triIdx * 3;
+        const i0 = idx[base];
+        const i1 = idx[base + 1];
+        const i2 = idx[base + 2];
+        if (i0 >= vCount || i1 >= vCount || i2 >= vCount) {
+          return -1;
+        }
+        const o0 = i0 * 3;
+        const o1 = i1 * 3;
+        const o2 = i2 * 3;
+        const ax = pos[o0];
+        const ay = pos[o0 + 1];
+        const az = pos[o0 + 2];
+
+        const e1x = pos[o1] - ax;
+        const e1y = pos[o1 + 1] - ay;
+        const e1z = pos[o1 + 2] - az;
+        const e2x = pos[o2] - ax;
+        const e2y = pos[o2 + 1] - ay;
+        const e2z = pos[o2 + 2] - az;
+
+        const px = dy * e2z - dz * e2y;
+        const py = dz * e2x - dx * e2z;
+        const pz = dx * e2y - dy * e2x;
+        const det = e1x * px + e1y * py + e1z * pz;
+        if (Math.abs(det) <= EPSILON) {
+          return -1;
+        }
+
+        const invDet = 1 / det;
+        const tx = ox - ax;
+        const ty = oy - ay;
+        const tz = oz - az;
+        const u = (tx * px + ty * py + tz * pz) * invDet;
+        if (u < -GJK_EPS || u > 1 + GJK_EPS) {
+          return -1;
+        }
+
+        const qx = ty * e1z - tz * e1y;
+        const qy = tz * e1x - tx * e1z;
+        const qz = tx * e1y - ty * e1x;
+        const v = (dx * qx + dy * qy + dz * qz) * invDet;
+        if (v < -GJK_EPS || u + v > 1 + GJK_EPS) {
+          return -1;
+        }
+
+        const t = (e2x * qx + e2y * qy + e2z * qz) * invDet;
+        if (t >= -GJK_EPS && t <= curBestT && t < bestT) {
+          bestT = t;
+          hit = true;
+          return t < 0 ? 0 : t;
+        }
+        return -1;
+      },
+      scratchBvhRayHit,
+    );
+    if (!hit) {
+      return null;
+    }
+    const clampedT = Math.max(tMin, Math.min(tMax, bestT));
+    return out.set(ox + dx * clampedT, oy + dy * clampedT, oz + dz * clampedT);
+  }
 
   for (let i = 0; i < triCount; i++) {
     const base = i * 3;

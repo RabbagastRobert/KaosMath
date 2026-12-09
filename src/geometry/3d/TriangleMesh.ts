@@ -25,9 +25,13 @@ import type { ReadonlySphere } from "./Sphere.js";
 import type { ReadonlyTriangle3D } from "./Triangle3D.js";
 import { Triangle3D } from "./Triangle3D.js";
 import { EPSILON } from "../../core/scalar.js";
+import type { BVHBuildOptions } from "../../spatial/types.js";
+import { BVH3D } from "../../spatial/BVH3D.js";
+import { BVHClosestHit } from "../../spatial/types.js";
 
 const scratchClosestTmp = /* @__PURE__ */ new Vec3();
 const scratchSignedDistClosest = /* @__PURE__ */ new Vec3();
+const scratchBvhClosest = /* @__PURE__ */ new BVHClosestHit();
 
 /**
  * A mutable indexed 3D triangle mesh-like object backed by tightly packed TypedArrays:
@@ -45,6 +49,8 @@ export interface TriangleMeshLike {
 export interface ReadonlyTriangleMesh {
   readonly positions: Float32Array;
   readonly indices: Uint32Array;
+  /** Optional prebuilt static BVH for accelerating spatial, closest-point, and raycast queries. */
+  readonly bvh?: BVH3D | null;
 }
 
 const GEOM_EPS = 1e-12;
@@ -168,6 +174,8 @@ export class TriangleMesh implements TriangleMeshLike {
   /** Tightly packed triangle vertex indices `[i0, i1, i2, ...]`. */
   indices: Uint32Array;
 
+  private bvhCache: BVH3D | null = null;
+
   //////// Constructor
 
   /**
@@ -234,6 +242,7 @@ export class TriangleMesh implements TriangleMeshLike {
         this.indices[i] = i;
       }
     }
+    this.bvhCache = null;
     return this;
   }
 
@@ -272,6 +281,7 @@ export class TriangleMesh implements TriangleMeshLike {
         this.indices[i] = i;
       }
     }
+    this.bvhCache = null;
     return this;
   }
 
@@ -311,6 +321,7 @@ export class TriangleMesh implements TriangleMeshLike {
 
     this.positions = nextPos;
     this.indices = nextIdx;
+    this.bvhCache = null;
     return this;
   }
 
@@ -331,6 +342,7 @@ export class TriangleMesh implements TriangleMeshLike {
       this.positions[o] = v.x;
       this.positions[o + 1] = v.y;
       this.positions[o + 2] = v.z;
+      this.bvhCache = null;
     }
     return this;
   }
@@ -339,6 +351,7 @@ export class TriangleMesh implements TriangleMeshLike {
   clear(): this {
     this.positions = new Float32Array(0);
     this.indices = new Uint32Array(0);
+    this.bvhCache = null;
     return this;
   }
 
@@ -387,6 +400,7 @@ export class TriangleMesh implements TriangleMeshLike {
     for (let i = 0; i < iLen; i++) {
       this.indices[i] = array[idxStart + i];
     }
+    this.bvhCache = null;
     return this;
   }
 
@@ -442,6 +456,7 @@ export class TriangleMesh implements TriangleMeshLike {
       this.indices[io + 1] = io + 1;
       this.indices[io + 2] = io + 2;
     }
+    this.bvhCache = null;
     return this;
   }
 
@@ -450,6 +465,7 @@ export class TriangleMesh implements TriangleMeshLike {
     const raw = computeConvexHull3D(points);
     this.positions = raw.positions;
     this.indices = raw.indices;
+    this.bvhCache = null;
     return this;
   }
 
@@ -458,6 +474,7 @@ export class TriangleMesh implements TriangleMeshLike {
     const raw = computeConvexHull3DPositions(positions, vertexCount, offset);
     this.positions = raw.positions;
     this.indices = raw.indices;
+    this.bvhCache = null;
     return this;
   }
 
@@ -466,6 +483,7 @@ export class TriangleMesh implements TriangleMeshLike {
     const raw = buildBoxMesh(box);
     this.positions = raw.positions;
     this.indices = raw.indices;
+    this.bvhCache = null;
     return this;
   }
 
@@ -474,6 +492,7 @@ export class TriangleMesh implements TriangleMeshLike {
     const raw = buildOBBMesh(obb);
     this.positions = raw.positions;
     this.indices = raw.indices;
+    this.bvhCache = null;
     return this;
   }
 
@@ -485,6 +504,7 @@ export class TriangleMesh implements TriangleMeshLike {
     const raw = buildFrustumMesh(frustum, maxFarDistance);
     this.positions = raw.positions;
     this.indices = raw.indices;
+    this.bvhCache = null;
     return this;
   }
 
@@ -493,6 +513,7 @@ export class TriangleMesh implements TriangleMeshLike {
     const raw = buildSphereMesh(sphere, widthSegments, heightSegments);
     this.positions = raw.positions;
     this.indices = raw.indices;
+    this.bvhCache = null;
     return this;
   }
 
@@ -501,6 +522,7 @@ export class TriangleMesh implements TriangleMeshLike {
     const raw = buildCylinderMesh(cylinder, radialSegments);
     this.positions = raw.positions;
     this.indices = raw.indices;
+    this.bvhCache = null;
     return this;
   }
 
@@ -509,6 +531,7 @@ export class TriangleMesh implements TriangleMeshLike {
     const raw = buildConeMesh(cone, radialSegments);
     this.positions = raw.positions;
     this.indices = raw.indices;
+    this.bvhCache = null;
     return this;
   }
 
@@ -720,6 +743,49 @@ export class TriangleMesh implements TriangleMeshLike {
 
     this.positions = new Float32Array(newCoords);
     this.indices = new Uint32Array(newIndicesArr);
+    this.bvhCache = null;
+    return this;
+  }
+
+  //////// Optional BVH acceleration
+
+  /** Cached static `BVH3D` acceleration structure, or `null` if not yet built / invalidated. */
+  get bvh(): BVH3D | null {
+    return this.bvhCache;
+  }
+
+  /** Returns `true` if this mesh currently has a cached `BVH3D` acceleration structure. */
+  hasBVH(): boolean {
+    return this.bvhCache !== null;
+  }
+
+  /**
+   * Builds (or rebuilds) and caches a static `BVH3D` over this mesh's triangles to accelerate
+   * raycasts, closest-point/distance queries, and 3D mesh intersection tests.
+   *
+   * Automatically invalidated when geometry is mutated via mesh methods. If you mutate
+   * `positions` in place directly, call `refitBVH()` or `buildBVH()` to synchronize.
+   */
+  buildBVH(options?: BVHBuildOptions): BVH3D {
+    this.bvhCache = BVH3D.fromTriangleMesh(this, options);
+    return this.bvhCache;
+  }
+
+  /**
+   * Refits the cached `BVH3D` bottom-up to the current vertex positions if topology is unchanged,
+   * or builds a new `BVH3D` if none exists or the triangle count changed.
+   */
+  refitBVH(options?: BVHBuildOptions): BVH3D {
+    if (this.bvhCache === null || this.bvhCache.primitiveCount !== this.triangleCount()) {
+      return this.buildBVH(options);
+    }
+    this.bvhCache.refitFromTriangleMesh(this);
+    return this.bvhCache;
+  }
+
+  /** Releases the cached `BVH3D` acceleration structure. */
+  clearBVH(): this {
+    this.bvhCache = null;
     return this;
   }
 
@@ -737,6 +803,7 @@ export class TriangleMesh implements TriangleMeshLike {
       pos[i + 1] += oy;
       pos[i + 2] += oz;
     }
+    this.bvhCache = null;
     return this;
   }
 
@@ -762,6 +829,7 @@ export class TriangleMesh implements TriangleMeshLike {
       pos[i + 1] = ry + qw * ty + (qz * tx - qx * tz) + py;
       pos[i + 2] = rz + qw * tz + (qx * ty - qy * tx) + pz;
     }
+    this.bvhCache = null;
     return this;
   }
 
@@ -783,6 +851,7 @@ export class TriangleMesh implements TriangleMeshLike {
     if (factor < 0) {
       this.flipWinding();
     }
+    this.bvhCache = null;
     return this;
   }
 
@@ -807,6 +876,7 @@ export class TriangleMesh implements TriangleMeshLike {
     if (sx * sy * sz < 0) {
       this.flipWinding();
     }
+    this.bvhCache = null;
     return this;
   }
 
@@ -841,6 +911,7 @@ export class TriangleMesh implements TriangleMeshLike {
     if (sx * sy * sz < 0) {
       this.flipWinding();
     }
+    this.bvhCache = null;
     return this;
   }
 
@@ -866,6 +937,7 @@ export class TriangleMesh implements TriangleMeshLike {
     if (det3 < 0) {
       this.flipWinding();
     }
+    this.bvhCache = null;
     return this;
   }
 
@@ -1668,7 +1740,45 @@ export class TriangleMesh implements TriangleMeshLike {
     const px = p.x;
     const py = p.y;
     const pz = p.z;
-    const tmp = { x: 0, y: 0, z: 0 };
+
+    if (m.bvh && !m.bvh.isEmpty()) {
+      const hit = m.bvh.closest(
+        p,
+        (triIdx) => {
+          const base = triIdx * 3;
+          const i0 = idx[base];
+          const i1 = idx[base + 1];
+          const i2 = idx[base + 2];
+          if (i0 >= vCount || i1 >= vCount || i2 >= vCount) {
+            return Infinity;
+          }
+          const o0 = i0 * 3;
+          const o1 = i1 * 3;
+          const o2 = i2 * 3;
+          return closestPointOnTriangle3DCoords(
+            px,
+            py,
+            pz,
+            pos[o0],
+            pos[o0 + 1],
+            pos[o0 + 2],
+            pos[o1],
+            pos[o1 + 1],
+            pos[o1 + 2],
+            pos[o2],
+            pos[o2 + 1],
+            pos[o2 + 2],
+            scratchClosestTmp,
+          );
+        },
+        SURFACE_EPS_SQ,
+        scratchBvhClosest,
+      );
+      if (hit !== null) {
+        return true;
+      }
+      return TriangleMesh.windingNumber(m, p) >= 0.5;
+    }
 
     for (let i = 0; i < triCount; i++) {
       const base = i * 3;
@@ -1694,7 +1804,7 @@ export class TriangleMesh implements TriangleMeshLike {
         pos[o2],
         pos[o2 + 1],
         pos[o2 + 2],
-        tmp,
+        scratchClosestTmp,
       );
       if (dSq <= SURFACE_EPS_SQ) {
         return true;
@@ -1731,6 +1841,53 @@ export class TriangleMesh implements TriangleMeshLike {
           bestZ = pos[o + 2];
         }
       }
+      return out.set(bestX, bestY, bestZ);
+    }
+
+    if (m.bvh && !m.bvh.isEmpty()) {
+      let bestDistSq = Infinity;
+      let bestX = 0;
+      let bestY = 0;
+      let bestZ = 0;
+      m.bvh.closest(
+        p,
+        (triIdx) => {
+          const base = triIdx * 3;
+          const i0 = idx[base];
+          const i1 = idx[base + 1];
+          const i2 = idx[base + 2];
+          if (i0 >= vCount || i1 >= vCount || i2 >= vCount) {
+            return Infinity;
+          }
+          const o0 = i0 * 3;
+          const o1 = i1 * 3;
+          const o2 = i2 * 3;
+          const dSq = closestPointOnTriangle3DCoords(
+            p.x,
+            p.y,
+            p.z,
+            pos[o0],
+            pos[o0 + 1],
+            pos[o0 + 2],
+            pos[o1],
+            pos[o1 + 1],
+            pos[o1 + 2],
+            pos[o2],
+            pos[o2 + 1],
+            pos[o2 + 2],
+            scratchClosestTmp,
+          );
+          if (dSq < bestDistSq) {
+            bestDistSq = dSq;
+            bestX = scratchClosestTmp.x;
+            bestY = scratchClosestTmp.y;
+            bestZ = scratchClosestTmp.z;
+          }
+          return dSq;
+        },
+        Infinity,
+        scratchBvhClosest,
+      );
       return out.set(bestX, bestY, bestZ);
     }
 
