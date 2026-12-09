@@ -6,3 +6,4 @@ export * from "./orientedCapsule.js";
 export * from "./bezier.js";
 export * from "./convexMesh.js";
 export * from "./triangleMesh.js";
+export * from "./gjk.js";
