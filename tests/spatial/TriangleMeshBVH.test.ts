@@ -6,18 +6,15 @@ import {
   ConvexMesh,
   Cylinder,
   Frustum,
-  Intersect3D,
-  Mat4,
   OBB3D,
   Plane,
-  Quat,
   Ray3D,
   Segment3D,
   Sphere,
   Triangle3D,
   TriangleMesh,
-  Vec3,
-} from "../../src/index.js";
+} from "../../src/geometry/3d/index.js";
+import { Intersect3D, Mat4, Quat, Vec3 } from "../../src/index.js";
 
 describe("TriangleMesh opt-in BVH3D acceleration", () => {
   it("manages lazy build, refit, clear, and automatic invalidation on mutation", () => {

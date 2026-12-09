@@ -1,16 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  AABB2D,
-  BVH2D,
-  BVHClosestHit,
-  BVHRayHit,
-  Circle,
-  Ray2D,
-  Segment2D,
-  Triangle2D,
-  Vec2,
-  Intersect2D,
-} from "../../src/index.js";
+import { AABB2D, Circle, Ray2D, Segment2D, Triangle2D } from "../../src/geometry/2d/index.js";
+import { BVH2D, BVHClosestHit, BVHRayHit, Intersect2D, Vec2 } from "../../src/index.js";
 
 function makeGridBoxes(cols: number, rows: number, spacing = 3, size = 1): AABB2D[] {
   const boxes: AABB2D[] = [];

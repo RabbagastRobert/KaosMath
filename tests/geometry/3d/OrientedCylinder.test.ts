@@ -1,14 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  Cylinder,
-  Intersect3D,
-  Mat4,
-  OrientedCylinder,
-  Quat,
-  Sphere,
-  Transform3D,
-  Vec3,
-} from "../../../src/index.js";
+import { Cylinder, OrientedCylinder, Sphere } from "../../../src/geometry/3d/index.js";
+import { Intersect3D, Mat4, Quat, Transform3D, Vec3 } from "../../../src/index.js";
 
 describe("OrientedCylinder", () => {
   it("constructs defaults, constants, fromCylinder, and STRIDE/array/SoA interop", () => {

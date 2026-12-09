@@ -1,19 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
   AABB3D,
-  BVH3D,
-  BVHClosestHit,
-  BVHRayHit,
   Frustum,
-  Intersect3D,
-  Mat4,
   Ray3D,
   Segment3D,
   Sphere,
   Triangle3D,
   TriangleMesh,
-  Vec3,
-} from "../../src/index.js";
+} from "../../src/geometry/3d/index.js";
+import { BVH3D, BVHClosestHit, BVHRayHit, Intersect3D, Mat4, Vec3 } from "../../src/index.js";
 
 function makeGridBoxes3D(nx: number, ny: number, nz: number, spacing = 3, size = 1): AABB3D[] {
   const boxes: AABB3D[] = [];

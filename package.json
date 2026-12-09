@@ -21,6 +21,10 @@
       "types": "./dist/curves/index.d.ts",
       "import": "./dist/curves/index.js"
     },
+    "./geometry": {
+      "types": "./dist/geometry/index.d.ts",
+      "import": "./dist/geometry/index.js"
+    },
     "./geometry/2d": {
       "types": "./dist/geometry/2d/index.d.ts",
       "import": "./dist/geometry/2d/index.js"

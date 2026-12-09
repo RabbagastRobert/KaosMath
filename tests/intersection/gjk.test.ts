@@ -1,26 +1,24 @@
 import { describe, expect, it } from "vitest";
 import {
   AABB2D,
-  AABB3D,
   Capsule2D,
-  Capsule3D,
   Circle,
+  Ellipse,
+  OBB2D,
+  Polygon,
+  Triangle2D,
+} from "../../src/geometry/2d/index.js";
+import {
+  AABB3D,
+  Capsule3D,
   Cone,
   ConvexMesh,
   Cylinder,
-  Ellipse,
-  Intersect2D,
-  Intersect3D,
-  OBB2D,
   OBB3D,
-  Polygon,
-  Quat,
   Sphere,
-  Triangle2D,
   Triangle3D,
-  Vec2,
-  Vec3,
-} from "../../src/index.js";
+} from "../../src/geometry/3d/index.js";
+import { Intersect2D, Intersect3D, Quat, Vec2, Vec3 } from "../../src/index.js";
 
 const customCircleSupport2D: Intersect2D.SupportFn2D = (dir, out) => {
   const len = Math.hypot(dir.x, dir.y);

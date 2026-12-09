@@ -4,14 +4,13 @@ import {
   Capsule2D,
   Circle,
   Ellipse,
-  Intersect2D,
   OBB2D,
   OrientedCapsule2D,
   Polygon,
   Segment2D,
   Triangle2D,
-  Vec2,
-} from "../../src/index.js";
+} from "../../src/geometry/2d/index.js";
+import { Intersect2D, Vec2 } from "../../src/index.js";
 
 describe("Intersect2D missing pairs and segmentIntersect*", () => {
   it("supports capsuleIntersectsTriangle, capsuleIntersectsPolygon, and triangleIntersectsPolygon", () => {

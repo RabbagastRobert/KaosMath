@@ -6,20 +6,17 @@ import {
   ConvexMesh,
   Cylinder,
   Frustum,
-  Intersect3D,
-  Mat4,
   OBB3D,
   OrientedCapsule3D,
   OrientedCylinder,
   Plane,
-  Quat,
   Ray3D,
   Segment3D,
   Sphere,
   Triangle3D,
   TriangleMesh,
-  Vec3,
-} from "../../src/index.js";
+} from "../../src/geometry/3d/index.js";
+import { Intersect3D, Mat4, Quat, Vec3 } from "../../src/index.js";
 
 describe("Intersect3D RayHit3D raycast* and segmentcast*", () => {
   it("computes t, point, normal, frontFace, and inside-solid t=0 hits for primitives and solids", () => {

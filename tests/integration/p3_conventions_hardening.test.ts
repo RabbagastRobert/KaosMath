@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import * as GeometryBarrel from "../../src/geometry/index.js";
 import * as KaosMath from "../../src/index.js";
 
 const {
@@ -11,6 +12,15 @@ const {
   Quat,
   Transform2D,
   Transform3D,
+  Bezier2D,
+  Bezier3D,
+  Geometry2D,
+  Geometry3D,
+  Intersect2D,
+  Intersect3D,
+} = KaosMath;
+
+const {
   AABB2D,
   Circle,
   OBB2D,
@@ -21,7 +31,9 @@ const {
   Triangle2D,
   Segment2D,
   Ray2D,
-  Bezier2D,
+} = Geometry2D;
+
+const {
   AABB3D,
   Sphere,
   OBB3D,
@@ -34,15 +46,16 @@ const {
   Triangle3D,
   Segment3D,
   Ray3D,
-  Bezier3D,
   TriangleMesh,
   ConvexMesh,
-  Intersect2D,
-  Intersect3D,
-} = KaosMath;
+} = Geometry3D;
 
 describe("P3 Convention Harmonization & Test Hardening", () => {
   it("exports all public modules from root barrel and shares EPSILON", () => {
+    expect(GeometryBarrel.Geometry2D).toBe(Geometry2D);
+    expect(GeometryBarrel.Geometry3D).toBe(Geometry3D);
+    expect("AABB2D" in KaosMath).toBe(false);
+    expect("AABB3D" in KaosMath).toBe(false);
     expect(Vec2.EPSILON).toBe(EPSILON);
     expect(Vec3.EPSILON).toBe(EPSILON);
     expect(Mat4.EPSILON).toBe(EPSILON);

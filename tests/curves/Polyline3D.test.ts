@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { AABB3D, Mat4, Polyline3D, Quat, Transform3D, Vec3 } from "../../src/index.js";
+import { AABB3D } from "../../src/geometry/3d/index.js";
+import { Mat4, Polyline3D, Quat, Transform3D, Vec3 } from "../../src/index.js";
 
 describe("Polyline3D", () => {
   it("handles empty, single-point, mutators, serialization, and equality", () => {

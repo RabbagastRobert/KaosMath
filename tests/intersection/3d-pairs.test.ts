@@ -1,27 +1,23 @@
 import { describe, expect, it } from "vitest";
 import {
   AABB3D,
-  Bezier3D,
   Capsule3D,
   Cone,
   ConvexMesh,
   Cylinder,
   Frustum,
-  Intersect3D,
   Line3D,
-  Mat4,
   OBB3D,
   OrientedCapsule3D,
   OrientedCylinder,
   Plane,
-  Quat,
   Ray3D,
   Segment3D,
   Sphere,
   Triangle3D,
   TriangleMesh,
-  Vec3,
-} from "../../src/index.js";
+} from "../../src/geometry/3d/index.js";
+import { Bezier3D, Intersect3D, Mat4, Quat, Vec3 } from "../../src/index.js";
 
 describe("Intersect3D missing pairs, OrientedCylinder, and exact Frustum", () => {
   it("supports all 10 new Cone pairs and segmentIntersectCone", () => {

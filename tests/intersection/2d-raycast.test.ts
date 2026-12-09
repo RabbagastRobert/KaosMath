@@ -1,11 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   AABB2D,
-  Bezier2D,
   Capsule2D,
   Circle,
   Ellipse,
-  Intersect2D,
   Line2D,
   OBB2D,
   OrientedCapsule2D,
@@ -13,8 +11,8 @@ import {
   Ray2D,
   Segment2D,
   Triangle2D,
-  Vec2,
-} from "../../src/index.js";
+} from "../../src/geometry/2d/index.js";
+import { Bezier2D, Intersect2D, Vec2 } from "../../src/index.js";
 
 describe("Intersect2D RayHit2D raycast* and segmentcast*", () => {
   it("computes t, point, normal, frontFace, and inside-solid t=0 hits for solids", () => {
