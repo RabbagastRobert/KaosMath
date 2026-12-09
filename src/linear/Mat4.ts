@@ -2673,7 +2673,7 @@ export class Mat4 implements Mat4Like {
     const b11 = a22 * a33 - a32 * a23;
 
     const det = b00 * b11 - b01 * b10 + b02 * b09 + b03 * b08 - b04 * b07 + b05 * b06;
-    if (det === 0) {
+    if (!(Math.abs(det) > 1e-30) || !Number.isFinite(det)) {
       return out.zero();
     }
 

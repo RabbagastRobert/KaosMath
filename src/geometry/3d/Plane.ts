@@ -318,7 +318,7 @@ export class Plane implements PlaneLike {
     const c02 = m.m10 * m.m21 - m.m11 * m.m20;
 
     const det = m.m00 * c00 + m.m01 * c01 + m.m02 * c02;
-    if (det === 0) {
+    if (!(Math.abs(det) > 1e-30) || !Number.isFinite(det)) {
       return this;
     }
 

@@ -615,7 +615,7 @@ export class Mat2 implements Mat2Like {
     const a01 = a.m01;
     const a11 = a.m11;
     const det = a00 * a11 - a01 * a10;
-    if (det === 0) {
+    if (!(Math.abs(det) > 1e-30) || !Number.isFinite(det)) {
       out.m00 = 0;
       out.m10 = 0;
       out.m01 = 0;

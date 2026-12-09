@@ -1567,7 +1567,7 @@ export class Mat3 implements Mat3Like {
     const b20 = a10 * a21 - a11 * a20;
 
     const det = a00 * b00 + a01 * b10 + a02 * b20;
-    if (det === 0) {
+    if (!(Math.abs(det) > 1e-30) || !Number.isFinite(det)) {
       return out.zero();
     }
 
