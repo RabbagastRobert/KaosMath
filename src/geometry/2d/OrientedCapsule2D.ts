@@ -968,9 +968,24 @@ export class OrientedCapsule2D implements OrientedCapsule2DLike {
     return Math.max(0, OrientedCapsule2D.signedDistanceToPoint(c, p));
   }
 
-  /** Returns the squared Euclidean distance from `c` to `p`. */
+  /** Returns the squared Euclidean distance from `c` to `p` (`0` inside, `Infinity` if empty). */
   static distanceToPointSq(c: ReadonlyOrientedCapsule2D, p: ReadonlyVec2): number {
-    const d = OrientedCapsule2D.distanceToPoint(c, p);
+    if (c.radius < 0 || c.halfHeight < 0) {
+      return Infinity;
+    }
+    const dx = p.x - c.center.x;
+    const dy = p.y - c.center.y;
+    const cos = Math.cos(c.rotation);
+    const sin = Math.sin(c.rotation);
+    const lx = dx * cos + dy * sin;
+    const ly = -dx * sin + dy * cos;
+    const cy = Math.max(-c.halfHeight, Math.min(c.halfHeight, ly));
+    const py = ly - cy;
+    const distSq = lx * lx + py * py;
+    if (distSq <= c.radius * c.radius) {
+      return 0;
+    }
+    const d = Math.sqrt(distSq) - c.radius;
     return d * d;
   }
 

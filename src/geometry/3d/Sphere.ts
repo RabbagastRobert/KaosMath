@@ -732,9 +732,19 @@ export class Sphere implements SphereLike {
     return Math.max(0, Math.hypot(p.x - s.center.x, p.y - s.center.y, p.z - s.center.z) - s.radius);
   }
 
-  /** Returns the squared Euclidean distance from `s` to `p`. */
+  /** Returns the squared Euclidean distance from `s` to `p` (`0` inside, `Infinity` if empty). */
   static distanceToPointSq(s: ReadonlySphere, p: ReadonlyVec3): number {
-    const d = Sphere.distanceToPoint(s, p);
+    if (s.radius < 0) {
+      return Infinity;
+    }
+    const dx = p.x - s.center.x;
+    const dy = p.y - s.center.y;
+    const dz = p.z - s.center.z;
+    const distSq = dx * dx + dy * dy + dz * dz;
+    if (distSq <= s.radius * s.radius) {
+      return 0;
+    }
+    const d = Math.sqrt(distSq) - s.radius;
     return d * d;
   }
 

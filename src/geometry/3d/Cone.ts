@@ -924,10 +924,45 @@ export class Cone implements ConeLike {
     return Math.max(0, Cone.signedDistanceToPoint(c, p));
   }
 
-  /** Returns the squared Euclidean distance from `c` to `p`. */
+  /** Returns the squared Euclidean distance from `c` to `p` (`0` inside, `Infinity` if empty). */
   static distanceToPointSq(c: ReadonlyCone, p: ReadonlyVec3): number {
-    const d = Cone.distanceToPoint(c, p);
-    return d * d;
+    if (c.height < 0 || c.radius < 0) {
+      return Infinity;
+    }
+    const dLen = Math.hypot(c.direction.x, c.direction.y, c.direction.z);
+    const dInv = dLen > 0 ? 1 / dLen : 0;
+    const dx = dLen > 0 ? c.direction.x * dInv : 0;
+    const dy = dLen > 0 ? c.direction.y * dInv : -1;
+    const dz = dLen > 0 ? c.direction.z * dInv : 0;
+    const vx = p.x - c.apex.x;
+    const vy = p.y - c.apex.y;
+    const vz = p.z - c.apex.z;
+
+    const h = vx * dx + vy * dy + vz * dz;
+    const rx = vx - h * dx;
+    const ry = vy - h * dy;
+    const rz = vz - h * dz;
+    const rSq = rx * rx + ry * ry + rz * rz;
+
+    const H = c.height;
+    const R = c.radius;
+    if (H > 0 ? h >= 0 && h <= H && rSq * H * H <= R * R * h * h : h === 0 && rSq <= R * R) {
+      return 0;
+    }
+
+    const r = Math.sqrt(rSq);
+    const slantSq = R * R + H * H;
+    const tSlant = slantSq > 0 ? Math.max(0, Math.min(1, (r * R + h * H) / slantSq)) : 0;
+    const aR = r - R * tSlant;
+    const aH = h - H * tSlant;
+    const d1 = aR * aR + aH * aH;
+
+    const tBase = R > 0 ? Math.max(0, Math.min(1, r / R)) : 0;
+    const bR = r - R * tBase;
+    const bH = h - H;
+    const d2 = bR * bR + bH * bH;
+
+    return Math.min(d1, d2);
   }
 
   /** Returns `true` if `a` strictly equals `b`. */

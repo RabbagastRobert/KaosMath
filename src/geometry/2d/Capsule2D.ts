@@ -729,9 +729,28 @@ export class Capsule2D implements Capsule2DLike {
     return Math.max(0, Capsule2D.signedDistanceToPoint(c, p));
   }
 
-  /** Returns the squared Euclidean distance from `c` to `p`. */
+  /** Returns the squared Euclidean distance from `c` to `p` (`0` inside, `Infinity` if empty). */
   static distanceToPointSq(c: ReadonlyCapsule2D, p: ReadonlyVec2): number {
-    const d = Capsule2D.distanceToPoint(c, p);
+    if (c.radius < 0) {
+      return Infinity;
+    }
+    const dx = c.end.x - c.start.x;
+    const dy = c.end.y - c.start.y;
+    const lenSq = dx * dx + dy * dy;
+    let cx = c.start.x;
+    let cy = c.start.y;
+    if (lenSq > 0) {
+      const t = Math.max(0, Math.min(1, ((p.x - c.start.x) * dx + (p.y - c.start.y) * dy) / lenSq));
+      cx += dx * t;
+      cy += dy * t;
+    }
+    const ox = p.x - cx;
+    const oy = p.y - cy;
+    const distSq = ox * ox + oy * oy;
+    if (distSq <= c.radius * c.radius) {
+      return 0;
+    }
+    const d = Math.sqrt(distSq) - c.radius;
     return d * d;
   }
 

@@ -811,10 +811,20 @@ export class Cylinder implements CylinderLike {
     return Math.hypot(dr, dy);
   }
 
-  /** Returns the squared Euclidean distance from `c` to `p`. */
+  /** Returns the squared Euclidean distance from `c` to `p` (`0` inside, `Infinity` if empty). */
   static distanceToPointSq(c: ReadonlyCylinder, p: ReadonlyVec3): number {
-    const d = Cylinder.distanceToPoint(c, p);
-    return d * d;
+    if (c.radius < 0 || c.height < 0) {
+      return Infinity;
+    }
+    const rx = p.x - c.center.x;
+    const rz = p.z - c.center.z;
+    const rSq = rx * rx + rz * rz;
+    const dy = Math.max(0, Math.abs(p.y - c.center.y) - c.height * 0.5);
+    if (rSq <= c.radius * c.radius) {
+      return dy * dy;
+    }
+    const dr = Math.sqrt(rSq) - c.radius;
+    return dr * dr + dy * dy;
   }
 
   /** Returns `true` if `a` strictly equals `b`. */

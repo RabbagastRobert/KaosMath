@@ -650,9 +650,18 @@ export class Circle implements CircleLike {
     return Math.max(0, Math.hypot(p.x - c.center.x, p.y - c.center.y) - c.radius);
   }
 
-  /** Returns the squared Euclidean distance from `c` to `p`. */
+  /** Returns the squared Euclidean distance from `c` to `p` (`0` inside, `Infinity` if empty). */
   static distanceToPointSq(c: ReadonlyCircle, p: ReadonlyVec2): number {
-    const d = Circle.distanceToPoint(c, p);
+    if (c.radius < 0) {
+      return Infinity;
+    }
+    const dx = p.x - c.center.x;
+    const dy = p.y - c.center.y;
+    const distSq = dx * dx + dy * dy;
+    if (distSq <= c.radius * c.radius) {
+      return 0;
+    }
+    const d = Math.sqrt(distSq) - c.radius;
     return d * d;
   }
 

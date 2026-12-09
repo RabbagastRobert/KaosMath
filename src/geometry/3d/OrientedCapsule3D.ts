@@ -1439,9 +1439,31 @@ export class OrientedCapsule3D implements OrientedCapsule3DLike {
     return Math.max(0, OrientedCapsule3D.signedDistanceToPoint(c, p));
   }
 
-  /** Returns the squared Euclidean distance from `c` to `p`. */
+  /** Returns the squared Euclidean distance from `c` to `p` (`0` inside, `Infinity` if empty). */
   static distanceToPointSq(c: ReadonlyOrientedCapsule3D, p: ReadonlyVec3): number {
-    const d = OrientedCapsule3D.distanceToPoint(c, p);
+    if (c.radius < 0 || c.halfHeight < 0) {
+      return Infinity;
+    }
+    const qx = c.rotation.x;
+    const qy = c.rotation.y;
+    const qz = c.rotation.z;
+    const qw = c.rotation.w;
+    const ux = 2 * (qx * qy - qw * qz);
+    const uy = 1 - 2 * (qx * qx + qz * qz);
+    const uz = 2 * (qy * qz + qw * qx);
+
+    const dx = p.x - c.center.x;
+    const dy = p.y - c.center.y;
+    const dz = p.z - c.center.z;
+    const proj = Math.max(-c.halfHeight, Math.min(c.halfHeight, dx * ux + dy * uy + dz * uz));
+    const ox = dx - ux * proj;
+    const oy = dy - uy * proj;
+    const oz = dz - uz * proj;
+    const distSq = ox * ox + oy * oy + oz * oz;
+    if (distSq <= c.radius * c.radius) {
+      return 0;
+    }
+    const d = Math.sqrt(distSq) - c.radius;
     return d * d;
   }
 

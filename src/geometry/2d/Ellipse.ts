@@ -35,6 +35,7 @@ function closestPointLocal(
   lx: number,
   ly: number,
   out: Vec2 | null,
+  unsignedSq = false,
 ): number {
   const signX = lx < 0 ? -1 : 1;
   const signY = ly < 0 ? -1 : 1;
@@ -52,6 +53,10 @@ function closestPointLocal(
     inside = ax === 0 && ay <= ry;
   } else {
     inside = ay === 0 && ax <= rx;
+  }
+
+  if (unsignedSq && inside) {
+    return 0;
   }
 
   const swapped = rx < ry;
@@ -116,6 +121,11 @@ function closestPointLocal(
   const by = (swapped ? qx : qy) * signY;
   if (out !== null) {
     out.set(bx, by);
+  }
+  if (unsignedSq) {
+    const odx = lx - bx;
+    const ody = ly - by;
+    return odx * odx + ody * ody;
   }
   const dist = Math.hypot(lx - bx, ly - by);
   return inside ? (dist === 0 ? 0 : -dist) : dist;
@@ -836,10 +846,18 @@ export class Ellipse implements EllipseLike {
     return Math.max(0, Ellipse.signedDistanceToPoint(e, p));
   }
 
-  /** Returns the squared Euclidean distance from `e` to `p`. */
+  /** Returns the squared Euclidean distance from `e` to `p` (`0` inside, `Infinity` if empty). */
   static distanceToPointSq(e: ReadonlyEllipse, p: ReadonlyVec2): number {
-    const d = Ellipse.distanceToPoint(e, p);
-    return d * d;
+    if (e.radiusX < 0 || e.radiusY < 0) {
+      return Infinity;
+    }
+    const dx = p.x - e.center.x;
+    const dy = p.y - e.center.y;
+    const c = Math.cos(e.rotation);
+    const s = Math.sin(e.rotation);
+    const lx = dx * c + dy * s;
+    const ly = -dx * s + dy * c;
+    return closestPointLocal(e.radiusX, e.radiusY, lx, ly, null, true);
   }
 
   /** Returns `true` if `a` strictly equals `b`. */
