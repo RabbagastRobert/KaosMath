@@ -345,7 +345,12 @@ export function convexMeshIntersectsCone(m: ReadonlyConvexMesh, cone: ReadonlyCo
   return gjkIntersects3D(makeConvexMeshSupport(m), makeConeSupport(cone));
 }
 
-/** Returns `true` if convex mesh `m` and frustum `f` intersect or touch (3D GJK). */
+/**
+ * Returns `true` if convex mesh `m` and frustum `f` intersect or touch.
+ *
+ * Performs exact 3D GJK overlap testing (unlike the 6-plane conservative `frustumIntersects*`
+ * helpers for primitive shapes).
+ */
 export function convexMeshIntersectsFrustum(m: ReadonlyConvexMesh, f: ReadonlyFrustum): boolean {
   if (TriangleMesh.isEmpty(m)) {
     return false;

@@ -290,7 +290,12 @@ export function coneIntersectsSphere(cone: ReadonlyCone, s: ReadonlySphere): boo
   return Cone.distanceToPoint(cone, s.center) <= s.radius;
 }
 
-/** Returns `true` if frustum `f` (outward normals) intersects sphere `s`. */
+/**
+ * Returns `true` if frustum `f` (outward normals) intersects sphere `s`.
+ *
+ * Uses fast 6-plane conservative culling (zero false negatives; may report rare false positives
+ * for spheres outside frustum edges/corners).
+ */
 export function frustumIntersectsSphere(f: ReadonlyFrustum, s: ReadonlySphere): boolean {
   if (!(
     s.radius >= 0 &&
@@ -311,7 +316,12 @@ export function frustumIntersectsSphere(f: ReadonlyFrustum, s: ReadonlySphere): 
   );
 }
 
-/** Returns `true` if frustum `f` (outward normals) intersects box `c`. */
+/**
+ * Returns `true` if frustum `f` (outward normals) intersects box `c`.
+ *
+ * Uses fast 6-plane conservative culling (zero false negatives; may report rare false positives
+ * for boxes outside frustum edges/corners).
+ */
 export function frustumIntersectsAABB(f: ReadonlyFrustum, c: ReadonlyAABB3D): boolean {
   if (!(
     c.min.x <= c.max.x &&
@@ -336,7 +346,12 @@ export function frustumIntersectsAABB(f: ReadonlyFrustum, c: ReadonlyAABB3D): bo
   );
 }
 
-/** Returns `true` if frustum `f` (outward normals) intersects `cap`. */
+/**
+ * Returns `true` if frustum `f` (outward normals) intersects `cap`.
+ *
+ * Uses fast 6-plane conservative culling (zero false negatives; may report rare false positives
+ * for capsules outside frustum edges/corners).
+ */
 export function frustumIntersectsCapsule(f: ReadonlyFrustum, cap: ReadonlyCapsule3D): boolean {
   if (!(
     cap.radius >= 0 &&

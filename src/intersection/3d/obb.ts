@@ -279,7 +279,12 @@ export function obbIntersectsOrientedCapsule(
   return obbIntersectsCapsule(obb, orientedCapsule3DToCapsule(cap));
 }
 
-/** Returns `true` if frustum `f` (outward normals) intersects `obb`. */
+/**
+ * Returns `true` if frustum `f` (outward normals) intersects `obb`.
+ *
+ * Uses fast 6-plane conservative culling (zero false negatives; may report rare false positives
+ * for OBBs outside frustum edges/corners).
+ */
 export function frustumIntersectsOBB(f: ReadonlyFrustum, obb: ReadonlyOBB3D): boolean {
   if (!(
     obb.halfExtents.x >= 0 &&

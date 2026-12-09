@@ -299,7 +299,12 @@ export function orientedCapsuleIntersectsBezier(
   return bezierIntersectsCapsule(b, orientedCapsule3DToCapsule(cap));
 }
 
-/** Returns `true` if frustum `f` (outward normals) intersects oriented capsule `cap`. */
+/**
+ * Returns `true` if frustum `f` (outward normals) intersects oriented capsule `cap`.
+ *
+ * Uses fast 6-plane conservative culling (zero false negatives; may report rare false positives
+ * for capsules outside frustum edges/corners).
+ */
 export function frustumIntersectsOrientedCapsule(
   f: ReadonlyFrustum,
   cap: ReadonlyOrientedCapsule3D,
