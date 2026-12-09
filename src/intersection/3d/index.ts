@@ -9,3 +9,4 @@ export * from "./triangleMesh.js";
 export * from "./gjk.js";
 export * from "./orientedCylinder.js";
 export * from "./pairs.js";
+export * from "./raycast.js";
