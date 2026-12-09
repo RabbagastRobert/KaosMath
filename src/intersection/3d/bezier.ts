@@ -12,6 +12,7 @@ import type { ReadonlySphere } from "../../geometry/3d/Sphere.js";
 import type { ReadonlyTriangle3D } from "../../geometry/3d/Triangle3D.js";
 import type { ReadonlyVec3 } from "../../linear/Vec3.js";
 import { Bezier3D } from "../../curves/Bezier3D.js";
+import { AABB3D } from "../../geometry/3d/AABB3D.js";
 import { Plane } from "../../geometry/3d/Plane.js";
 import { Vec3 } from "../../linear/Vec3.js";
 import {
@@ -31,6 +32,8 @@ import {
 import { aabbContainsAABB, cylinderContainsPoint, sphereContainsPoint } from "./primitives.js";
 import { capsuleContainsPoint, coneContainsPoint, frustumContainsPoint } from "./shapes.js";
 
+const scratchBezierBounds = /* @__PURE__ */ new AABB3D();
+
 /** Returns `true` if `p` lies on Bézier curve `b` within `epsilon`. */
 export function bezierContainsPoint(
   b: ReadonlyBezier3D,
@@ -48,7 +51,7 @@ export function aabbContainsBezier(c: ReadonlyAABB3D, b: ReadonlyBezier3D): bool
   if (c.max.x < c.min.x || c.max.y < c.min.y || c.max.z < c.min.z) {
     return false;
   }
-  const bounds = Bezier3D.getBounds(b);
+  const bounds = Bezier3D.getBounds(b, scratchBezierBounds);
   return aabbContainsAABB(c, bounds);
 }
 

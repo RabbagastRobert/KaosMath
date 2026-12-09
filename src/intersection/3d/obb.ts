@@ -298,9 +298,7 @@ export function frustumIntersectsOBB(f: ReadonlyFrustum, obb: ReadonlyOBB3D): bo
     return false;
   }
   OBB3D.getBounds(obb, scratchObbFrustumBounds);
-  return exactFrustumIntersectsSupport(f, scratchObbFrustumBounds, (dir, out) =>
-    OBB3D.getSupport(obb, dir, out),
-  );
+  return exactFrustumIntersectsSupport(f, scratchObbFrustumBounds, obb, OBB3D.getSupport);
 }
 
 /** Returns `true` if `obb` intersects Bézier curve `b`. */

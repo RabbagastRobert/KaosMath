@@ -34,7 +34,7 @@ import {
 } from "./_helpers.js";
 import { convexMeshContainsPoint, segmentIntersectsConvexMesh } from "./convexMesh.js";
 import { exactFrustumIntersectsSupport } from "./_frustumExact.js";
-import { gjkIntersects3D } from "./gjk.js";
+import { gjkIntersects3DRaw, pointCloudSupport3D } from "./gjk.js";
 import { aabbIntersectsAABB } from "./primitives.js";
 import { coneContainsPoint, rayIntersectCone } from "./shapes.js";
 import { segmentIntersectsTriangleMesh, triangleMeshContainsPoint } from "./triangleMesh.js";
@@ -132,10 +132,7 @@ export function coneIntersectsAABB(cone: ReadonlyCone, c: ReadonlyAABB3D): boole
   if (Cone.isEmpty(cone) || c.max.x < c.min.x || c.max.y < c.min.y || c.max.z < c.min.z) {
     return false;
   }
-  return gjkIntersects3D(
-    (dir, out) => Cone.getSupport(cone, dir, out),
-    (dir, out) => AABB3D.getSupport(c, dir, out),
-  );
+  return gjkIntersects3DRaw(cone, Cone.getSupport, c, AABB3D.getSupport);
 }
 
 /** Returns `true` if `cone` intersects `obb`. */
@@ -148,10 +145,7 @@ export function coneIntersectsOBB(cone: ReadonlyCone, obb: ReadonlyOBB3D): boole
   ) {
     return false;
   }
-  return gjkIntersects3D(
-    (dir, out) => Cone.getSupport(cone, dir, out),
-    (dir, out) => OBB3D.getSupport(obb, dir, out),
-  );
+  return gjkIntersects3DRaw(cone, Cone.getSupport, obb, OBB3D.getSupport);
 }
 
 /** Returns `true` if `cone` intersects `cap`. */
@@ -159,10 +153,7 @@ export function coneIntersectsCapsule(cone: ReadonlyCone, cap: ReadonlyCapsule3D
   if (Cone.isEmpty(cone) || cap.radius < 0) {
     return false;
   }
-  return gjkIntersects3D(
-    (dir, out) => Cone.getSupport(cone, dir, out),
-    (dir, out) => Capsule3D.getSupport(cap, dir, out),
-  );
+  return gjkIntersects3DRaw(cone, Cone.getSupport, cap, Capsule3D.getSupport);
 }
 
 /** Returns `true` if `cone` intersects `cap`. */
@@ -173,10 +164,7 @@ export function coneIntersectsOrientedCapsule(
   if (Cone.isEmpty(cone) || OrientedCapsule3D.isEmpty(cap)) {
     return false;
   }
-  return gjkIntersects3D(
-    (dir, out) => Cone.getSupport(cone, dir, out),
-    (dir, out) => OrientedCapsule3D.getSupport(cap, dir, out),
-  );
+  return gjkIntersects3DRaw(cone, Cone.getSupport, cap, OrientedCapsule3D.getSupport);
 }
 
 /** Returns `true` if `cone` intersects `cyl`. */
@@ -184,10 +172,7 @@ export function coneIntersectsCylinder(cone: ReadonlyCone, cyl: ReadonlyCylinder
   if (Cone.isEmpty(cone) || cyl.radius < 0 || cyl.height < 0) {
     return false;
   }
-  return gjkIntersects3D(
-    (dir, out) => Cone.getSupport(cone, dir, out),
-    (dir, out) => Cylinder.getSupport(cyl, dir, out),
-  );
+  return gjkIntersects3DRaw(cone, Cone.getSupport, cyl, Cylinder.getSupport);
 }
 
 /** Returns `true` if `a` intersects `b`. */
@@ -195,10 +180,7 @@ export function coneIntersectsCone(a: ReadonlyCone, b: ReadonlyCone): boolean {
   if (Cone.isEmpty(a) || Cone.isEmpty(b)) {
     return false;
   }
-  return gjkIntersects3D(
-    (dir, out) => Cone.getSupport(a, dir, out),
-    (dir, out) => Cone.getSupport(b, dir, out),
-  );
+  return gjkIntersects3DRaw(a, Cone.getSupport, b, Cone.getSupport);
 }
 
 /** Returns `true` if `cone` intersects plane `p`. */
@@ -235,9 +217,7 @@ export function coneIntersectsFrustum(cone: ReadonlyCone, f: ReadonlyFrustum): b
     return false;
   }
   Cone.getBounds(cone, scratchBounds3D);
-  return exactFrustumIntersectsSupport(f, scratchBounds3D, (dir, out) =>
-    Cone.getSupport(cone, dir, out),
-  );
+  return exactFrustumIntersectsSupport(f, scratchBounds3D, cone, Cone.getSupport);
 }
 
 /** Returns `true` if `cone` intersects triangle `t`. */
@@ -245,10 +225,7 @@ export function coneIntersectsTriangle(cone: ReadonlyCone, t: ReadonlyTriangle3D
   if (Cone.isEmpty(cone)) {
     return false;
   }
-  return gjkIntersects3D(
-    (dir, out) => Cone.getSupport(cone, dir, out),
-    (dir, out) => Triangle3D.getSupport(t, dir, out),
-  );
+  return gjkIntersects3DRaw(cone, Cone.getSupport, t, Triangle3D.getSupport);
 }
 
 /** Computes the first hit point of segment `seg` against `cone` into `out`, or `null` if no hit. */
@@ -309,10 +286,7 @@ export function cylinderIntersectsOBB(cyl: ReadonlyCylinder, obb: ReadonlyOBB3D)
   ) {
     return false;
   }
-  return gjkIntersects3D(
-    (dir, out) => Cylinder.getSupport(cyl, dir, out),
-    (dir, out) => OBB3D.getSupport(obb, dir, out),
-  );
+  return gjkIntersects3DRaw(cyl, Cylinder.getSupport, obb, OBB3D.getSupport);
 }
 
 /** Returns `true` if `cyl` intersects `cap`. */
@@ -320,10 +294,7 @@ export function cylinderIntersectsCapsule(cyl: ReadonlyCylinder, cap: ReadonlyCa
   if (cyl.radius < 0 || cyl.height < 0 || cap.radius < 0) {
     return false;
   }
-  return gjkIntersects3D(
-    (dir, out) => Cylinder.getSupport(cyl, dir, out),
-    (dir, out) => Capsule3D.getSupport(cap, dir, out),
-  );
+  return gjkIntersects3DRaw(cyl, Cylinder.getSupport, cap, Capsule3D.getSupport);
 }
 
 /** Returns `true` if `cyl` intersects `cap`. */
@@ -334,10 +305,7 @@ export function cylinderIntersectsOrientedCapsule(
   if (cyl.radius < 0 || cyl.height < 0 || OrientedCapsule3D.isEmpty(cap)) {
     return false;
   }
-  return gjkIntersects3D(
-    (dir, out) => Cylinder.getSupport(cyl, dir, out),
-    (dir, out) => OrientedCapsule3D.getSupport(cap, dir, out),
-  );
+  return gjkIntersects3DRaw(cyl, Cylinder.getSupport, cap, OrientedCapsule3D.getSupport);
 }
 
 /** Returns `true` if `cyl` intersects `cone`. */
@@ -351,9 +319,7 @@ export function cylinderIntersectsFrustum(cyl: ReadonlyCylinder, f: ReadonlyFrus
     return false;
   }
   Cylinder.getBounds(cyl, scratchBounds3D);
-  return exactFrustumIntersectsSupport(f, scratchBounds3D, (dir, out) =>
-    Cylinder.getSupport(cyl, dir, out),
-  );
+  return exactFrustumIntersectsSupport(f, scratchBounds3D, cyl, Cylinder.getSupport);
 }
 
 /** Returns `true` if `cyl` intersects triangle `t`. */
@@ -361,10 +327,7 @@ export function cylinderIntersectsTriangle(cyl: ReadonlyCylinder, t: ReadonlyTri
   if (cyl.radius < 0 || cyl.height < 0) {
     return false;
   }
-  return gjkIntersects3D(
-    (dir, out) => Cylinder.getSupport(cyl, dir, out),
-    (dir, out) => Triangle3D.getSupport(t, dir, out),
-  );
+  return gjkIntersects3DRaw(cyl, Cylinder.getSupport, t, Triangle3D.getSupport);
 }
 
 //////// Missing Frustum pairs (8) + linear point-returning queries
@@ -382,9 +345,7 @@ export function frustumIntersectsCone(f: ReadonlyFrustum, cone: ReadonlyCone): b
 /** Returns `true` if frustum `f` intersects triangle `t` (exact GJK with 6-plane fast reject). */
 export function frustumIntersectsTriangle(f: ReadonlyFrustum, t: ReadonlyTriangle3D): boolean {
   Triangle3D.getBounds(t, scratchBounds3D);
-  return exactFrustumIntersectsSupport(f, scratchBounds3D, (dir, out) =>
-    Triangle3D.getSupport(t, dir, out),
-  );
+  return exactFrustumIntersectsSupport(f, scratchBounds3D, t, Triangle3D.getSupport);
 }
 
 /** Returns `true` if frustum `f` intersects plane `p`. */
@@ -434,34 +395,7 @@ export function frustumIntersectsFrustum(a: ReadonlyFrustum, b: ReadonlyFrustum)
   if (!cA || !cB) {
     return false;
   }
-  return gjkIntersects3D(
-    (dir, out) => {
-      let best = cA[0];
-      let bestDot = best.x * dir.x + best.y * dir.y + best.z * dir.z;
-      for (let i = 1; i < 8; i++) {
-        const v = cA[i];
-        const d = v.x * dir.x + v.y * dir.y + v.z * dir.z;
-        if (d > bestDot) {
-          bestDot = d;
-          best = v;
-        }
-      }
-      return out.copy(best);
-    },
-    (dir, out) => {
-      let best = cB[0];
-      let bestDot = best.x * dir.x + best.y * dir.y + best.z * dir.z;
-      for (let i = 1; i < 8; i++) {
-        const v = cB[i];
-        const d = v.x * dir.x + v.y * dir.y + v.z * dir.z;
-        if (d > bestDot) {
-          bestDot = d;
-          best = v;
-        }
-      }
-      return out.copy(best);
-    },
-  );
+  return gjkIntersects3DRaw(cA, pointCloudSupport3D, cB, pointCloudSupport3D);
 }
 
 /** Computes the first hit point of segment `seg` against frustum `f` into `out`, or `null` if no hit. */

@@ -13,13 +13,14 @@ import { Vec3 } from "../../linear/Vec3.js";
 import {
   EPSILON,
   discardVec3,
-  gjkIntersects3D,
-  makeTriangleSupport,
   rayCuboidInterval,
   rayCylinderInterval,
   rayTriangleParam,
   satAxisTest,
 } from "./_helpers.js";
+import { gjkIntersects3DRaw } from "./gjk.js";
+
+const scratchTriClosest = /* @__PURE__ */ new Vec3();
 
 /** Returns `true` if `p` is inside or on the boundary of sphere `s` (`false` if empty). */
 export function sphereContainsPoint(s: ReadonlySphere, p: ReadonlyVec3): boolean {
@@ -495,7 +496,7 @@ export function triangleIntersectsSphere(t: ReadonlyTriangle3D, s: ReadonlySpher
   if (s.radius < 0) {
     return false;
   }
-  const closest = Triangle3D.closestPointToPoint(t, s.center);
+  const closest = Triangle3D.closestPointToPoint(t, s.center, scratchTriClosest);
   const dx = s.center.x - closest.x;
   const dy = s.center.y - closest.y;
   const dz = s.center.z - closest.z;
@@ -504,7 +505,7 @@ export function triangleIntersectsSphere(t: ReadonlyTriangle3D, s: ReadonlySpher
 
 /** Returns `true` if triangles `a` and `b` overlap or touch (3D GJK). */
 export function triangleIntersectsTriangle(a: ReadonlyTriangle3D, b: ReadonlyTriangle3D): boolean {
-  return gjkIntersects3D(makeTriangleSupport(a), makeTriangleSupport(b));
+  return gjkIntersects3DRaw(a, Triangle3D.getSupport, b, Triangle3D.getSupport);
 }
 
 /**

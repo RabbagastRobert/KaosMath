@@ -404,23 +404,36 @@ function reduceSimplex3D(count: number): number {
   return bestK;
 }
 
+/** Zero-allocation point-cloud support function for internal convex-hull / frustum GJK queries. */
+export function pointCloudSupport3D(
+  pts: readonly ReadonlyVec3[],
+  dir: ReadonlyVec3,
+  out: Vec3,
+): Vec3 {
+  let best = pts[0];
+  let bestDot = best.x * dir.x + best.y * dir.y + best.z * dir.z;
+  for (let i = 1; i < pts.length; i++) {
+    const v = pts[i];
+    const d = v.x * dir.x + v.y * dir.y + v.z * dir.z;
+    if (d > bestDot) {
+      bestDot = d;
+      best = v;
+    }
+  }
+  return out.set(best.x, best.y, best.z);
+}
+
 /**
- * Tests whether two 3D convex shapes overlap using zero-allocation Gilbert–Johnson–Keerthi (GJK).
- *
- * Accepts any `Supportable3D` shape (e.g. `Sphere`, `AABB3D`, `OBB3D`, `Capsule3D`,
- * `OrientedCapsule3D`, `Cylinder`, `Cone`, `Frustum`, `Triangle3D`, `Segment3D`, `ConvexMesh`)
- * or a custom `SupportFn3D`.
- * Returns `false` if either shape is empty.
+ * Internal zero-allocation 3D GJK overlap test accepting shape data and static support functions
+ * separately, avoiding per-call closure allocations on `Readonly*` shape structs.
  */
-export function gjkIntersects3D(
-  a: GjkSupport3D,
-  b: GjkSupport3D,
+export function gjkIntersects3DRaw<A, B>(
+  a: A,
+  supportA: (shape: A, dir: ReadonlyVec3, out: Vec3) => Vec3,
+  b: B,
+  supportB: (shape: B, dir: ReadonlyVec3, out: Vec3) => Vec3,
   initialDirection?: ReadonlyVec3,
 ): boolean {
-  if (isSupportEmpty3D(a) || isSupportEmpty3D(b)) {
-    return false;
-  }
-
   if (initialDirection) {
     const len = Math.hypot(initialDirection.x, initialDirection.y, initialDirection.z);
     if (len > 0 && Number.isFinite(len)) {
@@ -434,8 +447,8 @@ export function gjkIntersects3D(
   }
 
   scratchNegDir.set(-scratchDir.x, -scratchDir.y, -scratchDir.z);
-  evalSupport3D(a, scratchDir, scratchSupA);
-  evalSupport3D(b, scratchNegDir, scratchSupB);
+  supportA(a, scratchDir, scratchSupA);
+  supportB(b, scratchNegDir, scratchSupB);
   const f0x = scratchSupA.x - scratchSupB.x;
   const f0y = scratchSupA.y - scratchSupB.y;
   const f0z = scratchSupA.z - scratchSupB.z;
@@ -463,8 +476,8 @@ export function gjkIntersects3D(
 
   for (let iter = 0; iter < GJK_MAX_ITER; iter++) {
     scratchNegDir.set(-scratchDir.x, -scratchDir.y, -scratchDir.z);
-    evalSupport3D(a, scratchDir, scratchSupA);
-    evalSupport3D(b, scratchNegDir, scratchSupB);
+    supportA(a, scratchDir, scratchSupA);
+    supportB(b, scratchNegDir, scratchSupB);
     const wx = scratchSupA.x - scratchSupB.x;
     const wy = scratchSupA.y - scratchSupB.y;
     const wz = scratchSupA.z - scratchSupB.z;
@@ -520,6 +533,25 @@ export function gjkIntersects3D(
   if (finalCount === 0) return true;
   const tol = GJK_EPS * maxNorm;
   return closestV.x * closestV.x + closestV.y * closestV.y + closestV.z * closestV.z <= tol * tol;
+}
+
+/**
+ * Tests whether two 3D convex shapes overlap using zero-allocation Gilbert–Johnson–Keerthi (GJK).
+ *
+ * Accepts any `Supportable3D` shape (e.g. `Sphere`, `AABB3D`, `OBB3D`, `Capsule3D`,
+ * `OrientedCapsule3D`, `Cylinder`, `Cone`, `Frustum`, `Triangle3D`, `Segment3D`, `ConvexMesh`)
+ * or a custom `SupportFn3D`.
+ * Returns `false` if either shape is empty.
+ */
+export function gjkIntersects3D(
+  a: GjkSupport3D,
+  b: GjkSupport3D,
+  initialDirection?: ReadonlyVec3,
+): boolean {
+  if (isSupportEmpty3D(a) || isSupportEmpty3D(b)) {
+    return false;
+  }
+  return gjkIntersects3DRaw(a, evalSupport3D, b, evalSupport3D, initialDirection);
 }
 
 /**

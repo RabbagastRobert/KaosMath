@@ -14,27 +14,24 @@ import type { ReadonlySphere } from "../../geometry/3d/Sphere.js";
 import type { ReadonlyTriangle3D } from "../../geometry/3d/Triangle3D.js";
 import type { ReadonlyTriangleMesh } from "../../geometry/3d/TriangleMesh.js";
 import type { ReadonlyVec3 } from "../../linear/Vec3.js";
+import { AABB3D } from "../../geometry/3d/AABB3D.js";
+import { Capsule3D } from "../../geometry/3d/Capsule3D.js";
+import { Cone } from "../../geometry/3d/Cone.js";
 import { ConvexMesh } from "../../geometry/3d/ConvexMesh.js";
+import { Cylinder } from "../../geometry/3d/Cylinder.js";
 import { OBB3D } from "../../geometry/3d/OBB3D.js";
+import { Triangle3D } from "../../geometry/3d/Triangle3D.js";
 import { TriangleMesh } from "../../geometry/3d/TriangleMesh.js";
 import { Vec3 } from "../../linear/Vec3.js";
 import {
   GJK_EPS,
   discardVec3,
   getFrustumCornersForBounds,
-  gjkIntersects3D,
   linearIntersectConvexMesh3D,
-  makeBoxSupport,
-  makeCapsuleSupport,
-  makeConeSupport,
-  makeConvexMeshSupport,
-  makeCylinderSupport,
-  makeOBBSupport,
-  makePointCloudSupport,
-  makeTriangleSupport,
   obbAllCornersContain,
   orientedCapsule3DToCapsule,
 } from "./_helpers.js";
+import { gjkIntersects3DRaw, pointCloudSupport3D } from "./gjk.js";
 import { aabbIntersectsAABB } from "./primitives.js";
 import {
   aabbContainsTriangleMesh,
@@ -46,6 +43,20 @@ import {
   orientedCapsuleContainsTriangleMesh,
   sphereContainsTriangleMesh,
 } from "./triangleMesh.js";
+
+const scratchBoxA = /* @__PURE__ */ new AABB3D();
+const scratchBoxB = /* @__PURE__ */ new AABB3D();
+const scratchCorner = /* @__PURE__ */ new Vec3();
+const scratchFrustumCorners: [Vec3, Vec3, Vec3, Vec3, Vec3, Vec3, Vec3, Vec3] = [
+  /* @__PURE__ */ new Vec3(),
+  /* @__PURE__ */ new Vec3(),
+  /* @__PURE__ */ new Vec3(),
+  /* @__PURE__ */ new Vec3(),
+  /* @__PURE__ */ new Vec3(),
+  /* @__PURE__ */ new Vec3(),
+  /* @__PURE__ */ new Vec3(),
+  /* @__PURE__ */ new Vec3(),
+];
 
 /** Returns `true` if `p` is inside or on the boundary of convex mesh `m`. */
 export function convexMeshContainsPoint(m: ReadonlyConvexMesh, p: ReadonlyVec3): boolean {
@@ -65,16 +76,14 @@ export function convexMeshContainsAABB(m: ReadonlyConvexMesh, c: ReadonlyAABB3D)
   if (TriangleMesh.isEmpty(m) || c.min.x > c.max.x || c.min.y > c.max.y || c.min.z > c.max.z) {
     return false;
   }
-  const xs = [c.min.x, c.max.x];
-  const ys = [c.min.y, c.max.y];
-  const zs = [c.min.z, c.max.z];
-  for (let ix = 0; ix < 2; ix++) {
-    for (let iy = 0; iy < 2; iy++) {
-      for (let iz = 0; iz < 2; iz++) {
-        if (!ConvexMesh.containsPoint(m, { x: xs[ix], y: ys[iy], z: zs[iz] })) {
-          return false;
-        }
-      }
+  for (let i = 0; i < 8; i++) {
+    scratchCorner.set(
+      i & 1 ? c.max.x : c.min.x,
+      i & 2 ? c.max.y : c.min.y,
+      i & 4 ? c.max.z : c.min.z,
+    );
+    if (!ConvexMesh.containsPoint(m, scratchCorner)) {
+      return false;
     }
   }
   return true;
@@ -211,12 +220,12 @@ export function convexMeshIntersectsConvexMesh(
   if (TriangleMesh.isEmpty(a) || TriangleMesh.isEmpty(b)) {
     return false;
   }
-  const boxA = TriangleMesh.getBounds(a);
-  const boxB = TriangleMesh.getBounds(b);
+  const boxA = TriangleMesh.getBounds(a, scratchBoxA);
+  const boxB = TriangleMesh.getBounds(b, scratchBoxB);
   if (!aabbIntersectsAABB(boxA, boxB)) {
     return false;
   }
-  return gjkIntersects3D(makeConvexMeshSupport(a), makeConvexMeshSupport(b));
+  return gjkIntersects3DRaw(a, ConvexMesh.getSupport, b, ConvexMesh.getSupport);
 }
 
 /** Returns `true` if convex mesh `m` and sphere `s` intersect or touch. */
@@ -232,11 +241,11 @@ export function convexMeshIntersectsAABB(m: ReadonlyConvexMesh, c: ReadonlyAABB3
   if (TriangleMesh.isEmpty(m) || c.min.x > c.max.x || c.min.y > c.max.y || c.min.z > c.max.z) {
     return false;
   }
-  const boxA = TriangleMesh.getBounds(m);
+  const boxA = TriangleMesh.getBounds(m, scratchBoxA);
   if (!aabbIntersectsAABB(boxA, c)) {
     return false;
   }
-  return gjkIntersects3D(makeConvexMeshSupport(m), makeBoxSupport(c));
+  return gjkIntersects3DRaw(m, ConvexMesh.getSupport, c, AABB3D.getSupport);
 }
 
 /** Returns `true` if convex mesh `m` and `obb` intersect or touch (3D GJK). */
@@ -249,12 +258,12 @@ export function convexMeshIntersectsOBB(m: ReadonlyConvexMesh, obb: ReadonlyOBB3
   ) {
     return false;
   }
-  const boxA = TriangleMesh.getBounds(m);
-  const boxB = OBB3D.getBounds(obb);
+  const boxA = TriangleMesh.getBounds(m, scratchBoxA);
+  const boxB = OBB3D.getBounds(obb, scratchBoxB);
   if (!aabbIntersectsAABB(boxA, boxB)) {
     return false;
   }
-  return gjkIntersects3D(makeConvexMeshSupport(m), makeOBBSupport(obb));
+  return gjkIntersects3DRaw(m, ConvexMesh.getSupport, obb, OBB3D.getSupport);
 }
 
 /** Returns `true` if convex mesh `m` intersects or touches plane `p`. */
@@ -293,7 +302,7 @@ export function convexMeshIntersectsTriangle(
   if (TriangleMesh.isEmpty(m)) {
     return false;
   }
-  return gjkIntersects3D(makeConvexMeshSupport(m), makeTriangleSupport(tri));
+  return gjkIntersects3DRaw(m, ConvexMesh.getSupport, tri, Triangle3D.getSupport);
 }
 
 /** Returns `true` if convex mesh `m` and segment `seg` intersect or touch. */
@@ -312,7 +321,7 @@ export function convexMeshIntersectsCapsule(
   if (TriangleMesh.isEmpty(m) || cap.radius < 0) {
     return false;
   }
-  return gjkIntersects3D(makeConvexMeshSupport(m), makeCapsuleSupport(cap));
+  return gjkIntersects3DRaw(m, ConvexMesh.getSupport, cap, Capsule3D.getSupport);
 }
 
 /** Returns `true` if convex mesh `m` and oriented capsule `cap` intersect or touch (3D GJK). */
@@ -334,7 +343,7 @@ export function convexMeshIntersectsCylinder(
   if (TriangleMesh.isEmpty(m) || cyl.radius < 0 || cyl.height < 0) {
     return false;
   }
-  return gjkIntersects3D(makeConvexMeshSupport(m), makeCylinderSupport(cyl));
+  return gjkIntersects3DRaw(m, ConvexMesh.getSupport, cyl, Cylinder.getSupport);
 }
 
 /** Returns `true` if convex mesh `m` and cone `cone` intersect or touch (3D GJK). */
@@ -342,7 +351,7 @@ export function convexMeshIntersectsCone(m: ReadonlyConvexMesh, cone: ReadonlyCo
   if (TriangleMesh.isEmpty(m) || cone.radius < 0 || cone.height < 0) {
     return false;
   }
-  return gjkIntersects3D(makeConvexMeshSupport(m), makeConeSupport(cone));
+  return gjkIntersects3DRaw(m, ConvexMesh.getSupport, cone, Cone.getSupport);
 }
 
 /**
@@ -355,11 +364,15 @@ export function convexMeshIntersectsFrustum(m: ReadonlyConvexMesh, f: ReadonlyFr
   if (TriangleMesh.isEmpty(m)) {
     return false;
   }
-  const corners = getFrustumCornersForBounds(f, TriangleMesh.getBounds(m));
+  const corners = getFrustumCornersForBounds(
+    f,
+    TriangleMesh.getBounds(m, scratchBoxA),
+    scratchFrustumCorners,
+  );
   if (corners === null) {
     return false;
   }
-  return gjkIntersects3D(makeConvexMeshSupport(m), makePointCloudSupport(corners));
+  return gjkIntersects3DRaw(m, ConvexMesh.getSupport, corners, pointCloudSupport3D);
 }
 
 /** Returns `true` if `ray` intersects convex mesh `m`. */

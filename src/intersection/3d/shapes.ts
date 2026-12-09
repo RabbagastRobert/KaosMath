@@ -12,24 +12,25 @@ import { AABB3D } from "../../geometry/3d/AABB3D.js";
 import { Capsule3D } from "../../geometry/3d/Capsule3D.js";
 import { Cone } from "../../geometry/3d/Cone.js";
 import { Plane } from "../../geometry/3d/Plane.js";
-import { Segment3D } from "../../geometry/3d/Segment3D.js";
+import { Ray3D } from "../../geometry/3d/Ray3D.js";
 import { Sphere } from "../../geometry/3d/Sphere.js";
+import { Triangle3D } from "../../geometry/3d/Triangle3D.js";
 import { Vec3 } from "../../linear/Vec3.js";
 import { exactFrustumIntersectsSupport } from "./_frustumExact.js";
 import {
   EPSILON,
   discardVec3,
-  gjkIntersects3D,
-  makeBoxSupport,
-  makeCapsuleSupport,
-  makeTriangleSupport,
   planeCheckBoxContain,
   planeCheckSphereMargin,
   segmentToSegmentDistanceSq3D,
 } from "./_helpers.js";
+import { gjkIntersects3DRaw } from "./gjk.js";
 import { aabbContainsAABB } from "./primitives.js";
 
 const scratchFrustumBounds = /* @__PURE__ */ new AABB3D();
+const scratchCapsuleBounds = /* @__PURE__ */ new AABB3D();
+const scratchRay = /* @__PURE__ */ new Ray3D();
+const scratchHit = /* @__PURE__ */ new Vec3();
 
 /** Returns `true` if `cap` contains `p`. */
 export function capsuleContainsPoint(cap: ReadonlyCapsule3D, p: ReadonlyVec3): boolean {
@@ -70,8 +71,7 @@ export function aabbContainsCapsule(c: ReadonlyAABB3D, cap: ReadonlyCapsule3D): 
   if (c.max.x < c.min.x || c.max.y < c.min.y || c.max.z < c.min.z || cap.radius < 0) {
     return false;
   }
-  const bounds = Capsule3D.getBounds(cap);
-  return aabbContainsAABB(c, bounds);
+  return aabbContainsAABB(c, Capsule3D.getBounds(cap, scratchCapsuleBounds));
 }
 
 /** Returns `true` if `cone` contains `p`. */
@@ -153,9 +153,24 @@ export function capsuleIntersectsSphere(cap: ReadonlyCapsule3D, s: ReadonlySpher
   if (cap.radius < 0 || s.radius < 0) {
     return false;
   }
-  return (
-    Segment3D.distanceToPoint({ start: cap.start, end: cap.end }, s.center) <= cap.radius + s.radius
-  );
+  const abx = cap.end.x - cap.start.x;
+  const aby = cap.end.y - cap.start.y;
+  const abz = cap.end.z - cap.start.z;
+  const apx = s.center.x - cap.start.x;
+  const apy = s.center.y - cap.start.y;
+  const apz = s.center.z - cap.start.z;
+  const lenSq = abx * abx + aby * aby + abz * abz;
+  let t = 0;
+  if (lenSq > 0) {
+    t = (apx * abx + apy * aby + apz * abz) / lenSq;
+    if (t < 0) t = 0;
+    else if (t > 1) t = 1;
+  }
+  const dx = apx - abx * t;
+  const dy = apy - aby * t;
+  const dz = apz - abz * t;
+  const rSum = cap.radius + s.radius;
+  return dx * dx + dy * dy + dz * dz <= rSum * rSum;
 }
 
 /** Returns `true` if capsules `a` and `b` intersect. */
@@ -228,7 +243,7 @@ export function capsuleIntersectsAABB(cap: ReadonlyCapsule3D, c: ReadonlyAABB3D)
   if (!(cap.radius >= 0 && c.min.x <= c.max.x && c.min.y <= c.max.y && c.min.z <= c.max.z)) {
     return false;
   }
-  return gjkIntersects3D(makeCapsuleSupport(cap), makeBoxSupport(c));
+  return gjkIntersects3DRaw(cap, Capsule3D.getSupport, c, AABB3D.getSupport);
 }
 
 /** Returns `true` if `cap` intersects triangle `tri` (`false` if capsule is empty). */
@@ -239,7 +254,7 @@ export function capsuleIntersectsTriangle(
   if (!(cap.radius >= 0)) {
     return false;
   }
-  return gjkIntersects3D(makeCapsuleSupport(cap), makeTriangleSupport(tri));
+  return gjkIntersects3DRaw(cap, Capsule3D.getSupport, tri, Triangle3D.getSupport);
 }
 
 /**
@@ -268,12 +283,9 @@ export function segmentIntersectCapsule(
   const ux = dx * invLen;
   const uy = dy * invLen;
   const uz = dz * invLen;
-  const tmp = new Vec3();
-  const hit = rayIntersectCapsule(
-    { origin: seg.start, direction: { x: ux, y: uy, z: uz } },
-    cap,
-    tmp,
-  );
+  scratchRay.origin.set(seg.start.x, seg.start.y, seg.start.z);
+  scratchRay.direction.set(ux, uy, uz);
+  const hit = rayIntersectCapsule(scratchRay, cap, scratchHit);
   if (hit === null) {
     return null;
   }
@@ -307,9 +319,7 @@ export function frustumIntersectsSphere(f: ReadonlyFrustum, s: ReadonlySphere): 
     return false;
   }
   Sphere.getBounds(s, scratchFrustumBounds);
-  return exactFrustumIntersectsSupport(f, scratchFrustumBounds, (dir, out) =>
-    Sphere.getSupport(s, dir, out),
-  );
+  return exactFrustumIntersectsSupport(f, scratchFrustumBounds, s, Sphere.getSupport);
 }
 
 /**
@@ -330,7 +340,7 @@ export function frustumIntersectsAABB(f: ReadonlyFrustum, c: ReadonlyAABB3D): bo
   )) {
     return false;
   }
-  return exactFrustumIntersectsSupport(f, c, (dir, out) => AABB3D.getSupport(c, dir, out));
+  return exactFrustumIntersectsSupport(f, c, c, AABB3D.getSupport);
 }
 
 /**
@@ -350,9 +360,7 @@ export function frustumIntersectsCapsule(f: ReadonlyFrustum, cap: ReadonlyCapsul
     return false;
   }
   Capsule3D.getBounds(cap, scratchFrustumBounds);
-  return exactFrustumIntersectsSupport(f, scratchFrustumBounds, (dir, out) =>
-    Capsule3D.getSupport(cap, dir, out),
-  );
+  return exactFrustumIntersectsSupport(f, scratchFrustumBounds, cap, Capsule3D.getSupport);
 }
 
 /** Returns `true` if `ray` intersects `cap`. */

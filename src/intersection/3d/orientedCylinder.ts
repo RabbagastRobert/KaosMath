@@ -38,7 +38,7 @@ import {
   BEZIER_FLATNESS_SQ,
   BEZIER_MAX_DEPTH,
 } from "./_helpers.js";
-import { gjkIntersects3D } from "./gjk.js";
+import { gjkIntersects3DRaw, pointCloudSupport3D } from "./gjk.js";
 import { obbContainsPoint } from "./obb.js";
 import { aabbContainsAABB, aabbIntersectsAABB } from "./primitives.js";
 
@@ -325,10 +325,7 @@ export function orientedCylinderIntersectsAABB(
   ) {
     return false;
   }
-  return gjkIntersects3D(
-    (dir, out) => OrientedCylinder.getSupport(cyl, dir, out),
-    (dir, out) => AABB3D.getSupport(c, dir, out),
-  );
+  return gjkIntersects3DRaw(cyl, OrientedCylinder.getSupport, c, AABB3D.getSupport);
 }
 
 /** Returns `true` if `cyl` intersects `obb`. */
@@ -345,10 +342,7 @@ export function orientedCylinderIntersectsOBB(
   ) {
     return false;
   }
-  return gjkIntersects3D(
-    (dir, out) => OrientedCylinder.getSupport(cyl, dir, out),
-    (dir, out) => OBB3D.getSupport(obb, dir, out),
-  );
+  return gjkIntersects3DRaw(cyl, OrientedCylinder.getSupport, obb, OBB3D.getSupport);
 }
 
 /** Returns `true` if `cyl` intersects `cap`. */
@@ -359,10 +353,7 @@ export function orientedCylinderIntersectsCapsule(
   if (cyl.radius < 0 || cyl.height < 0 || cap.radius < 0) {
     return false;
   }
-  return gjkIntersects3D(
-    (dir, out) => OrientedCylinder.getSupport(cyl, dir, out),
-    (dir, out) => Capsule3D.getSupport(cap, dir, out),
-  );
+  return gjkIntersects3DRaw(cyl, OrientedCylinder.getSupport, cap, Capsule3D.getSupport);
 }
 
 /** Returns `true` if `cyl` intersects `cap`. */
@@ -373,10 +364,7 @@ export function orientedCylinderIntersectsOrientedCapsule(
   if (cyl.radius < 0 || cyl.height < 0 || OrientedCapsule3D.isEmpty(cap)) {
     return false;
   }
-  return gjkIntersects3D(
-    (dir, out) => OrientedCylinder.getSupport(cyl, dir, out),
-    (dir, out) => OrientedCapsule3D.getSupport(cap, dir, out),
-  );
+  return gjkIntersects3DRaw(cyl, OrientedCylinder.getSupport, cap, OrientedCapsule3D.getSupport);
 }
 
 /** Returns `true` if `oc` intersects axis-aligned `cyl`. */
@@ -387,10 +375,7 @@ export function orientedCylinderIntersectsCylinder(
   if (oc.radius < 0 || oc.height < 0 || cyl.radius < 0 || cyl.height < 0) {
     return false;
   }
-  return gjkIntersects3D(
-    (dir, out) => OrientedCylinder.getSupport(oc, dir, out),
-    (dir, out) => Cylinder.getSupport(cyl, dir, out),
-  );
+  return gjkIntersects3DRaw(oc, OrientedCylinder.getSupport, cyl, Cylinder.getSupport);
 }
 
 /** Returns `true` if `a` intersects `b`. */
@@ -401,10 +386,7 @@ export function orientedCylinderIntersectsOrientedCylinder(
   if (a.radius < 0 || a.height < 0 || b.radius < 0 || b.height < 0) {
     return false;
   }
-  return gjkIntersects3D(
-    (dir, out) => OrientedCylinder.getSupport(a, dir, out),
-    (dir, out) => OrientedCylinder.getSupport(b, dir, out),
-  );
+  return gjkIntersects3DRaw(a, OrientedCylinder.getSupport, b, OrientedCylinder.getSupport);
 }
 
 /** Returns `true` if `cyl` intersects `cone`. */
@@ -415,10 +397,7 @@ export function orientedCylinderIntersectsCone(
   if (cyl.radius < 0 || cyl.height < 0 || Cone.isEmpty(cone)) {
     return false;
   }
-  return gjkIntersects3D(
-    (dir, out) => OrientedCylinder.getSupport(cyl, dir, out),
-    (dir, out) => Cone.getSupport(cone, dir, out),
-  );
+  return gjkIntersects3DRaw(cyl, OrientedCylinder.getSupport, cone, Cone.getSupport);
 }
 
 /** Returns `true` if `cyl` intersects plane `p`. */
@@ -491,23 +470,7 @@ export function orientedCylinderIntersectsFrustum(
   if (!corners) {
     return true;
   }
-  const cArr = corners;
-  return gjkIntersects3D(
-    (dir, out) => {
-      let best = cArr[0];
-      let bestDot = best.x * dir.x + best.y * dir.y + best.z * dir.z;
-      for (let i = 1; i < 8; i++) {
-        const v = cArr[i];
-        const d = v.x * dir.x + v.y * dir.y + v.z * dir.z;
-        if (d > bestDot) {
-          bestDot = d;
-          best = v;
-        }
-      }
-      return out.copy(best);
-    },
-    (dir, out) => OrientedCylinder.getSupport(cyl, dir, out),
-  );
+  return gjkIntersects3DRaw(corners, pointCloudSupport3D, cyl, OrientedCylinder.getSupport);
 }
 
 /** Returns `true` if frustum `f` intersects `cyl` (exact GJK with 6-plane fast reject). */
@@ -526,10 +489,7 @@ export function orientedCylinderIntersectsTriangle(
   if (cyl.radius < 0 || cyl.height < 0) {
     return false;
   }
-  return gjkIntersects3D(
-    (dir, out) => OrientedCylinder.getSupport(cyl, dir, out),
-    (dir, out) => Triangle3D.getSupport(t, dir, out),
-  );
+  return gjkIntersects3DRaw(cyl, OrientedCylinder.getSupport, t, Triangle3D.getSupport);
 }
 
 /** Returns `true` if `cyl` intersects segment `seg`. */
@@ -722,10 +682,7 @@ export function orientedCylinderIntersectsConvexMesh(
   if (cyl.radius < 0 || cyl.height < 0 || ConvexMesh.isEmpty(m)) {
     return false;
   }
-  return gjkIntersects3D(
-    (dir, out) => OrientedCylinder.getSupport(cyl, dir, out),
-    (dir, out) => ConvexMesh.getSupport(m, dir, out),
-  );
+  return gjkIntersects3DRaw(cyl, OrientedCylinder.getSupport, m, ConvexMesh.getSupport);
 }
 
 /** Returns `true` if `cyl` intersects `TriangleMesh` `m`. */

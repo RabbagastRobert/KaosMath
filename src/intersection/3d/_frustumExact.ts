@@ -1,8 +1,10 @@
 import type { ReadonlyAABB3D } from "../../geometry/3d/AABB3D.js";
 import type { ReadonlyFrustum } from "../../geometry/3d/Frustum.js";
 import { Frustum } from "../../geometry/3d/Frustum.js";
+import type { ReadonlyPlane } from "../../geometry/3d/Plane.js";
+import type { ReadonlyVec3 } from "../../linear/Vec3.js";
 import { Vec3 } from "../../linear/Vec3.js";
-import { gjkIntersects3D } from "./gjk.js";
+import { gjkIntersects3DRaw, pointCloudSupport3D } from "./gjk.js";
 
 const scratchDir = /* @__PURE__ */ new Vec3();
 const scratchPt = /* @__PURE__ */ new Vec3();
@@ -17,33 +19,46 @@ const scratchCorners: [Vec3, Vec3, Vec3, Vec3, Vec3, Vec3, Vec3, Vec3] = [
   /* @__PURE__ */ new Vec3(),
 ];
 
+function planeRejectsSupport<T>(
+  pl: ReadonlyPlane,
+  shape: T,
+  supportFn: (shape: T, dir: ReadonlyVec3, out: Vec3) => Vec3,
+): boolean {
+  if (pl.normal.x === 0 && pl.normal.y === 0 && pl.normal.z === 0) {
+    return false;
+  }
+  scratchDir.set(-pl.normal.x, -pl.normal.y, -pl.normal.z);
+  supportFn(shape, scratchDir, scratchPt);
+  return (
+    pl.normal.x * scratchPt.x +
+      pl.normal.y * scratchPt.y +
+      pl.normal.z * scratchPt.z +
+      pl.constant >
+    0
+  );
+}
+
 /**
  * Exact frustum-vs-convex-shape overlap test:
  * 1. Fast 6-plane conservative reject (outward normals).
  * 2. Exact GJK against the frustum's 8 corners (dynamically capping infinite-far frustums
  *    strictly past `bounds` along the frustum forward direction).
  */
-export function exactFrustumIntersectsSupport(
+export function exactFrustumIntersectsSupport<T>(
   f: ReadonlyFrustum,
   bounds: ReadonlyAABB3D,
-  supportFn: (dir: Vec3, out: Vec3) => Vec3,
+  shape: T,
+  supportFn: (shape: T, dir: ReadonlyVec3, out: Vec3) => Vec3,
 ): boolean {
-  const planes = [f.left, f.right, f.bottom, f.top, f.near, f.far];
-  for (let i = 0; i < 6; i++) {
-    const pl = planes[i];
-    if (pl.normal.x === 0 && pl.normal.y === 0 && pl.normal.z === 0) {
-      continue;
-    }
-    scratchDir.set(-pl.normal.x, -pl.normal.y, -pl.normal.z);
-    supportFn(scratchDir, scratchPt);
-    const d =
-      pl.normal.x * scratchPt.x +
-      pl.normal.y * scratchPt.y +
-      pl.normal.z * scratchPt.z +
-      pl.constant;
-    if (d > 0) {
-      return false;
-    }
+  if (
+    planeRejectsSupport(f.left, shape, supportFn) ||
+    planeRejectsSupport(f.right, shape, supportFn) ||
+    planeRejectsSupport(f.bottom, shape, supportFn) ||
+    planeRejectsSupport(f.top, shape, supportFn) ||
+    planeRejectsSupport(f.near, shape, supportFn) ||
+    planeRejectsSupport(f.far, shape, supportFn)
+  ) {
+    return false;
   }
 
   let corners: [Vec3, Vec3, Vec3, Vec3, Vec3, Vec3, Vec3, Vec3] | null;
@@ -69,21 +84,5 @@ export function exactFrustumIntersectsSupport(
     return true;
   }
 
-  const cArr = corners;
-  return gjkIntersects3D(
-    (dir, out) => {
-      let best = cArr[0];
-      let bestDot = best.x * dir.x + best.y * dir.y + best.z * dir.z;
-      for (let i = 1; i < 8; i++) {
-        const v = cArr[i];
-        const d = v.x * dir.x + v.y * dir.y + v.z * dir.z;
-        if (d > bestDot) {
-          bestDot = d;
-          best = v;
-        }
-      }
-      return out.copy(best);
-    },
-    (dir, out) => supportFn(dir as Vec3, out),
-  );
+  return gjkIntersects3DRaw(corners, pointCloudSupport3D, shape, supportFn);
 }

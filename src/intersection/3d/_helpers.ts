@@ -13,8 +13,9 @@ import type { ReadonlySphere } from "../../geometry/3d/Sphere.js";
 import type { ReadonlyTriangle3D } from "../../geometry/3d/Triangle3D.js";
 import type { ReadonlyTriangleMesh } from "../../geometry/3d/TriangleMesh.js";
 import type { ReadonlyVec3 } from "../../linear/Vec3.js";
-import { closestPointOnTriangle3DCoords } from "../../core/_internal.js";
 import { Bezier3D } from "../../curves/Bezier3D.js";
+import { AABB3D } from "../../geometry/3d/AABB3D.js";
+import { Capsule3D } from "../../geometry/3d/Capsule3D.js";
 import { ConvexMesh } from "../../geometry/3d/ConvexMesh.js";
 import { Frustum } from "../../geometry/3d/Frustum.js";
 import { Plane } from "../../geometry/3d/Plane.js";
@@ -49,6 +50,10 @@ export const GOLDEN_RATIO_CONJ = 0.3819660112501051; // (3 - sqrt(5)) / 2
 
 /** Write-only discard sink for boolean `*Intersects*` wrappers (never read, never returned). */
 export const discardVec3 = /* @__PURE__ */ new Vec3();
+
+const scratchCorner = /* @__PURE__ */ new Vec3();
+const scratchOrientedCap = /* @__PURE__ */ new Capsule3D();
+const scratchObbLocalBox = /* @__PURE__ */ new AABB3D();
 
 /** Tests all 8 corners of `obb` against `containsPoint(shape, corner)` without allocating a corner array. */
 export function obbAllCornersContain<T>(
@@ -92,23 +97,27 @@ export function obbAllCornersContain<T>(
   const cx = obb.center.x;
   const cy = obb.center.y;
   const cz = obb.center.z;
-  const corner = { x: 0, y: 0, z: 0 };
 
   for (let i = 0; i < 8; i++) {
     const sx = i & 1 ? 1 : -1;
     const sy = i & 2 ? 1 : -1;
     const sz = i & 4 ? 1 : -1;
-    corner.x = cx + sx * ex0 + sy * ex1 + sz * ex2;
-    corner.y = cy + sx * ey0 + sy * ey1 + sz * ey2;
-    corner.z = cz + sx * ez0 + sy * ez1 + sz * ez2;
-    if (!containsPoint(shape, corner)) {
+    scratchCorner.set(
+      cx + sx * ex0 + sy * ex1 + sz * ex2,
+      cy + sx * ey0 + sy * ey1 + sz * ey2,
+      cz + sx * ez0 + sy * ez1 + sz * ez2,
+    );
+    if (!containsPoint(shape, scratchCorner)) {
       return false;
     }
   }
   return true;
 }
 
-export function orientedCapsule3DToCapsule(cap: ReadonlyOrientedCapsule3D): ReadonlyCapsule3D {
+export function orientedCapsule3DToCapsule(
+  cap: ReadonlyOrientedCapsule3D,
+  out = scratchOrientedCap,
+): Capsule3D {
   const qx = cap.rotation.x;
   const qy = cap.rotation.y;
   const qz = cap.rotation.z;
@@ -116,18 +125,16 @@ export function orientedCapsule3DToCapsule(cap: ReadonlyOrientedCapsule3D): Read
   const ux = 2 * (qx * qy - qw * qz) * cap.halfHeight;
   const uy = (1 - 2 * (qx * qx + qz * qz)) * cap.halfHeight;
   const uz = 2 * (qy * qz + qw * qx) * cap.halfHeight;
-  return {
-    start: { x: cap.center.x - ux, y: cap.center.y - uy, z: cap.center.z - uz },
-    end: { x: cap.center.x + ux, y: cap.center.y + uy, z: cap.center.z + uz },
-    radius: cap.radius,
-  };
+  out.start.set(cap.center.x - ux, cap.center.y - uy, cap.center.z - uz);
+  out.end.set(cap.center.x + ux, cap.center.y + uy, cap.center.z + uz);
+  out.radius = cap.radius;
+  return out;
 }
 
-export function obb3DLocalBox(obb: ReadonlyOBB3D): ReadonlyAABB3D {
-  return {
-    min: { x: -obb.halfExtents.x, y: -obb.halfExtents.y, z: -obb.halfExtents.z },
-    max: { x: obb.halfExtents.x, y: obb.halfExtents.y, z: obb.halfExtents.z },
-  };
+export function obb3DLocalBox(obb: ReadonlyOBB3D, out = scratchObbLocalBox): AABB3D {
+  out.min.set(-obb.halfExtents.x, -obb.halfExtents.y, -obb.halfExtents.z);
+  out.max.set(obb.halfExtents.x, obb.halfExtents.y, obb.halfExtents.z);
+  return out;
 }
 
 export function obb3DWorldToLocalDir(obb: ReadonlyOBB3D, d: ReadonlyVec3, out = new Vec3()): Vec3 {
@@ -1226,10 +1233,7 @@ export function lineIntersectLinear3D(
 
 //////// 3D GJK & TriangleMesh linear-query helpers
 
-type SupportFn3D = (dx: number, dy: number, dz: number, out: Vec3) => void;
-
 export const GJK_EPS = 1e-9;
-export const GJK_MAX_ITER = 64;
 
 /**
  * Helper for frustum plane distance checks: handles both unnormalized planes and
@@ -1363,9 +1367,10 @@ export function getMeshComponentRepresentatives(m: ReadonlyTriangleMesh): number
 export function getFrustumCornersForBounds(
   f: ReadonlyFrustum,
   bounds: ReadonlyAABB3D,
+  out?: [Vec3, Vec3, Vec3, Vec3, Vec3, Vec3, Vec3, Vec3],
 ): [Vec3, Vec3, Vec3, Vec3, Vec3, Vec3, Vec3, Vec3] | null {
   if (!Frustum.hasInfiniteFar(f)) {
-    return Frustum.getCorners(f);
+    return Frustum.getCorners(f, undefined, out);
   }
   // Find maximum depth of bounds past the near plane (recall outward near normal => inside has distance < 0)
   const nn = f.near.normal;
@@ -1380,665 +1385,7 @@ export function getFrustumCornersForBounds(
   if (!(farthestDepth >= 0)) {
     return null;
   }
-  return Frustum.getCorners(f, farthestDepth + 1);
-}
-
-/**
- * Exact squared distance from the origin to segment `(a, b)`, writing the unit direction
- * from the closest point toward the origin into `dir`.
- * Returns `true` if the origin lies on segment `(a, b)` within scale-relative tolerance.
- */
-export function gjkUpdateSegment(
-  a: Vec3,
-  b: Vec3,
-  dir: Vec3,
-): { contains: boolean; keepB: boolean } {
-  const abx = b.x - a.x;
-  const aby = b.y - a.y;
-  const abz = b.z - a.z;
-  const abLenSq = abx * abx + aby * aby + abz * abz;
-  const dot = -(a.x * abx + a.y * aby + a.z * abz);
-
-  if (dot > 0 && abLenSq > 0) {
-    const t = Math.min(1, dot / abLenSq);
-    const px = a.x + abx * t;
-    const py = a.y + aby * t;
-    const pz = a.z + abz * t;
-    const distSq = px * px + py * py + pz * pz;
-    const refSq = Math.max(
-      a.x * a.x + a.y * a.y + a.z * a.z,
-      b.x * b.x + b.y * b.y + b.z * b.z,
-      abLenSq,
-      1e-30,
-    );
-    if (distSq <= GJK_EPS * GJK_EPS * refSq) {
-      return { contains: true, keepB: true };
-    }
-    const invLen = 1 / Math.sqrt(distSq);
-    dir.set(-px * invLen, -py * invLen, -pz * invLen);
-    return { contains: false, keepB: true };
-  }
-
-  const aLenSq = a.x * a.x + a.y * a.y + a.z * a.z;
-  if (aLenSq <= GJK_EPS * GJK_EPS * Math.max(abLenSq, 1e-30)) {
-    return { contains: true, keepB: false };
-  }
-  const invLen = 1 / Math.sqrt(aLenSq);
-  dir.set(-a.x * invLen, -a.y * invLen, -a.z * invLen);
-  return { contains: false, keepB: false };
-}
-
-export function gjkSimplexOriginDistSq(simplex: readonly Vec3[], count: number): number {
-  const s0 = simplex[0];
-  if (count === 1) {
-    return s0.x * s0.x + s0.y * s0.y + s0.z * s0.z;
-  }
-  const s1 = simplex[1];
-  if (count === 2) {
-    const abx = s1.x - s0.x;
-    const aby = s1.y - s0.y;
-    const abz = s1.z - s0.z;
-    const lenSq = abx * abx + aby * aby + abz * abz;
-    let t = 0;
-    if (lenSq > 0) {
-      t = -(s0.x * abx + s0.y * aby + s0.z * abz) / lenSq;
-      if (t < 0) t = 0;
-      else if (t > 1) t = 1;
-    }
-    const px = s0.x + abx * t;
-    const py = s0.y + aby * t;
-    const pz = s0.z + abz * t;
-    return px * px + py * py + pz * pz;
-  }
-  const s2 = simplex[2];
-  const tmp = { x: 0, y: 0, z: 0 };
-  return closestPointOnTriangle3DCoords(
-    0,
-    0,
-    0,
-    s0.x,
-    s0.y,
-    s0.z,
-    s1.x,
-    s1.y,
-    s1.z,
-    s2.x,
-    s2.y,
-    s2.z,
-    tmp,
-  );
-}
-
-export function gjkHandleTriangle(
-  simplex: [Vec3, Vec3, Vec3, Vec3],
-  dir: Vec3,
-): { contains: boolean; count: number } {
-  const a = simplex[0];
-  const b = simplex[1];
-  const c = simplex[2];
-  const abx = b.x - a.x;
-  const aby = b.y - a.y;
-  const abz = b.z - a.z;
-  const acx = c.x - a.x;
-  const acy = c.y - a.y;
-  const acz = c.z - a.z;
-  const aox = -a.x;
-  const aoy = -a.y;
-  const aoz = -a.z;
-
-  const abLenSq = abx * abx + aby * aby + abz * abz;
-  const acLenSq = acx * acx + acy * acy + acz * acz;
-  const abcx = aby * acz - abz * acy;
-  const abcy = abz * acx - abx * acz;
-  const abcz = abx * acy - aby * acx;
-  const abcLenSq = abcx * abcx + abcy * abcy + abcz * abcz;
-
-  // Guard degenerate / collinear triangle: never blindly return true; reduce to closest edge.
-  if (abcLenSq <= 1e-24 * abLenSq * acLenSq || abcLenSq === 0) {
-    const tmp = { x: 0, y: 0, z: 0 };
-    const dSq = closestPointOnTriangle3DCoords(
-      0,
-      0,
-      0,
-      a.x,
-      a.y,
-      a.z,
-      b.x,
-      b.y,
-      b.z,
-      c.x,
-      c.y,
-      c.z,
-      tmp,
-    );
-    const refSq = Math.max(
-      a.x * a.x + a.y * a.y + a.z * a.z,
-      b.x * b.x + b.y * b.y + b.z * b.z,
-      c.x * c.x + c.y * c.y + c.z * c.z,
-      1e-30,
-    );
-    if (dSq <= GJK_EPS * GJK_EPS * refSq) {
-      return { contains: true, count: 3 };
-    }
-    // Keep the edge containing the closest point (either AB or AC)
-    const dAB = gjkSimplexOriginDistSq([a, b], 2);
-    const dAC = gjkSimplexOriginDistSq([a, c], 2);
-    if (dAC < dAB) {
-      simplex[1].copy(c);
-    }
-    const seg = gjkUpdateSegment(simplex[0], simplex[1], dir);
-    return { contains: seg.contains, count: seg.keepB ? 2 : 1 };
-  }
-
-  // Check region outside edge AC: (abc × ac) · ao > 0
-  const acPerpX = abcy * acz - abcz * acy;
-  const acPerpY = abcz * acx - abcx * acz;
-  const acPerpZ = abcx * acy - abcy * acx;
-  if (acPerpX * aox + acPerpY * aoy + acPerpZ * aoz > 0) {
-    if (acx * aox + acy * aoy + acz * aoz > 0) {
-      simplex[1].copy(c);
-      const seg = gjkUpdateSegment(simplex[0], simplex[1], dir);
-      return { contains: seg.contains, count: seg.keepB ? 2 : 1 };
-    }
-    if (abx * aox + aby * aoy + abz * aoz > 0) {
-      const seg = gjkUpdateSegment(simplex[0], simplex[1], dir);
-      return { contains: seg.contains, count: seg.keepB ? 2 : 1 };
-    }
-    const aLen = Math.hypot(aox, aoy, aoz);
-    if (aLen <= GJK_EPS * Math.sqrt(Math.max(abLenSq, acLenSq, 1e-30))) {
-      return { contains: true, count: 1 };
-    }
-    const inv = 1 / aLen;
-    dir.set(aox * inv, aoy * inv, aoz * inv);
-    return { contains: false, count: 1 };
-  }
-
-  // Check region outside edge AB: (ab × abc) · ao > 0
-  const abPerpX = aby * abcz - abz * abcy;
-  const abPerpY = abz * abcx - abx * abcz;
-  const abPerpZ = abx * abcy - aby * abcx;
-  if (abPerpX * aox + abPerpY * aoy + abPerpZ * aoz > 0) {
-    if (abx * aox + aby * aoy + abz * aoz > 0) {
-      const seg = gjkUpdateSegment(simplex[0], simplex[1], dir);
-      return { contains: seg.contains, count: seg.keepB ? 2 : 1 };
-    }
-    const aLen = Math.hypot(aox, aoy, aoz);
-    if (aLen <= GJK_EPS * Math.sqrt(Math.max(abLenSq, acLenSq, 1e-30))) {
-      return { contains: true, count: 1 };
-    }
-    const inv = 1 / aLen;
-    dir.set(aox * inv, aoy * inv, aoz * inv);
-    return { contains: false, count: 1 };
-  }
-
-  // Inside triangle prism: signed Euclidean distance from plane (abc) to origin
-  const abcLen = Math.sqrt(abcLenSq);
-  const invAbc = 1 / abcLen;
-  const nx = abcx * invAbc;
-  const ny = abcy * invAbc;
-  const nz = abcz * invAbc;
-  const signedDist = nx * aox + ny * aoy + nz * aoz;
-  const scale = Math.sqrt(Math.max(abLenSq, acLenSq, a.x * a.x + a.y * a.y + a.z * a.z, 1e-30));
-  if (Math.abs(signedDist) <= GJK_EPS * scale) {
-    return { contains: true, count: 3 };
-  }
-  if (signedDist > 0) {
-    dir.set(nx, ny, nz);
-  } else {
-    const bx = b.x;
-    const by = b.y;
-    const bz = b.z;
-    b.copy(c);
-    c.set(bx, by, bz);
-    dir.set(-nx, -ny, -nz);
-  }
-  return { contains: false, count: 3 };
-}
-
-export function gjkIntersects3D(
-  supportA: SupportFn3D,
-  supportB: SupportFn3D,
-  initDx = 1,
-  initDy = 0,
-  initDz = 0,
-): boolean {
-  // Local scratch objects: reentrant, Worker-safe, and zero per-iteration heap allocations
-  const dir = new Vec3();
-  const supA = new Vec3();
-  const supB = new Vec3();
-  const simplex: [Vec3, Vec3, Vec3, Vec3] = [new Vec3(), new Vec3(), new Vec3(), new Vec3()];
-
-  const initLen = Math.hypot(initDx, initDy, initDz);
-  if (initLen > 0 && Number.isFinite(initLen)) {
-    const inv = 1 / initLen;
-    dir.set(initDx * inv, initDy * inv, initDz * inv);
-  } else {
-    dir.set(1, 0, 0);
-  }
-
-  supportA(dir.x, dir.y, dir.z, supA);
-  supportB(-dir.x, -dir.y, -dir.z, supB);
-  const f0x = supA.x - supB.x;
-  const f0y = supA.y - supB.y;
-  const f0z = supA.z - supB.z;
-  if (!Number.isFinite(f0x) || !Number.isFinite(f0y) || !Number.isFinite(f0z)) {
-    return false;
-  }
-  const f0Len = Math.hypot(f0x, f0y, f0z);
-  const supScale = Math.max(
-    Math.hypot(supA.x, supA.y, supA.z),
-    Math.hypot(supB.x, supB.y, supB.z),
-    f0Len,
-    1e-15,
-  );
-  if (f0Len <= GJK_EPS * supScale) {
-    return true;
-  }
-
-  simplex[0].set(f0x, f0y, f0z);
-  let count = 1;
-  dir.set(-f0x / f0Len, -f0y / f0Len, -f0z / f0Len);
-
-  for (let iter = 0; iter < GJK_MAX_ITER; iter++) {
-    supportA(dir.x, dir.y, dir.z, supA);
-    supportB(-dir.x, -dir.y, -dir.z, supB);
-    const ax = supA.x - supB.x;
-    const ay = supA.y - supB.y;
-    const az = supA.z - supB.z;
-    if (!Number.isFinite(ax) || !Number.isFinite(ay) || !Number.isFinite(az)) {
-      return false;
-    }
-
-    let maxNorm = Math.max(
-      Math.hypot(ax, ay, az),
-      Math.hypot(supA.x, supA.y, supA.z),
-      Math.hypot(supB.x, supB.y, supB.z),
-      1e-15,
-    );
-    let maxExistingProj = -Infinity;
-    for (let i = 0; i < count; i++) {
-      const s = simplex[i];
-      const sn = Math.hypot(s.x, s.y, s.z);
-      if (sn > maxNorm) maxNorm = sn;
-      const p = s.x * dir.x + s.y * dir.y + s.z * dir.z;
-      if (p > maxExistingProj) maxExistingProj = p;
-    }
-
-    const proj = ax * dir.x + ay * dir.y + az * dir.z;
-    const tol = GJK_EPS * maxNorm;
-    if (proj < -tol) {
-      return false;
-    }
-
-    // Converged: new support point made no progress past existing simplex along unit `dir`.
-    // Exact check: origin intersects iff distance from origin to current simplex <= tol.
-    if (proj - maxExistingProj <= 1e-12 * maxNorm) {
-      return gjkSimplexOriginDistSq(simplex, count) <= tol * tol;
-    }
-
-    // Prepend new support point into fixed 4-slot simplex (shift right)
-    if (count === 3) {
-      simplex[3].copy(simplex[2]);
-      simplex[2].copy(simplex[1]);
-      simplex[1].copy(simplex[0]);
-      simplex[0].set(ax, ay, az);
-      count = 4;
-    } else if (count === 2) {
-      simplex[2].copy(simplex[1]);
-      simplex[1].copy(simplex[0]);
-      simplex[0].set(ax, ay, az);
-      count = 3;
-    } else {
-      simplex[1].copy(simplex[0]);
-      simplex[0].set(ax, ay, az);
-      count = 2;
-    }
-
-    if (count === 2) {
-      const seg = gjkUpdateSegment(simplex[0], simplex[1], dir);
-      if (seg.contains) {
-        return true;
-      }
-      count = seg.keepB ? 2 : 1;
-    } else if (count === 3) {
-      const tri = gjkHandleTriangle(simplex, dir);
-      if (tri.contains) {
-        return true;
-      }
-      count = tri.count;
-    } else {
-      // Tetrahedron [a, b, c, d]: verify positive orientation so face normals point strictly outward
-      const a = simplex[0];
-      const b = simplex[1];
-      const c = simplex[2];
-      const d = simplex[3];
-
-      const bcx = c.x - b.x;
-      const bcy = c.y - b.y;
-      const bcz = c.z - b.z;
-      const bdx = d.x - b.x;
-      const bdy = d.y - b.y;
-      const bdz = d.z - b.z;
-      const bcdx = bcy * bdz - bcz * bdy;
-      const bcdy = bcz * bdx - bcx * bdz;
-      const bcdz = bcx * bdy - bcy * bdx;
-      const vol = (a.x - b.x) * bcdx + (a.y - b.y) * bcdy + (a.z - b.z) * bcdz;
-
-      if (Math.abs(vol) <= 1e-18 * maxNorm * maxNorm * maxNorm) {
-        // Coplanar / degenerate tetrahedron: find closest of the 3 new faces to origin
-        const tmp = { x: 0, y: 0, z: 0 };
-        const d0 = closestPointOnTriangle3DCoords(
-          0,
-          0,
-          0,
-          a.x,
-          a.y,
-          a.z,
-          b.x,
-          b.y,
-          b.z,
-          c.x,
-          c.y,
-          c.z,
-          tmp,
-        );
-        const d1 = closestPointOnTriangle3DCoords(
-          0,
-          0,
-          0,
-          a.x,
-          a.y,
-          a.z,
-          c.x,
-          c.y,
-          c.z,
-          d.x,
-          d.y,
-          d.z,
-          tmp,
-        );
-        const d2 = closestPointOnTriangle3DCoords(
-          0,
-          0,
-          0,
-          a.x,
-          a.y,
-          a.z,
-          d.x,
-          d.y,
-          d.z,
-          b.x,
-          b.y,
-          b.z,
-          tmp,
-        );
-        const minD = Math.min(d0, d1, d2);
-        if (minD <= tol * tol) {
-          return true;
-        }
-        if (d1 <= d0 && d1 <= d2) {
-          simplex[1].copy(c);
-          simplex[2].copy(d);
-        } else if (d2 <= d0 && d2 <= d1) {
-          const bx = b.x;
-          const by = b.y;
-          const bz = b.z;
-          simplex[1].copy(d);
-          simplex[2].set(bx, by, bz);
-        }
-        const tri = gjkHandleTriangle(simplex, dir);
-        if (tri.contains) {
-          return true;
-        }
-        count = tri.count;
-        continue;
-      }
-
-      if (vol < 0) {
-        // Swap c and d so all three face normals (abc, acd, adb) point strictly outward
-        const cx = c.x;
-        const cy = c.y;
-        const cz = c.z;
-        c.copy(d);
-        d.set(cx, cy, cz);
-      }
-
-      const abx = b.x - a.x;
-      const aby = b.y - a.y;
-      const abz = b.z - a.z;
-      const acx = c.x - a.x;
-      const acy = c.y - a.y;
-      const acz = c.z - a.z;
-      const adx = d.x - a.x;
-      const ady = d.y - a.y;
-      const adz = d.z - a.z;
-      const aox = -a.x;
-      const aoy = -a.y;
-      const aoz = -a.z;
-
-      const abcx = aby * acz - abz * acy;
-      const abcy = abz * acx - abx * acz;
-      const abcz = abx * acy - aby * acx;
-      if (abcx * aox + abcy * aoy + abcz * aoz > 0) {
-        const tri = gjkHandleTriangle(simplex, dir);
-        if (tri.contains) {
-          return true;
-        }
-        count = tri.count;
-        continue;
-      }
-
-      const acdx = acy * adz - acz * ady;
-      const acdy = acz * adx - acx * adz;
-      const acdz = acx * ady - acy * adx;
-      if (acdx * aox + acdy * aoy + acdz * aoz > 0) {
-        simplex[1].copy(c);
-        simplex[2].copy(d);
-        const tri = gjkHandleTriangle(simplex, dir);
-        if (tri.contains) {
-          return true;
-        }
-        count = tri.count;
-        continue;
-      }
-
-      const adbx = ady * abz - adz * aby;
-      const adby = adz * abx - adx * abz;
-      const adbz = adx * aby - ady * abx;
-      if (adbx * aox + adby * aoy + adbz * aoz > 0) {
-        const bx = b.x;
-        const by = b.y;
-        const bz = b.z;
-        simplex[1].copy(d);
-        simplex[2].set(bx, by, bz);
-        const tri = gjkHandleTriangle(simplex, dir);
-        if (tri.contains) {
-          return true;
-        }
-        count = tri.count;
-        continue;
-      }
-
-      return true;
-    }
-  }
-
-  return false;
-}
-
-export function makeConvexMeshSupport(m: ReadonlyConvexMesh): SupportFn3D {
-  const pos = m.positions;
-  const n = Math.floor(pos.length / 3);
-  return (dx: number, dy: number, dz: number, out: Vec3) => {
-    if (n === 0) {
-      out.set(0, 0, 0);
-      return;
-    }
-    let bestOffset = 0;
-    let bestDot = pos[0] * dx + pos[1] * dy + pos[2] * dz;
-    for (let i = 1; i < n; i++) {
-      const o = i * 3;
-      const d = pos[o] * dx + pos[o + 1] * dy + pos[o + 2] * dz;
-      if (d > bestDot) {
-        bestDot = d;
-        bestOffset = o;
-      }
-    }
-    out.set(pos[bestOffset], pos[bestOffset + 1], pos[bestOffset + 2]);
-  };
-}
-
-export function makeBoxSupport(box: ReadonlyAABB3D): SupportFn3D {
-  return (dx: number, dy: number, dz: number, out: Vec3) => {
-    out.set(
-      dx >= 0 ? box.max.x : box.min.x,
-      dy >= 0 ? box.max.y : box.min.y,
-      dz >= 0 ? box.max.z : box.min.z,
-    );
-  };
-}
-
-export function makeOBBSupport(obb: ReadonlyOBB3D): SupportFn3D {
-  const qx = obb.rotation.x;
-  const qy = obb.rotation.y;
-  const qz = obb.rotation.z;
-  const qw = obb.rotation.w;
-  const x2 = qx + qx;
-  const y2 = qy + qy;
-  const z2 = qz + qz;
-  const xx = qx * x2;
-  const xy = qx * y2;
-  const xz = qx * z2;
-  const yy = qy * y2;
-  const yz = qy * z2;
-  const zz = qz * z2;
-  const wx = qw * x2;
-  const wy = qw * y2;
-  const wz = qw * z2;
-  const u0x = 1 - (yy + zz);
-  const u0y = xy + wz;
-  const u0z = xz - wy;
-  const u1x = xy - wz;
-  const u1y = 1 - (xx + zz);
-  const u1z = yz + wx;
-  const u2x = xz + wy;
-  const u2y = yz - wx;
-  const u2z = 1 - (xx + yy);
-  const hx = obb.halfExtents.x;
-  const hy = obb.halfExtents.y;
-  const hz = obb.halfExtents.z;
-  const cx = obb.center.x;
-  const cy = obb.center.y;
-  const cz = obb.center.z;
-
-  return (dx: number, dy: number, dz: number, out: Vec3) => {
-    const s0 = dx * u0x + dy * u0y + dz * u0z >= 0 ? hx : -hx;
-    const s1 = dx * u1x + dy * u1y + dz * u1z >= 0 ? hy : -hy;
-    const s2 = dx * u2x + dy * u2y + dz * u2z >= 0 ? hz : -hz;
-    out.set(
-      cx + u0x * s0 + u1x * s1 + u2x * s2,
-      cy + u0y * s0 + u1y * s1 + u2y * s2,
-      cz + u0z * s0 + u1z * s1 + u2z * s2,
-    );
-  };
-}
-
-export function makeCapsuleSupport(cap: ReadonlyCapsule3D): SupportFn3D {
-  return (dx: number, dy: number, dz: number, out: Vec3) => {
-    const dStart = cap.start.x * dx + cap.start.y * dy + cap.start.z * dz;
-    const dEnd = cap.end.x * dx + cap.end.y * dy + cap.end.z * dz;
-    const bx = dEnd > dStart ? cap.end.x : cap.start.x;
-    const by = dEnd > dStart ? cap.end.y : cap.start.y;
-    const bz = dEnd > dStart ? cap.end.z : cap.start.z;
-    const len = Math.hypot(dx, dy, dz);
-    if (len > EPSILON) {
-      const inv = cap.radius / len;
-      out.set(bx + dx * inv, by + dy * inv, bz + dz * inv);
-    } else {
-      out.set(bx, by, bz);
-    }
-  };
-}
-
-export function makeCylinderSupport(cyl: ReadonlyCylinder): SupportFn3D {
-  const halfH = cyl.height * 0.5;
-  return (dx: number, dy: number, dz: number, out: Vec3) => {
-    const y = cyl.center.y + (dy >= 0 ? halfH : -halfH);
-    const rLen = Math.hypot(dx, dz);
-    if (rLen > EPSILON) {
-      const inv = cyl.radius / rLen;
-      out.set(cyl.center.x + dx * inv, y, cyl.center.z + dz * inv);
-    } else {
-      out.set(cyl.center.x, y, cyl.center.z);
-    }
-  };
-}
-
-export function makeConeSupport(cone: ReadonlyCone): SupportFn3D {
-  const dLen = Math.hypot(cone.direction.x, cone.direction.y, cone.direction.z);
-  const ax = dLen > EPSILON ? cone.direction.x / dLen : 0;
-  const ay = dLen > EPSILON ? cone.direction.y / dLen : -1;
-  const az = dLen > EPSILON ? cone.direction.z / dLen : 0;
-  const baseX = cone.apex.x + ax * cone.height;
-  const baseY = cone.apex.y + ay * cone.height;
-  const baseZ = cone.apex.z + az * cone.height;
-
-  return (dx: number, dy: number, dz: number, out: Vec3) => {
-    const apexDot = cone.apex.x * dx + cone.apex.y * dy + cone.apex.z * dz;
-    // Project dir onto base disk plane perpendicular to axis
-    const dDotA = dx * ax + dy * ay + dz * az;
-    const rx = dx - ax * dDotA;
-    const ry = dy - ay * dDotA;
-    const rz = dz - az * dDotA;
-    const rLen = Math.hypot(rx, ry, rz);
-    let bx = baseX;
-    let by = baseY;
-    let bz = baseZ;
-    if (rLen > EPSILON) {
-      const inv = cone.radius / rLen;
-      bx += rx * inv;
-      by += ry * inv;
-      bz += rz * inv;
-    }
-    const baseDot = bx * dx + by * dy + bz * dz;
-    if (apexDot >= baseDot) {
-      out.set(cone.apex.x, cone.apex.y, cone.apex.z);
-    } else {
-      out.set(bx, by, bz);
-    }
-  };
-}
-
-export function makeTriangleSupport(tri: ReadonlyTriangle3D): SupportFn3D {
-  return (dx: number, dy: number, dz: number, out: Vec3) => {
-    const da = tri.a.x * dx + tri.a.y * dy + tri.a.z * dz;
-    const db = tri.b.x * dx + tri.b.y * dy + tri.b.z * dz;
-    const dc = tri.c.x * dx + tri.c.y * dy + tri.c.z * dz;
-    if (da >= db && da >= dc) {
-      out.set(tri.a.x, tri.a.y, tri.a.z);
-    } else if (db >= dc) {
-      out.set(tri.b.x, tri.b.y, tri.b.z);
-    } else {
-      out.set(tri.c.x, tri.c.y, tri.c.z);
-    }
-  };
-}
-
-export function makePointCloudSupport(pts: readonly ReadonlyVec3[]): SupportFn3D {
-  return (dx: number, dy: number, dz: number, out: Vec3) => {
-    let bestIdx = 0;
-    let bestDot = pts[0].x * dx + pts[0].y * dy + pts[0].z * dz;
-    for (let i = 1; i < pts.length; i++) {
-      const p = pts[i];
-      const d = p.x * dx + p.y * dy + p.z * dz;
-      if (d > bestDot) {
-        bestDot = d;
-        bestIdx = i;
-      }
-    }
-    const v = pts[bestIdx];
-    out.set(v.x, v.y, v.z);
-  };
+  return Frustum.getCorners(f, farthestDepth + 1, out);
 }
 
 /**
@@ -2064,9 +1411,8 @@ export function linearIntersectConvexMesh3D(
   }
 
   if (dx === 0 && dy === 0 && dz === 0) {
-    return ConvexMesh.containsPoint(m, { x: ox, y: oy, z: oz }, GJK_EPS)
-      ? out.set(ox, oy, oz)
-      : null;
+    scratchCorner.set(ox, oy, oz);
+    return ConvexMesh.containsPoint(m, scratchCorner, GJK_EPS) ? out.set(ox, oy, oz) : null;
   }
 
   const pos = m.positions;

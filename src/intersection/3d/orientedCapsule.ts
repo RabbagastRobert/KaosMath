@@ -11,6 +11,7 @@ import type { ReadonlySegment3D } from "../../geometry/3d/Segment3D.js";
 import type { ReadonlySphere } from "../../geometry/3d/Sphere.js";
 import type { ReadonlyTriangle3D } from "../../geometry/3d/Triangle3D.js";
 import type { ReadonlyVec3 } from "../../linear/Vec3.js";
+import { Capsule3D } from "../../geometry/3d/Capsule3D.js";
 import { OBB3D } from "../../geometry/3d/OBB3D.js";
 import { OrientedCapsule3D } from "../../geometry/3d/OrientedCapsule3D.js";
 import { Vec3 } from "../../linear/Vec3.js";
@@ -36,6 +37,8 @@ import {
   rayIntersectsCapsule,
   sphereContainsCapsule,
 } from "./shapes.js";
+
+const scratchOrientedCapB = /* @__PURE__ */ new Capsule3D();
 
 /** Returns `true` if `cap` contains `p` (inclusive of surface, `false` if empty). */
 export function orientedCapsuleContainsPoint(
@@ -137,7 +140,7 @@ export function orientedCapsuleContainsOrientedCapsule(
   if (OrientedCapsule3D.isEmpty(a) || OrientedCapsule3D.isEmpty(b)) {
     return false;
   }
-  return orientedCapsuleContainsCapsule(a, orientedCapsule3DToCapsule(b));
+  return orientedCapsuleContainsCapsule(a, orientedCapsule3DToCapsule(b, scratchOrientedCapB));
 }
 
 /** Returns `true` if `cap` completely contains Bézier curve `b`. */
