@@ -475,6 +475,29 @@ export class Vec2 implements Vec2Like {
     return this;
   }
 
+  /**
+   * Refracts this unit incident vector across a surface with unit normal `normal` and
+   * ratio of indices of refraction `eta` (`n1 / n2`), matching GLSL/WGSL `refract(I, N, eta)`.
+   * Sets to `(0, 0)` on total internal reflection.
+   */
+  refract(normal: ReadonlyVec2, eta: number): this {
+    const ix = this.x;
+    const iy = this.y;
+    const nx = normal.x;
+    const ny = normal.y;
+    const nDotI = nx * ix + ny * iy;
+    const k = 1 - eta * eta * (1 - nDotI * nDotI);
+    if (k < 0) {
+      this.x = 0;
+      this.y = 0;
+      return this;
+    }
+    const scale = eta * nDotI + Math.sqrt(k);
+    this.x = eta * ix - scale * nx;
+    this.y = eta * iy - scale * ny;
+    return this;
+  }
+
   /** Projects this vector onto `onto`. Sets to `(0, 0)` if `onto` is zero. */
   project(onto: ReadonlyVec2): this {
     const denom = onto.x * onto.x + onto.y * onto.y;
@@ -778,6 +801,28 @@ export class Vec2 implements Vec2Like {
     const dot2 = 2 * (a.x * normal.x + a.y * normal.y);
     out.x = a.x - dot2 * normal.x;
     out.y = a.y - dot2 * normal.y;
+    return out;
+  }
+
+  /**
+   * Computes the refracted vector of unit incident `a` across unit `normal` with index ratio `eta`,
+   * matching GLSL/WGSL `refract(I, N, eta)`. Writes `(0, 0)` on total internal reflection.
+   */
+  static refract(a: ReadonlyVec2, normal: ReadonlyVec2, eta: number, out = new Vec2()): Vec2 {
+    const ix = a.x;
+    const iy = a.y;
+    const nx = normal.x;
+    const ny = normal.y;
+    const nDotI = nx * ix + ny * iy;
+    const k = 1 - eta * eta * (1 - nDotI * nDotI);
+    if (k < 0) {
+      out.x = 0;
+      out.y = 0;
+      return out;
+    }
+    const scale = eta * nDotI + Math.sqrt(k);
+    out.x = eta * ix - scale * nx;
+    out.y = eta * iy - scale * ny;
     return out;
   }
 

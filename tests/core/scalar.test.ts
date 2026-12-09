@@ -9,6 +9,8 @@ import {
   map,
   mod,
   radToDeg,
+  saturate,
+  smootherstep,
   smoothstep,
   step,
 } from "../../src/core/scalar.js";
@@ -68,5 +70,23 @@ describe("scalar", () => {
     expect(mod(7, 5)).toBe(2);
     expect(mod(-1, 5)).toBe(4);
     expect(mod(12, 5)).toBe(2);
+  });
+
+  it("evaluates saturate and smootherstep", () => {
+    expect(saturate(-0.5)).toBe(0);
+    expect(saturate(0)).toBe(0);
+    expect(saturate(0.42)).toBe(0.42);
+    expect(saturate(1)).toBe(1);
+    expect(saturate(2.5)).toBe(1);
+
+    expect(smootherstep(0, 1, -0.5)).toBe(0);
+    expect(smootherstep(0, 1, 0)).toBe(0);
+    expect(smootherstep(0, 1, 0.25)).toBeCloseTo(0.103515625, 12);
+    expect(smootherstep(0, 1, 0.5)).toBe(0.5);
+    expect(smootherstep(0, 1, 1)).toBe(1);
+    expect(smootherstep(0, 1, 2)).toBe(1);
+    expect(smootherstep(3, 3, 2.9)).toBe(0);
+    expect(smootherstep(3, 3, 3)).toBe(1);
+    expect(smootherstep(3, 3, 3.1)).toBe(1);
   });
 });

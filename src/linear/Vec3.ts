@@ -462,6 +462,15 @@ export class Vec3 implements Vec3Like {
     return this;
   }
 
+  /**
+   * Spherically linearly interpolates this vector toward `v` by factor `t`.
+   * Interpolates direction along the shortest great-circle arc and linearly interpolates magnitude.
+   */
+  slerp(v: ReadonlyVec3, t: number): this {
+    Vec3.slerp(this, v, t, this);
+    return this;
+  }
+
   /** Moves this vector toward `target` by at most `maxDelta` units. */
   moveTowards(target: ReadonlyVec3, maxDelta: number): this {
     const dx = target.x - this.x;
@@ -572,6 +581,33 @@ export class Vec3 implements Vec3Like {
     this.x -= dot2 * normal.x;
     this.y -= dot2 * normal.y;
     this.z -= dot2 * normal.z;
+    return this;
+  }
+
+  /**
+   * Refracts this unit incident vector across a plane with unit normal `normal` and
+   * ratio of indices of refraction `eta` (`n1 / n2`), matching GLSL/WGSL `refract(I, N, eta)`.
+   * Sets to `(0, 0, 0)` on total internal reflection.
+   */
+  refract(normal: ReadonlyVec3, eta: number): this {
+    const ix = this.x;
+    const iy = this.y;
+    const iz = this.z;
+    const nx = normal.x;
+    const ny = normal.y;
+    const nz = normal.z;
+    const nDotI = nx * ix + ny * iy + nz * iz;
+    const k = 1 - eta * eta * (1 - nDotI * nDotI);
+    if (k < 0) {
+      this.x = 0;
+      this.y = 0;
+      this.z = 0;
+      return this;
+    }
+    const scale = eta * nDotI + Math.sqrt(k);
+    this.x = eta * ix - scale * nx;
+    this.y = eta * iy - scale * ny;
+    this.z = eta * iz - scale * nz;
     return this;
   }
 
@@ -854,6 +890,99 @@ export class Vec3 implements Vec3Like {
     return out;
   }
 
+  /**
+   * Spherically linearly interpolates from `a` to `b` by factor `t` into `out`.
+   * Interpolates direction along the shortest great-circle arc and linearly interpolates magnitude.
+   */
+  static slerp(a: ReadonlyVec3, b: ReadonlyVec3, t: number, out = new Vec3()): Vec3 {
+    const ax = a.x;
+    const ay = a.y;
+    const az = a.z;
+    const bx = b.x;
+    const by = b.y;
+    const bz = b.z;
+
+    const lenA = Math.hypot(ax, ay, az);
+    const lenB = Math.hypot(bx, by, bz);
+    if (lenA === 0 || lenB === 0) {
+      out.x = ax + (bx - ax) * t;
+      out.y = ay + (by - ay) * t;
+      out.z = az + (bz - az) * t;
+      return out;
+    }
+
+    const invA = 1 / lenA;
+    const invB = 1 / lenB;
+    const uax = ax * invA;
+    const uay = ay * invA;
+    const uaz = az * invA;
+    const ubx = bx * invB;
+    const uby = by * invB;
+    const ubz = bz * invB;
+
+    const len = lenA + (lenB - lenA) * t;
+    let dot = uax * ubx + uay * uby + uaz * ubz;
+    if (dot > 1) dot = 1;
+    else if (dot < -1) dot = -1;
+
+    if (dot > 1 - 1e-6) {
+      // Nearly parallel: normalized linear blend avoids sin(theta) -> 0 division
+      const dx = uax + (ubx - uax) * t;
+      const dy = uay + (uby - uay) * t;
+      const dz = uaz + (ubz - uaz) * t;
+      const dLen = Math.hypot(dx, dy, dz);
+      if (dLen === 0) {
+        out.x = 0;
+        out.y = 0;
+        out.z = 0;
+        return out;
+      }
+      const s = len / dLen;
+      out.x = dx * s;
+      out.y = dy * s;
+      out.z = dz * s;
+      return out;
+    }
+
+    if (dot < -1 + 1e-6) {
+      // Antipodal (180°): rotate deterministically through an orthogonal axis
+      let ox: number;
+      let oy: number;
+      let oz: number;
+      if (Math.abs(uax) < 0.9) {
+        // cross(ua, (1, 0, 0)) = (0, uaz, -uay)
+        ox = 0;
+        oy = uaz;
+        oz = -uay;
+      } else {
+        // cross(ua, (0, 1, 0)) = (-uaz, 0, uax)
+        ox = -uaz;
+        oy = 0;
+        oz = uax;
+      }
+      const oInv = 1 / Math.hypot(ox, oy, oz);
+      ox *= oInv;
+      oy *= oInv;
+      oz *= oInv;
+      const angle = Math.PI * t;
+      const c = Math.cos(angle) * len;
+      const s = Math.sin(angle) * len;
+      out.x = uax * c + ox * s;
+      out.y = uay * c + oy * s;
+      out.z = uaz * c + oz * s;
+      return out;
+    }
+
+    const theta = Math.acos(dot);
+    const invSin = 1 / Math.sin(theta);
+    const s0 = Math.sin((1 - t) * theta) * invSin * len;
+    const s1 = Math.sin(t * theta) * invSin * len;
+    out.x = uax * s0 + ubx * s1;
+    out.y = uay * s0 + uby * s1;
+    out.z = uaz * s0 + ubz * s1;
+    return out;
+  }
+
   static moveTowards(
     current: ReadonlyVec3,
     target: ReadonlyVec3,
@@ -997,6 +1126,32 @@ export class Vec3 implements Vec3Like {
     out.x = a.x - dot2 * normal.x;
     out.y = a.y - dot2 * normal.y;
     out.z = a.z - dot2 * normal.z;
+    return out;
+  }
+
+  /**
+   * Computes the refracted vector of unit incident `a` across unit `normal` with index ratio `eta`,
+   * matching GLSL/WGSL `refract(I, N, eta)`. Writes `(0, 0, 0)` on total internal reflection.
+   */
+  static refract(a: ReadonlyVec3, normal: ReadonlyVec3, eta: number, out = new Vec3()): Vec3 {
+    const ix = a.x;
+    const iy = a.y;
+    const iz = a.z;
+    const nx = normal.x;
+    const ny = normal.y;
+    const nz = normal.z;
+    const nDotI = nx * ix + ny * iy + nz * iz;
+    const k = 1 - eta * eta * (1 - nDotI * nDotI);
+    if (k < 0) {
+      out.x = 0;
+      out.y = 0;
+      out.z = 0;
+      return out;
+    }
+    const scale = eta * nDotI + Math.sqrt(k);
+    out.x = eta * ix - scale * nx;
+    out.y = eta * iy - scale * ny;
+    out.z = eta * iz - scale * nz;
     return out;
   }
 

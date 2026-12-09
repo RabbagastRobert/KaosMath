@@ -321,5 +321,32 @@ describe("Vec2", () => {
       expect(Vec2.equals({ x: 1, y: 2 }, { x: 1, y: 2 })).toBe(true);
       expect(Vec2.approxEquals({ x: 1, y: 2 }, { x: 1, y: 2 + 1e-7 })).toBe(true);
     });
+
+    it("computes refract (Snell's law & total internal reflection)", () => {
+      // Normal incidence passes straight through
+      const straight = Vec2.refract(new Vec2(0, -1), Vec2.UP, 1 / 1.5);
+      expect(straight.approxEquals({ x: 0, y: -1 })).toBe(true);
+
+      // 45° incidence from air (n=1) into glass (n=1.5): sin(theta2) = sin(45°)/1.5
+      const inc = new Vec2(Math.SQRT1_2, -Math.SQRT1_2);
+      const eta = 1 / 1.5;
+      const refracted = Vec2.refract(inc, Vec2.UP, eta);
+      const sinT = Math.SQRT1_2 * eta;
+      const cosT = Math.sqrt(1 - sinT * sinT);
+      expect(refracted.x).toBeCloseTo(sinT, 6);
+      expect(refracted.y).toBeCloseTo(-cosT, 6);
+      expect(refracted.length()).toBeCloseTo(1, 6);
+
+      // Instance matches static & supports aliasing
+      expect(inc.clone().refract(Vec2.UP, eta).approxEquals(refracted)).toBe(true);
+      const aliased = inc.clone();
+      Vec2.refract(aliased, Vec2.UP, eta, aliased);
+      expect(aliased.approxEquals(refracted)).toBe(true);
+
+      // Total internal reflection (glass -> air at 60° > critical angle ~41.8°)
+      const tir = new Vec2(Math.sin(Math.PI / 3), -Math.cos(Math.PI / 3));
+      expect(Vec2.refract(tir, Vec2.UP, 1.5).equals(Vec2.ZERO)).toBe(true);
+      expect(tir.refract(Vec2.UP, 1.5).equals(Vec2.ZERO)).toBe(true);
+    });
   });
 });

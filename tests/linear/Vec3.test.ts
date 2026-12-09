@@ -354,5 +354,60 @@ describe("Vec3", () => {
       expect(Vec3.equals({ x: 1, y: 2, z: 3 }, { x: 1, y: 2, z: 3 })).toBe(true);
       expect(Vec3.approxEquals({ x: 1, y: 2, z: 3 }, { x: 1, y: 2, z: 3 + 1e-7 })).toBe(true);
     });
+
+    it("computes refract (Snell's law & total internal reflection)", () => {
+      const straight = Vec3.refract(new Vec3(0, -1, 0), Vec3.UP, 1 / 1.5);
+      expect(straight.approxEquals({ x: 0, y: -1, z: 0 })).toBe(true);
+
+      const inc = new Vec3(Math.SQRT1_2, -Math.SQRT1_2, 0);
+      const eta = 1 / 1.5;
+      const refracted = Vec3.refract(inc, Vec3.UP, eta);
+      const sinT = Math.SQRT1_2 * eta;
+      const cosT = Math.sqrt(1 - sinT * sinT);
+      expect(refracted.x).toBeCloseTo(sinT, 6);
+      expect(refracted.y).toBeCloseTo(-cosT, 6);
+      expect(refracted.z).toBeCloseTo(0, 6);
+      expect(refracted.length()).toBeCloseTo(1, 6);
+
+      expect(inc.clone().refract(Vec3.UP, eta).approxEquals(refracted)).toBe(true);
+      const aliased = inc.clone();
+      Vec3.refract(aliased, Vec3.UP, eta, aliased);
+      expect(aliased.approxEquals(refracted)).toBe(true);
+
+      const tir = new Vec3(Math.sin(Math.PI / 3), -Math.cos(Math.PI / 3), 0);
+      expect(Vec3.refract(tir, Vec3.UP, 1.5).equals(Vec3.ZERO)).toBe(true);
+      expect(tir.refract(Vec3.UP, 1.5).equals(Vec3.ZERO)).toBe(true);
+    });
+
+    it("computes slerp across orthogonal, parallel, antipodal, non-unit, and zero vectors", () => {
+      // Orthogonal unit vectors: midpoint is 45° with unit length
+      const mid = Vec3.slerp(Vec3.UNIT_X, Vec3.UNIT_Y, 0.5);
+      expect(mid.approxEquals({ x: Math.SQRT1_2, y: Math.SQRT1_2, z: 0 })).toBe(true);
+      expect(mid.length()).toBeCloseTo(1, 6);
+
+      // Instance matches static & supports aliasing
+      expect(new Vec3(1, 0, 0).slerp(Vec3.UNIT_Y, 0.5).approxEquals(mid)).toBe(true);
+
+      // Non-unit vectors linearly interpolate length while slerping direction
+      const scaled = Vec3.slerp(new Vec3(2, 0, 0), new Vec3(0, 4, 0), 0.5);
+      expect(scaled.length()).toBeCloseTo(3, 6);
+      expect(scaled.x).toBeCloseTo(3 * Math.SQRT1_2, 6);
+      expect(scaled.y).toBeCloseTo(3 * Math.SQRT1_2, 6);
+
+      // Nearly parallel
+      const almostSame = Vec3.slerp(Vec3.UNIT_X, new Vec3(1, 1e-8, 0).normalize(), 0.5);
+      expect(almostSame.length()).toBeCloseTo(1, 6);
+      expect(almostSame.x).toBeCloseTo(1, 6);
+
+      // Antipodal (180°): midpoint is unit-length and orthogonal to both
+      const anti = Vec3.slerp(Vec3.UNIT_X, new Vec3(-1, 0, 0), 0.5);
+      expect(anti.length()).toBeCloseTo(1, 6);
+      expect(Vec3.dot(anti, Vec3.UNIT_X)).toBeCloseTo(0, 6);
+
+      // Zero vector falls back to lerp
+      expect(
+        Vec3.slerp(Vec3.ZERO, new Vec3(0, 4, 0), 0.25).approxEquals({ x: 0, y: 1, z: 0 }),
+      ).toBe(true);
+    });
   });
 });
