@@ -4,7 +4,7 @@ import type { ReadonlyMat3 } from "../linear/Mat3.js";
 import { Mat3 } from "../linear/Mat3.js";
 import { Mat4 } from "../linear/Mat4.js";
 import type { MutableArrayLike } from "../core/types.js";
-import { EPSILON, mod } from "../core/scalar.js";
+import { EPSILON } from "../core/scalar.js";
 
 /** A mutable 2D TRS transform-like object with `position`, `rotation` (radians), and `scale`. */
 export interface Transform2DLike {
@@ -333,7 +333,12 @@ export class Transform2D implements Transform2DLike {
     this.position.x += (t.position.x - this.position.x) * alpha;
     this.position.y += (t.position.y - this.position.y) * alpha;
 
-    const delta = mod(t.rotation - this.rotation + Math.PI, TWO_PI) - Math.PI;
+    let delta = (t.rotation - this.rotation) % TWO_PI;
+    if (delta > Math.PI) {
+      delta -= TWO_PI;
+    } else if (delta < -Math.PI) {
+      delta += TWO_PI;
+    }
     this.rotation += delta * alpha;
 
     this.scale.x += (t.scale.x - this.scale.x) * alpha;
