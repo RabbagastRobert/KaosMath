@@ -13,7 +13,9 @@ import type { ReadonlySegment3D } from "../../geometry/3d/Segment3D.js";
 import type { ReadonlySphere } from "../../geometry/3d/Sphere.js";
 import type { ReadonlyTriangle3D } from "../../geometry/3d/Triangle3D.js";
 import type { ReadonlyVec3 } from "../../linear/Vec3.js";
+import { AABB3D } from "../../geometry/3d/AABB3D.js";
 import { OBB3D } from "../../geometry/3d/OBB3D.js";
+import { exactFrustumIntersectsSupport } from "./_frustumExact.js";
 import { OrientedCapsule3D } from "../../geometry/3d/OrientedCapsule3D.js";
 import { Plane } from "../../geometry/3d/Plane.js";
 import { Vec3 } from "../../linear/Vec3.js";
@@ -26,7 +28,6 @@ import {
   obbAllCornersContain,
   orientedCapsule3DToCapsule,
   planeCheckOBBContain,
-  planeCheckOBBIntersect,
   segmentToBoxDistanceSq3D,
 } from "./_helpers.js";
 import { bezierIntersectsAABB } from "./bezier.js";
@@ -279,11 +280,11 @@ export function obbIntersectsOrientedCapsule(
   return obbIntersectsCapsule(obb, orientedCapsule3DToCapsule(cap));
 }
 
+const scratchObbFrustumBounds = /* @__PURE__ */ new AABB3D();
+
 /**
  * Returns `true` if frustum `f` (outward normals) intersects `obb`.
- *
- * Uses fast 6-plane conservative culling (zero false negatives; may report rare false positives
- * for OBBs outside frustum edges/corners).
+ * Uses 6-plane fast reject followed by exact GJK overlap testing.
  */
 export function frustumIntersectsOBB(f: ReadonlyFrustum, obb: ReadonlyOBB3D): boolean {
   if (!(
@@ -296,13 +297,9 @@ export function frustumIntersectsOBB(f: ReadonlyFrustum, obb: ReadonlyOBB3D): bo
   )) {
     return false;
   }
-  return (
-    planeCheckOBBIntersect(f.left, obb) &&
-    planeCheckOBBIntersect(f.right, obb) &&
-    planeCheckOBBIntersect(f.bottom, obb) &&
-    planeCheckOBBIntersect(f.top, obb) &&
-    planeCheckOBBIntersect(f.near, obb) &&
-    planeCheckOBBIntersect(f.far, obb)
+  OBB3D.getBounds(obb, scratchObbFrustumBounds);
+  return exactFrustumIntersectsSupport(f, scratchObbFrustumBounds, (dir, out) =>
+    OBB3D.getSupport(obb, dir, out),
   );
 }
 

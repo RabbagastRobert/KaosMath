@@ -8,11 +8,14 @@ import type { ReadonlySegment3D } from "../../geometry/3d/Segment3D.js";
 import type { ReadonlySphere } from "../../geometry/3d/Sphere.js";
 import type { ReadonlyTriangle3D } from "../../geometry/3d/Triangle3D.js";
 import type { ReadonlyVec3 } from "../../linear/Vec3.js";
+import { AABB3D } from "../../geometry/3d/AABB3D.js";
 import { Capsule3D } from "../../geometry/3d/Capsule3D.js";
 import { Cone } from "../../geometry/3d/Cone.js";
 import { Plane } from "../../geometry/3d/Plane.js";
 import { Segment3D } from "../../geometry/3d/Segment3D.js";
+import { Sphere } from "../../geometry/3d/Sphere.js";
 import { Vec3 } from "../../linear/Vec3.js";
+import { exactFrustumIntersectsSupport } from "./_frustumExact.js";
 import {
   EPSILON,
   discardVec3,
@@ -21,12 +24,12 @@ import {
   makeCapsuleSupport,
   makeTriangleSupport,
   planeCheckBoxContain,
-  planeCheckBoxIntersect,
-  planeCheckCapsuleIntersect,
   planeCheckSphereMargin,
   segmentToSegmentDistanceSq3D,
 } from "./_helpers.js";
 import { aabbContainsAABB } from "./primitives.js";
+
+const scratchFrustumBounds = /* @__PURE__ */ new AABB3D();
 
 /** Returns `true` if `cap` contains `p`. */
 export function capsuleContainsPoint(cap: ReadonlyCapsule3D, p: ReadonlyVec3): boolean {
@@ -292,9 +295,7 @@ export function coneIntersectsSphere(cone: ReadonlyCone, s: ReadonlySphere): boo
 
 /**
  * Returns `true` if frustum `f` (outward normals) intersects sphere `s`.
- *
- * Uses fast 6-plane conservative culling (zero false negatives; may report rare false positives
- * for spheres outside frustum edges/corners).
+ * Uses 6-plane fast reject followed by exact GJK overlap testing.
  */
 export function frustumIntersectsSphere(f: ReadonlyFrustum, s: ReadonlySphere): boolean {
   if (!(
@@ -305,22 +306,15 @@ export function frustumIntersectsSphere(f: ReadonlyFrustum, s: ReadonlySphere): 
   )) {
     return false;
   }
-  const r = s.radius;
-  return (
-    planeCheckSphereMargin(f.left, s.center, r) &&
-    planeCheckSphereMargin(f.right, s.center, r) &&
-    planeCheckSphereMargin(f.bottom, s.center, r) &&
-    planeCheckSphereMargin(f.top, s.center, r) &&
-    planeCheckSphereMargin(f.near, s.center, r) &&
-    planeCheckSphereMargin(f.far, s.center, r)
+  Sphere.getBounds(s, scratchFrustumBounds);
+  return exactFrustumIntersectsSupport(f, scratchFrustumBounds, (dir, out) =>
+    Sphere.getSupport(s, dir, out),
   );
 }
 
 /**
  * Returns `true` if frustum `f` (outward normals) intersects box `c`.
- *
- * Uses fast 6-plane conservative culling (zero false negatives; may report rare false positives
- * for boxes outside frustum edges/corners).
+ * Uses 6-plane fast reject followed by exact GJK overlap testing.
  */
 export function frustumIntersectsAABB(f: ReadonlyFrustum, c: ReadonlyAABB3D): boolean {
   if (!(
@@ -336,21 +330,12 @@ export function frustumIntersectsAABB(f: ReadonlyFrustum, c: ReadonlyAABB3D): bo
   )) {
     return false;
   }
-  return (
-    planeCheckBoxIntersect(f.left, c) &&
-    planeCheckBoxIntersect(f.right, c) &&
-    planeCheckBoxIntersect(f.bottom, c) &&
-    planeCheckBoxIntersect(f.top, c) &&
-    planeCheckBoxIntersect(f.near, c) &&
-    planeCheckBoxIntersect(f.far, c)
-  );
+  return exactFrustumIntersectsSupport(f, c, (dir, out) => AABB3D.getSupport(c, dir, out));
 }
 
 /**
  * Returns `true` if frustum `f` (outward normals) intersects `cap`.
- *
- * Uses fast 6-plane conservative culling (zero false negatives; may report rare false positives
- * for capsules outside frustum edges/corners).
+ * Uses 6-plane fast reject followed by exact GJK overlap testing.
  */
 export function frustumIntersectsCapsule(f: ReadonlyFrustum, cap: ReadonlyCapsule3D): boolean {
   if (!(
@@ -364,13 +349,9 @@ export function frustumIntersectsCapsule(f: ReadonlyFrustum, cap: ReadonlyCapsul
   )) {
     return false;
   }
-  return (
-    planeCheckCapsuleIntersect(f.left, cap) &&
-    planeCheckCapsuleIntersect(f.right, cap) &&
-    planeCheckCapsuleIntersect(f.bottom, cap) &&
-    planeCheckCapsuleIntersect(f.top, cap) &&
-    planeCheckCapsuleIntersect(f.near, cap) &&
-    planeCheckCapsuleIntersect(f.far, cap)
+  Capsule3D.getBounds(cap, scratchFrustumBounds);
+  return exactFrustumIntersectsSupport(f, scratchFrustumBounds, (dir, out) =>
+    Capsule3D.getSupport(cap, dir, out),
   );
 }
 
