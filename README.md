@@ -4,7 +4,7 @@ Zero-dependency TypeScript math library for 2D/3D game development, WebGL/WebGPU
 
 - **Linear algebra:** `Vec2`, `Vec3`, `Vec4`, `Mat2`, `Mat3`, `Mat4`, `Quat`
 - **Transforms:** `Transform2D`, `Transform3D` (TRS composition, inversion, interpolation, point/vector/direction transforms)
-- **2D & 3D geometry:** Primitives (`AABB`, `OBB`, `Circle`, `Sphere`, `Capsule`, `OrientedCapsule`, `Ellipse`, `Cylinder`, `Cone`, `Plane`, `Frustum`, `Ray`, `Segment`, `Line`, `Triangle`, `Polygon`) plus indexed `TriangleMesh` and 3D Quickhull `ConvexMesh`
+- **2D & 3D geometry:** Namespaced `Geometry2D` / `Geometry3D` and direct subpath primitives (`AABB`, `OBB`, `Circle`, `Sphere`, `Capsule`, `OrientedCapsule`, `Ellipse`, `Cylinder`, `OrientedCylinder`, `Cone`, `Plane`, `Frustum`, `Ray`, `Segment`, `Line`, `Triangle`, `Polygon`) plus indexed `TriangleMesh` and 3D Quickhull `ConvexMesh`
 - **Intersection queries:** Namespaced `Intersect2D` / `Intersect3D` and tree-shakable subpath functions for containment, overlap, ray, and segment tests
 - **Curves & scalars:** Cubic Bézier curves (`Bezier2D`, `Bezier3D`) and GLSL/WGSL-friendly scalar helpers
 - **Zero-allocation & ECS ready:** Mutating instance methods, non-mutating static `out`-parameter methods, `STRIDE` constants, interleaved `fromArray`/`toArray`, `fromSoA`/`toSoA`, and structural `Readonly*` / `*Like` interfaces
@@ -22,7 +22,7 @@ KaosMath ships as pure ES modules (`"type": "module"`) with full TypeScript decl
 ## Quick Start
 
 ```ts
-import { AABB3D, Frustum, Intersect3D, Mat4, Ray3D, Vec3, degToRad } from "kaosmath";
+import { Geometry3D, Intersect3D, Mat4, Vec3, degToRad } from "kaosmath";
 
 // Build a WebGPU reversed-Z camera matrix (near -> 1, far -> 0, infinite far plane)
 const view = Mat4.lookAt(new Vec3(0, 3, 8), Vec3.ZERO, Vec3.UP);
@@ -30,12 +30,12 @@ const proj = Mat4.perspectiveReversedZO(degToRad(60), 16 / 9, 0.1, Number.POSITI
 const viewProj = Mat4.mul(proj, view);
 
 // Extract view frustum and cull a world-space bounding box
-const frustum = Frustum.fromMat4ReversedZO(viewProj);
-const box = new AABB3D(new Vec3(-1, 0, -1), new Vec3(1, 2, 1));
+const frustum = Geometry3D.Frustum.fromMat4ReversedZO(viewProj);
+const box = new Geometry3D.AABB3D(new Vec3(-1, 0, -1), new Vec3(1, 2, 1));
 const visible = Intersect3D.frustumIntersectsAABB(frustum, box);
 
 // Zero-allocation raycast into an output vector
-const ray = new Ray3D(new Vec3(0, 1, 5), Vec3.FORWARD);
+const ray = new Geometry3D.Ray3D(new Vec3(0, 1, 5), Vec3.FORWARD);
 const hit = new Vec3();
 if (Intersect3D.rayIntersectAABB(ray, box, hit)) {
   console.log("Visible:", visible, "Hit:", hit.x, hit.y, hit.z);
@@ -46,18 +46,19 @@ if (Intersect3D.rayIntersectAABB(ray, box, hit)) {
 
 Import from the root package or pull in only the subpaths you need:
 
-| Entrypoint                 | Exports                                                                                                                                                                           |
-| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `kaosmath`                 | Full library (`Intersect2D` and `Intersect3D` exported as namespaces)                                                                                                             |
-| `kaosmath/core`            | `EPSILON`, `clamp`, `lerp`, `inverseLerp`, `smoothstep`, `map`, `fract`, `mod`, `step`, `degToRad`, `radToDeg`, `MutableArrayLike`                                                |
-| `kaosmath/linear`          | `Vec2`, `Vec3`, `Vec4`, `Mat2`, `Mat3`, `Mat4`, `Quat`                                                                                                                            |
-| `kaosmath/transform`       | `Transform2D`, `Transform3D`                                                                                                                                                      |
-| `kaosmath/geometry/2d`     | `AABB2D`, `Capsule2D`, `Circle`, `Ellipse`, `Line2D`, `OBB2D`, `OrientedCapsule2D`, `Polygon`, `Ray2D`, `Segment2D`, `Triangle2D`                                                 |
-| `kaosmath/geometry/3d`     | `AABB3D`, `Capsule3D`, `Cone`, `ConvexMesh`, `Cylinder`, `Frustum`, `Line3D`, `OBB3D`, `OrientedCapsule3D`, `Plane`, `Ray3D`, `Segment3D`, `Sphere`, `Triangle3D`, `TriangleMesh` |
-| `kaosmath/intersection`    | Namespaced `Intersect2D` and `Intersect3D`                                                                                                                                        |
-| `kaosmath/intersection/2d` | Direct 2D containment, overlap, and ray intersection functions                                                                                                                    |
-| `kaosmath/intersection/3d` | Direct 3D containment, overlap, ray, and segment intersection functions                                                                                                           |
-| `kaosmath/curves`          | `Bezier2D`, `Bezier3D` (cubic Bézier curves)                                                                                                                                      |
+| Entrypoint                 | Exports                                                                                                                                                                                               |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `kaosmath`                 | Full library (`Geometry2D`, `Geometry3D`, `Intersect2D`, and `Intersect3D` exported as namespaces)                                                                                                    |
+| `kaosmath/core`            | `EPSILON`, `clamp`, `lerp`, `inverseLerp`, `smoothstep`, `map`, `fract`, `mod`, `step`, `degToRad`, `radToDeg`, `MutableArrayLike`                                                                    |
+| `kaosmath/linear`          | `Vec2`, `Vec3`, `Vec4`, `Mat2`, `Mat3`, `Mat4`, `Quat`                                                                                                                                                |
+| `kaosmath/transform`       | `Transform2D`, `Transform3D`                                                                                                                                                                          |
+| `kaosmath/geometry`        | Namespaced `Geometry2D` and `Geometry3D`                                                                                                                                                              |
+| `kaosmath/geometry/2d`     | `AABB2D`, `Capsule2D`, `Circle`, `Ellipse`, `Line2D`, `OBB2D`, `OrientedCapsule2D`, `Polygon`, `Ray2D`, `Segment2D`, `Triangle2D`                                                                     |
+| `kaosmath/geometry/3d`     | `AABB3D`, `Capsule3D`, `Cone`, `ConvexMesh`, `Cylinder`, `Frustum`, `Line3D`, `OBB3D`, `OrientedCapsule3D`, `OrientedCylinder`, `Plane`, `Ray3D`, `Segment3D`, `Sphere`, `Triangle3D`, `TriangleMesh` |
+| `kaosmath/intersection`    | Namespaced `Intersect2D` and `Intersect3D`                                                                                                                                                            |
+| `kaosmath/intersection/2d` | Direct 2D containment, overlap, and ray intersection functions                                                                                                                                        |
+| `kaosmath/intersection/3d` | Direct 3D containment, overlap, ray, and segment intersection functions                                                                                                                               |
+| `kaosmath/curves`          | `Bezier2D`, `Bezier3D` (cubic Bézier curves)                                                                                                                                                          |
 
 ## Coordinate & Math Conventions
 
