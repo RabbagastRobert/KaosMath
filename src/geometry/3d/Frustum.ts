@@ -40,6 +40,7 @@ const scratchCorners: [Vec3, Vec3, Vec3, Vec3, Vec3, Vec3, Vec3, Vec3] = [
   /* @__PURE__ */ new Vec3(),
   /* @__PURE__ */ new Vec3(),
 ];
+const scratchCapPlane = /* @__PURE__ */ new Plane();
 
 function pointTriangleDistanceSq(
   px: number,
@@ -825,14 +826,12 @@ export class Frustum implements FrustumLike {
 
     if (isInfiniteFarPlane(f.far)) {
       if (maxFarDistance !== undefined && Number.isFinite(maxFarDistance)) {
-        const capPlane: ReadonlyPlane = {
-          normal: { x: -f.near.normal.x, y: -f.near.normal.y, z: -f.near.normal.z },
-          constant: -f.near.constant - maxFarDistance,
-        };
-        intersectThreePlanes(f.left, f.bottom, capPlane, out[4]);
-        intersectThreePlanes(f.right, f.bottom, capPlane, out[5]);
-        intersectThreePlanes(f.right, f.top, capPlane, out[6]);
-        intersectThreePlanes(f.left, f.top, capPlane, out[7]);
+        scratchCapPlane.normal.set(-f.near.normal.x, -f.near.normal.y, -f.near.normal.z);
+        scratchCapPlane.constant = -f.near.constant - maxFarDistance;
+        intersectThreePlanes(f.left, f.bottom, scratchCapPlane, out[4]);
+        intersectThreePlanes(f.right, f.bottom, scratchCapPlane, out[5]);
+        intersectThreePlanes(f.right, f.top, scratchCapPlane, out[6]);
+        intersectThreePlanes(f.left, f.top, scratchCapPlane, out[7]);
       } else {
         projectInfiniteCorner(f.left, f.bottom, f.near, out[0], out[4]);
         projectInfiniteCorner(f.right, f.bottom, f.near, out[1], out[5]);
@@ -994,7 +993,7 @@ export class Frustum implements FrustumLike {
     const dx = direction.x;
     const dy = direction.y;
     const dz = direction.z;
-    const corners = Frustum.getCorners(f, maxFarDistance);
+    const corners = Frustum.getCorners(f, maxFarDistance, scratchCorners);
     let bestIdx = 0;
     let bestDot = corners[0].x * dx + corners[0].y * dy + corners[0].z * dz;
     for (let i = 1; i < 8; i++) {
