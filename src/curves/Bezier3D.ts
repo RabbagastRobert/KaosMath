@@ -247,7 +247,7 @@ export class Bezier3D implements Bezier3DLike {
   static readonly STRIDE = 12;
 
   /** Frozen degenerate curve with all control points at the origin. */
-  static readonly ZERO: ReadonlyBezier3D = (() => {
+  static readonly ZERO: ReadonlyBezier3D = /* @__PURE__ */ (() => {
     const b = new Bezier3D();
     Object.freeze(b.p0);
     Object.freeze(b.p1);
@@ -257,7 +257,7 @@ export class Bezier3D implements Bezier3DLike {
   })();
 
   /** Frozen unit linear curve along `+X` from `(0, 0, 0)` to `(1, 0, 0)`. */
-  static readonly UNIT: ReadonlyBezier3D = (() => {
+  static readonly UNIT: ReadonlyBezier3D = /* @__PURE__ */ (() => {
     const b = new Bezier3D(
       { x: 0, y: 0, z: 0 },
       { x: ONE_THIRD, y: 0, z: 0 },

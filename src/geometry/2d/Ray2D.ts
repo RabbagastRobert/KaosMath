@@ -31,7 +31,7 @@ export class Ray2D implements Ray2DLike {
   static readonly STRIDE = 4;
 
   /** Frozen ray at the origin pointing along `+X` (`origin = (0, 0)`, `direction = (1, 0)`). */
-  static readonly UNIT_X: ReadonlyRay2D = (() => {
+  static readonly UNIT_X: ReadonlyRay2D = /* @__PURE__ */ (() => {
     const r = new Ray2D({ x: 0, y: 0 }, { x: 1, y: 0 });
     Object.freeze(r.origin);
     Object.freeze(r.direction);
@@ -39,7 +39,7 @@ export class Ray2D implements Ray2DLike {
   })();
 
   /** Frozen ray at the origin pointing along `+Y` (`origin = (0, 0)`, `direction = (0, 1)`). */
-  static readonly UNIT_Y: ReadonlyRay2D = (() => {
+  static readonly UNIT_Y: ReadonlyRay2D = /* @__PURE__ */ (() => {
     const r = new Ray2D({ x: 0, y: 0 }, { x: 0, y: 1 });
     Object.freeze(r.origin);
     Object.freeze(r.direction);

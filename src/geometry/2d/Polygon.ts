@@ -146,7 +146,7 @@ export class Polygon implements PolygonLike {
   static readonly EPSILON = EPSILON;
 
   /** Frozen empty polygon (`vertices = []`). */
-  static readonly EMPTY: ReadonlyPolygon = (() => {
+  static readonly EMPTY: ReadonlyPolygon = /* @__PURE__ */ (() => {
     const p = new Polygon();
     Object.freeze(p.vertices);
     return Object.freeze(p);

@@ -30,7 +30,7 @@ export class Segment2D implements Segment2DLike {
   static readonly STRIDE = 4;
 
   /** Frozen zero-length line segment at the origin (`start = (0, 0)`, `end = (0, 0)`). */
-  static readonly ZERO: ReadonlySegment2D = (() => {
+  static readonly ZERO: ReadonlySegment2D = /* @__PURE__ */ (() => {
     const s = new Segment2D();
     Object.freeze(s.start);
     Object.freeze(s.end);
@@ -38,7 +38,7 @@ export class Segment2D implements Segment2DLike {
   })();
 
   /** Frozen unit line segment along `+X` (`start = (0, 0)`, `end = (1, 0)`). */
-  static readonly UNIT: ReadonlySegment2D = (() => {
+  static readonly UNIT: ReadonlySegment2D = /* @__PURE__ */ (() => {
     const s = new Segment2D({ x: 0, y: 0 }, { x: 1, y: 0 });
     Object.freeze(s.start);
     Object.freeze(s.end);

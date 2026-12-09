@@ -72,12 +72,12 @@ export class Mat4 implements Mat4Like {
   static readonly STRIDE = 16;
 
   /** Frozen 4x4 identity matrix. */
-  static readonly IDENTITY: ReadonlyMat4 = Object.freeze(
-    new Mat4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1),
+  static readonly IDENTITY: ReadonlyMat4 = /* @__PURE__ */ Object.freeze(
+    /* @__PURE__ */ new Mat4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1),
   );
   /** Frozen 4x4 zero matrix. */
-  static readonly ZERO: ReadonlyMat4 = Object.freeze(
-    new Mat4(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
+  static readonly ZERO: ReadonlyMat4 = /* @__PURE__ */ Object.freeze(
+    /* @__PURE__ */ new Mat4(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
   );
 
   //////// Properties

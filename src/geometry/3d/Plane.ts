@@ -33,21 +33,21 @@ export class Plane implements PlaneLike {
   static readonly STRIDE = 4;
 
   /** Frozen XY plane at the origin (`normal = (0, 0, 1)`, `constant = 0`). */
-  static readonly XY: ReadonlyPlane = (() => {
+  static readonly XY: ReadonlyPlane = /* @__PURE__ */ (() => {
     const p = new Plane({ x: 0, y: 0, z: 1 }, 0);
     Object.freeze(p.normal);
     return Object.freeze(p);
   })();
 
   /** Frozen XZ ground plane at the origin (`normal = (0, 1, 0)`, `constant = 0`). */
-  static readonly XZ: ReadonlyPlane = (() => {
+  static readonly XZ: ReadonlyPlane = /* @__PURE__ */ (() => {
     const p = new Plane({ x: 0, y: 1, z: 0 }, 0);
     Object.freeze(p.normal);
     return Object.freeze(p);
   })();
 
   /** Frozen YZ plane at the origin (`normal = (1, 0, 0)`, `constant = 0`). */
-  static readonly YZ: ReadonlyPlane = (() => {
+  static readonly YZ: ReadonlyPlane = /* @__PURE__ */ (() => {
     const p = new Plane({ x: 1, y: 0, z: 0 }, 0);
     Object.freeze(p.normal);
     return Object.freeze(p);

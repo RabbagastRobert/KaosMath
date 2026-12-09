@@ -40,7 +40,7 @@ export class Cone implements ConeLike {
   static readonly STRIDE = 8;
 
   /** Frozen zero-size cone at the origin (`apex = (0, 0, 0)`, `direction = (0, -1, 0)`, `height = 0`, `radius = 0`). */
-  static readonly ZERO: ReadonlyCone = (() => {
+  static readonly ZERO: ReadonlyCone = /* @__PURE__ */ (() => {
     const c = new Cone();
     Object.freeze(c.apex);
     Object.freeze(c.direction);
@@ -48,7 +48,7 @@ export class Cone implements ConeLike {
   })();
 
   /** Frozen unit upright cone (`apex = (0, 1, 0)`, `direction = (0, -1, 0)`, `height = 1`, `radius = 1`). */
-  static readonly UNIT: ReadonlyCone = (() => {
+  static readonly UNIT: ReadonlyCone = /* @__PURE__ */ (() => {
     const c = new Cone({ x: 0, y: 1, z: 0 }, { x: 0, y: -1, z: 0 }, 1, 1);
     Object.freeze(c.apex);
     Object.freeze(c.direction);

@@ -36,14 +36,14 @@ export class Circle implements CircleLike {
   static readonly STRIDE = 3;
 
   /** Frozen zero-radius circle at the origin (`center = (0, 0)`, `radius = 0`). */
-  static readonly ZERO: ReadonlyCircle = (() => {
+  static readonly ZERO: ReadonlyCircle = /* @__PURE__ */ (() => {
     const c = new Circle(undefined, 0);
     Object.freeze(c.center);
     return Object.freeze(c);
   })();
 
   /** Frozen unit circle at the origin (`center = (0, 0)`, `radius = 1`). */
-  static readonly UNIT: ReadonlyCircle = (() => {
+  static readonly UNIT: ReadonlyCircle = /* @__PURE__ */ (() => {
     const c = new Circle(undefined, 1);
     Object.freeze(c.center);
     return Object.freeze(c);

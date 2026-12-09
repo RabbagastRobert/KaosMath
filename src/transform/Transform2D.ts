@@ -36,7 +36,7 @@ export class Transform2D implements Transform2DLike {
   static readonly STRIDE = 5;
 
   /** Frozen identity transform (`position = (0, 0)`, `rotation = 0`, `scale = (1, 1)`). */
-  static readonly IDENTITY: ReadonlyTransform2D = (() => {
+  static readonly IDENTITY: ReadonlyTransform2D = /* @__PURE__ */ (() => {
     const t = new Transform2D();
     Object.freeze(t.position);
     Object.freeze(t.scale);

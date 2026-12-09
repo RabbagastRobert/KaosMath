@@ -40,9 +40,13 @@ export class Mat2 implements Mat2Like {
   static readonly STRIDE = 4;
 
   /** Frozen 2x2 identity matrix. */
-  static readonly IDENTITY: ReadonlyMat2 = Object.freeze(new Mat2(1, 0, 0, 1));
+  static readonly IDENTITY: ReadonlyMat2 = /* @__PURE__ */ Object.freeze(
+    /* @__PURE__ */ new Mat2(1, 0, 0, 1),
+  );
   /** Frozen 2x2 zero matrix. */
-  static readonly ZERO: ReadonlyMat2 = Object.freeze(new Mat2(0, 0, 0, 0));
+  static readonly ZERO: ReadonlyMat2 = /* @__PURE__ */ Object.freeze(
+    /* @__PURE__ */ new Mat2(0, 0, 0, 0),
+  );
 
   //////// Properties
 

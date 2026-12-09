@@ -211,7 +211,7 @@ export class Bezier2D implements Bezier2DLike {
   static readonly STRIDE = 8;
 
   /** Frozen degenerate curve with all control points at the origin. */
-  static readonly ZERO: ReadonlyBezier2D = (() => {
+  static readonly ZERO: ReadonlyBezier2D = /* @__PURE__ */ (() => {
     const b = new Bezier2D();
     Object.freeze(b.p0);
     Object.freeze(b.p1);
@@ -221,7 +221,7 @@ export class Bezier2D implements Bezier2DLike {
   })();
 
   /** Frozen unit linear curve along `+X` from `(0, 0)` to `(1, 0)`. */
-  static readonly UNIT: ReadonlyBezier2D = (() => {
+  static readonly UNIT: ReadonlyBezier2D = /* @__PURE__ */ (() => {
     const b = new Bezier2D(
       { x: 0, y: 0 },
       { x: ONE_THIRD, y: 0 },

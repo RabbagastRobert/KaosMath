@@ -111,14 +111,14 @@ export class OrientedCapsule2D implements OrientedCapsule2DLike {
   static readonly STRIDE = 5;
 
   /** Frozen zero-size capsule at the origin (`center = (0, 0)`, `halfHeight = 0`, `radius = 0`, `rotation = 0`). */
-  static readonly ZERO: ReadonlyOrientedCapsule2D = (() => {
+  static readonly ZERO: ReadonlyOrientedCapsule2D = /* @__PURE__ */ (() => {
     const c = new OrientedCapsule2D();
     Object.freeze(c.center);
     return Object.freeze(c);
   })();
 
   /** Frozen unit vertical capsule at the origin (`center = (0, 0)`, `halfHeight = 0.5`, `radius = 1`, `rotation = 0`). */
-  static readonly UNIT: ReadonlyOrientedCapsule2D = (() => {
+  static readonly UNIT: ReadonlyOrientedCapsule2D = /* @__PURE__ */ (() => {
     const c = new OrientedCapsule2D({ x: 0, y: 0 }, 0.5, 1, 0);
     Object.freeze(c.center);
     return Object.freeze(c);

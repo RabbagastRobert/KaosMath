@@ -31,14 +31,14 @@ export interface ReadonlyFrustum {
 const DET_EPS = 1e-12;
 
 const scratchCorners: [Vec3, Vec3, Vec3, Vec3, Vec3, Vec3, Vec3, Vec3] = [
-  new Vec3(),
-  new Vec3(),
-  new Vec3(),
-  new Vec3(),
-  new Vec3(),
-  new Vec3(),
-  new Vec3(),
-  new Vec3(),
+  /* @__PURE__ */ new Vec3(),
+  /* @__PURE__ */ new Vec3(),
+  /* @__PURE__ */ new Vec3(),
+  /* @__PURE__ */ new Vec3(),
+  /* @__PURE__ */ new Vec3(),
+  /* @__PURE__ */ new Vec3(),
+  /* @__PURE__ */ new Vec3(),
+  /* @__PURE__ */ new Vec3(),
 ];
 
 function pointTriangleDistanceSq(
@@ -328,7 +328,7 @@ export class Frustum implements FrustumLike {
   static readonly STRIDE = 24;
 
   /** Frozen unit cube frustum spanning `[-1, 1]^3` with outward-pointing unit normals. */
-  static readonly UNIT: ReadonlyFrustum = (() => {
+  static readonly UNIT: ReadonlyFrustum = /* @__PURE__ */ (() => {
     const f = new Frustum(
       new Plane({ x: -1, y: 0, z: 0 }, -1),
       new Plane({ x: 1, y: 0, z: 0 }, -1),

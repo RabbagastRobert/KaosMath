@@ -56,7 +56,7 @@ export class Capsule2D implements Capsule2DLike {
   static readonly STRIDE = 5;
 
   /** Frozen zero-size capsule at the origin (`start = (0, 0)`, `end = (0, 0)`, `radius = 0`). */
-  static readonly ZERO: ReadonlyCapsule2D = (() => {
+  static readonly ZERO: ReadonlyCapsule2D = /* @__PURE__ */ (() => {
     const c = new Capsule2D();
     Object.freeze(c.start);
     Object.freeze(c.end);
@@ -64,7 +64,7 @@ export class Capsule2D implements Capsule2DLike {
   })();
 
   /** Frozen unit vertical capsule centered at the origin (`start = (0, -0.5)`, `end = (0, 0.5)`, `radius = 1`). */
-  static readonly UNIT: ReadonlyCapsule2D = (() => {
+  static readonly UNIT: ReadonlyCapsule2D = /* @__PURE__ */ (() => {
     const c = new Capsule2D({ x: 0, y: -0.5 }, { x: 0, y: 0.5 }, 1);
     Object.freeze(c.start);
     Object.freeze(c.end);

@@ -29,17 +29,29 @@ export class Vec4 implements Vec4Like {
   static readonly STRIDE = 4;
 
   /** Frozen `(0, 0, 0, 0)` vector. */
-  static readonly ZERO: ReadonlyVec4 = Object.freeze(new Vec4(0, 0, 0, 0));
+  static readonly ZERO: ReadonlyVec4 = /* @__PURE__ */ Object.freeze(
+    /* @__PURE__ */ new Vec4(0, 0, 0, 0),
+  );
   /** Frozen `(1, 1, 1, 1)` vector. */
-  static readonly ONE: ReadonlyVec4 = Object.freeze(new Vec4(1, 1, 1, 1));
+  static readonly ONE: ReadonlyVec4 = /* @__PURE__ */ Object.freeze(
+    /* @__PURE__ */ new Vec4(1, 1, 1, 1),
+  );
   /** Frozen `(1, 0, 0, 0)` unit X vector. */
-  static readonly UNIT_X: ReadonlyVec4 = Object.freeze(new Vec4(1, 0, 0, 0));
+  static readonly UNIT_X: ReadonlyVec4 = /* @__PURE__ */ Object.freeze(
+    /* @__PURE__ */ new Vec4(1, 0, 0, 0),
+  );
   /** Frozen `(0, 1, 0, 0)` unit Y vector. */
-  static readonly UNIT_Y: ReadonlyVec4 = Object.freeze(new Vec4(0, 1, 0, 0));
+  static readonly UNIT_Y: ReadonlyVec4 = /* @__PURE__ */ Object.freeze(
+    /* @__PURE__ */ new Vec4(0, 1, 0, 0),
+  );
   /** Frozen `(0, 0, 1, 0)` unit Z vector. */
-  static readonly UNIT_Z: ReadonlyVec4 = Object.freeze(new Vec4(0, 0, 1, 0));
+  static readonly UNIT_Z: ReadonlyVec4 = /* @__PURE__ */ Object.freeze(
+    /* @__PURE__ */ new Vec4(0, 0, 1, 0),
+  );
   /** Frozen `(0, 0, 0, 1)` unit W vector. */
-  static readonly UNIT_W: ReadonlyVec4 = Object.freeze(new Vec4(0, 0, 0, 1));
+  static readonly UNIT_W: ReadonlyVec4 = /* @__PURE__ */ Object.freeze(
+    /* @__PURE__ */ new Vec4(0, 0, 0, 1),
+  );
 
   //////// Properties
 

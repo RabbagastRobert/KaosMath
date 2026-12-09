@@ -27,27 +27,49 @@ export class Vec3 implements Vec3Like {
   static readonly STRIDE = 3;
 
   /** Frozen `(0, 0, 0)` vector. */
-  static readonly ZERO: ReadonlyVec3 = Object.freeze(new Vec3(0, 0, 0));
+  static readonly ZERO: ReadonlyVec3 = /* @__PURE__ */ Object.freeze(
+    /* @__PURE__ */ new Vec3(0, 0, 0),
+  );
   /** Frozen `(1, 1, 1)` vector. */
-  static readonly ONE: ReadonlyVec3 = Object.freeze(new Vec3(1, 1, 1));
+  static readonly ONE: ReadonlyVec3 = /* @__PURE__ */ Object.freeze(
+    /* @__PURE__ */ new Vec3(1, 1, 1),
+  );
   /** Frozen `(1, 0, 0)` unit X vector. */
-  static readonly UNIT_X: ReadonlyVec3 = Object.freeze(new Vec3(1, 0, 0));
+  static readonly UNIT_X: ReadonlyVec3 = /* @__PURE__ */ Object.freeze(
+    /* @__PURE__ */ new Vec3(1, 0, 0),
+  );
   /** Frozen `(0, 1, 0)` unit Y vector. */
-  static readonly UNIT_Y: ReadonlyVec3 = Object.freeze(new Vec3(0, 1, 0));
+  static readonly UNIT_Y: ReadonlyVec3 = /* @__PURE__ */ Object.freeze(
+    /* @__PURE__ */ new Vec3(0, 1, 0),
+  );
   /** Frozen `(0, 0, 1)` unit Z vector. */
-  static readonly UNIT_Z: ReadonlyVec3 = Object.freeze(new Vec3(0, 0, 1));
+  static readonly UNIT_Z: ReadonlyVec3 = /* @__PURE__ */ Object.freeze(
+    /* @__PURE__ */ new Vec3(0, 0, 1),
+  );
   /** Frozen `(0, 1, 0)` up vector (Y-up). */
-  static readonly UP: ReadonlyVec3 = Object.freeze(new Vec3(0, 1, 0));
+  static readonly UP: ReadonlyVec3 = /* @__PURE__ */ Object.freeze(
+    /* @__PURE__ */ new Vec3(0, 1, 0),
+  );
   /** Frozen `(0, -1, 0)` down vector (Y-up). */
-  static readonly DOWN: ReadonlyVec3 = Object.freeze(new Vec3(0, -1, 0));
+  static readonly DOWN: ReadonlyVec3 = /* @__PURE__ */ Object.freeze(
+    /* @__PURE__ */ new Vec3(0, -1, 0),
+  );
   /** Frozen `(-1, 0, 0)` left vector. */
-  static readonly LEFT: ReadonlyVec3 = Object.freeze(new Vec3(-1, 0, 0));
+  static readonly LEFT: ReadonlyVec3 = /* @__PURE__ */ Object.freeze(
+    /* @__PURE__ */ new Vec3(-1, 0, 0),
+  );
   /** Frozen `(1, 0, 0)` right vector. */
-  static readonly RIGHT: ReadonlyVec3 = Object.freeze(new Vec3(1, 0, 0));
+  static readonly RIGHT: ReadonlyVec3 = /* @__PURE__ */ Object.freeze(
+    /* @__PURE__ */ new Vec3(1, 0, 0),
+  );
   /** Frozen `(0, 0, -1)` forward vector (right-handed Y-up). */
-  static readonly FORWARD: ReadonlyVec3 = Object.freeze(new Vec3(0, 0, -1));
+  static readonly FORWARD: ReadonlyVec3 = /* @__PURE__ */ Object.freeze(
+    /* @__PURE__ */ new Vec3(0, 0, -1),
+  );
   /** Frozen `(0, 0, 1)` back vector (right-handed Y-up). */
-  static readonly BACK: ReadonlyVec3 = Object.freeze(new Vec3(0, 0, 1));
+  static readonly BACK: ReadonlyVec3 = /* @__PURE__ */ Object.freeze(
+    /* @__PURE__ */ new Vec3(0, 0, 1),
+  );
 
   //////// Properties
 

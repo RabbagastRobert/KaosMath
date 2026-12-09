@@ -30,7 +30,7 @@ export class Segment3D implements Segment3DLike {
   static readonly STRIDE = 6;
 
   /** Frozen zero-length line segment at the origin (`start = (0, 0, 0)`, `end = (0, 0, 0)`). */
-  static readonly ZERO: ReadonlySegment3D = (() => {
+  static readonly ZERO: ReadonlySegment3D = /* @__PURE__ */ (() => {
     const s = new Segment3D();
     Object.freeze(s.start);
     Object.freeze(s.end);
@@ -38,7 +38,7 @@ export class Segment3D implements Segment3DLike {
   })();
 
   /** Frozen unit line segment along `+X` (`start = (0, 0, 0)`, `end = (1, 0, 0)`). */
-  static readonly UNIT: ReadonlySegment3D = (() => {
+  static readonly UNIT: ReadonlySegment3D = /* @__PURE__ */ (() => {
     const s = new Segment3D({ x: 0, y: 0, z: 0 }, { x: 1, y: 0, z: 0 });
     Object.freeze(s.start);
     Object.freeze(s.end);

@@ -15,7 +15,7 @@ export const BEZIER_FLATNESS_SQ = 1e-10;
 export const BEZIER_MAX_DEPTH = 14;
 
 /** Write-only discard sink for boolean `*Intersects*` wrappers (never read, never returned). */
-export const discardVec2 = new Vec2();
+export const discardVec2 = /* @__PURE__ */ new Vec2();
 
 export function pointToSegmentDistSq2D(
   px: number,

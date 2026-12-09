@@ -40,14 +40,14 @@ export class Cylinder implements CylinderLike {
   static readonly STRIDE = 5;
 
   /** Frozen zero-size cylinder at the origin (`center = (0, 0, 0)`, `radius = 0`, `height = 0`). */
-  static readonly ZERO: ReadonlyCylinder = (() => {
+  static readonly ZERO: ReadonlyCylinder = /* @__PURE__ */ (() => {
     const c = new Cylinder(undefined, 0, 0);
     Object.freeze(c.center);
     return Object.freeze(c);
   })();
 
   /** Frozen unit cylinder at the origin (`center = (0, 0, 0)`, `radius = 1`, `height = 1`). */
-  static readonly UNIT: ReadonlyCylinder = (() => {
+  static readonly UNIT: ReadonlyCylinder = /* @__PURE__ */ (() => {
     const c = new Cylinder(undefined, 1, 1);
     Object.freeze(c.center);
     return Object.freeze(c);

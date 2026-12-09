@@ -35,7 +35,7 @@ export class Triangle2D implements Triangle2DLike {
   static readonly STRIDE = 6;
 
   /** Frozen degenerate triangle at the origin (`a = b = c = (0, 0)`). */
-  static readonly ZERO: ReadonlyTriangle2D = (() => {
+  static readonly ZERO: ReadonlyTriangle2D = /* @__PURE__ */ (() => {
     const t = new Triangle2D();
     Object.freeze(t.a);
     Object.freeze(t.b);
@@ -44,7 +44,7 @@ export class Triangle2D implements Triangle2DLike {
   })();
 
   /** Frozen unit right triangle (`a = (0, 0)`, `b = (1, 0)`, `c = (0, 1)`, CCW). */
-  static readonly UNIT: ReadonlyTriangle2D = (() => {
+  static readonly UNIT: ReadonlyTriangle2D = /* @__PURE__ */ (() => {
     const t = new Triangle2D({ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 1 });
     Object.freeze(t.a);
     Object.freeze(t.b);

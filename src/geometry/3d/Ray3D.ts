@@ -31,7 +31,7 @@ export class Ray3D implements Ray3DLike {
   static readonly STRIDE = 6;
 
   /** Frozen ray at the origin pointing forward along `-Z` (`origin = (0, 0, 0)`, `direction = (0, 0, -1)`). */
-  static readonly FORWARD: ReadonlyRay3D = (() => {
+  static readonly FORWARD: ReadonlyRay3D = /* @__PURE__ */ (() => {
     const r = new Ray3D({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: -1 });
     Object.freeze(r.origin);
     Object.freeze(r.direction);
@@ -39,7 +39,7 @@ export class Ray3D implements Ray3DLike {
   })();
 
   /** Frozen ray at the origin pointing along `+X` (`origin = (0, 0, 0)`, `direction = (1, 0, 0)`). */
-  static readonly UNIT_X: ReadonlyRay3D = (() => {
+  static readonly UNIT_X: ReadonlyRay3D = /* @__PURE__ */ (() => {
     const r = new Ray3D({ x: 0, y: 0, z: 0 }, { x: 1, y: 0, z: 0 });
     Object.freeze(r.origin);
     Object.freeze(r.direction);
@@ -47,7 +47,7 @@ export class Ray3D implements Ray3DLike {
   })();
 
   /** Frozen ray at the origin pointing along `+Y` (`origin = (0, 0, 0)`, `direction = (0, 1, 0)`). */
-  static readonly UNIT_Y: ReadonlyRay3D = (() => {
+  static readonly UNIT_Y: ReadonlyRay3D = /* @__PURE__ */ (() => {
     const r = new Ray3D({ x: 0, y: 0, z: 0 }, { x: 0, y: 1, z: 0 });
     Object.freeze(r.origin);
     Object.freeze(r.direction);
@@ -55,7 +55,7 @@ export class Ray3D implements Ray3DLike {
   })();
 
   /** Frozen ray at the origin pointing along `+Z` (`origin = (0, 0, 0)`, `direction = (0, 0, 1)`). */
-  static readonly UNIT_Z: ReadonlyRay3D = (() => {
+  static readonly UNIT_Z: ReadonlyRay3D = /* @__PURE__ */ (() => {
     const r = new Ray3D({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 });
     Object.freeze(r.origin);
     Object.freeze(r.direction);

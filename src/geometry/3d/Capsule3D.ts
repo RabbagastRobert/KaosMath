@@ -61,7 +61,7 @@ export class Capsule3D implements Capsule3DLike {
   static readonly STRIDE = 7;
 
   /** Frozen zero-size capsule at the origin (`start = (0, 0, 0)`, `end = (0, 0, 0)`, `radius = 0`). */
-  static readonly ZERO: ReadonlyCapsule3D = (() => {
+  static readonly ZERO: ReadonlyCapsule3D = /* @__PURE__ */ (() => {
     const c = new Capsule3D();
     Object.freeze(c.start);
     Object.freeze(c.end);
@@ -69,7 +69,7 @@ export class Capsule3D implements Capsule3DLike {
   })();
 
   /** Frozen unit Y-up capsule centered at the origin (`start = (0, -0.5, 0)`, `end = (0, 0.5, 0)`, `radius = 1`). */
-  static readonly UNIT: ReadonlyCapsule3D = (() => {
+  static readonly UNIT: ReadonlyCapsule3D = /* @__PURE__ */ (() => {
     const c = new Capsule3D({ x: 0, y: -0.5, z: 0 }, { x: 0, y: 0.5, z: 0 }, 1);
     Object.freeze(c.start);
     Object.freeze(c.end);

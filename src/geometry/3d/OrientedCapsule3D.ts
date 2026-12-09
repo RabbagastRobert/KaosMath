@@ -124,7 +124,7 @@ export class OrientedCapsule3D implements OrientedCapsule3DLike {
   static readonly STRIDE = 9;
 
   /** Frozen zero-size capsule at the origin (`center = (0, 0, 0)`, `halfHeight = 0`, `radius = 0`, `rotation = (0, 0, 0, 1)`). */
-  static readonly ZERO: ReadonlyOrientedCapsule3D = (() => {
+  static readonly ZERO: ReadonlyOrientedCapsule3D = /* @__PURE__ */ (() => {
     const c = new OrientedCapsule3D();
     Object.freeze(c.center);
     Object.freeze(c.rotation);
@@ -132,7 +132,7 @@ export class OrientedCapsule3D implements OrientedCapsule3DLike {
   })();
 
   /** Frozen unit Y-up capsule at the origin (`center = (0, 0, 0)`, `halfHeight = 0.5`, `radius = 1`, `rotation = (0, 0, 0, 1)`). */
-  static readonly UNIT: ReadonlyOrientedCapsule3D = (() => {
+  static readonly UNIT: ReadonlyOrientedCapsule3D = /* @__PURE__ */ (() => {
     const c = new OrientedCapsule3D({ x: 0, y: 0, z: 0 }, 0.5, 1, Quat.IDENTITY);
     Object.freeze(c.center);
     Object.freeze(c.rotation);

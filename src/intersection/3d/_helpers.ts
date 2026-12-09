@@ -48,7 +48,7 @@ export const BEZIER_MAX_DEPTH = 14;
 export const GOLDEN_RATIO_CONJ = 0.3819660112501051; // (3 - sqrt(5)) / 2
 
 /** Write-only discard sink for boolean `*Intersects*` wrappers (never read, never returned). */
-export const discardVec3 = new Vec3();
+export const discardVec3 = /* @__PURE__ */ new Vec3();
 
 /** Tests all 8 corners of `obb` against `containsPoint(shape, corner)` without allocating a corner array. */
 export function obbAllCornersContain<T>(

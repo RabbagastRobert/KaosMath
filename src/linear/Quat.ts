@@ -43,7 +43,9 @@ export class Quat implements QuatLike {
   static readonly STRIDE = 4;
 
   /** Frozen identity quaternion `(0, 0, 0, 1)`. */
-  static readonly IDENTITY: ReadonlyQuat = Object.freeze(new Quat(0, 0, 0, 1));
+  static readonly IDENTITY: ReadonlyQuat = /* @__PURE__ */ Object.freeze(
+    /* @__PURE__ */ new Quat(0, 0, 0, 1),
+  );
 
   //////// Properties
 

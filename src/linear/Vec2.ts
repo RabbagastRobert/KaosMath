@@ -25,21 +25,33 @@ export class Vec2 implements Vec2Like {
   static readonly STRIDE = 2;
 
   /** Frozen `(0, 0)` vector. */
-  static readonly ZERO: ReadonlyVec2 = Object.freeze(new Vec2(0, 0));
+  static readonly ZERO: ReadonlyVec2 = /* @__PURE__ */ Object.freeze(
+    /* @__PURE__ */ new Vec2(0, 0),
+  );
   /** Frozen `(1, 1)` vector. */
-  static readonly ONE: ReadonlyVec2 = Object.freeze(new Vec2(1, 1));
+  static readonly ONE: ReadonlyVec2 = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ new Vec2(1, 1));
   /** Frozen `(1, 0)` unit X vector. */
-  static readonly UNIT_X: ReadonlyVec2 = Object.freeze(new Vec2(1, 0));
+  static readonly UNIT_X: ReadonlyVec2 = /* @__PURE__ */ Object.freeze(
+    /* @__PURE__ */ new Vec2(1, 0),
+  );
   /** Frozen `(0, 1)` unit Y vector. */
-  static readonly UNIT_Y: ReadonlyVec2 = Object.freeze(new Vec2(0, 1));
+  static readonly UNIT_Y: ReadonlyVec2 = /* @__PURE__ */ Object.freeze(
+    /* @__PURE__ */ new Vec2(0, 1),
+  );
   /** Frozen `(0, 1)` up vector (Y-up). */
-  static readonly UP: ReadonlyVec2 = Object.freeze(new Vec2(0, 1));
+  static readonly UP: ReadonlyVec2 = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ new Vec2(0, 1));
   /** Frozen `(0, -1)` down vector (Y-up). */
-  static readonly DOWN: ReadonlyVec2 = Object.freeze(new Vec2(0, -1));
+  static readonly DOWN: ReadonlyVec2 = /* @__PURE__ */ Object.freeze(
+    /* @__PURE__ */ new Vec2(0, -1),
+  );
   /** Frozen `(-1, 0)` left vector. */
-  static readonly LEFT: ReadonlyVec2 = Object.freeze(new Vec2(-1, 0));
+  static readonly LEFT: ReadonlyVec2 = /* @__PURE__ */ Object.freeze(
+    /* @__PURE__ */ new Vec2(-1, 0),
+  );
   /** Frozen `(1, 0)` right vector. */
-  static readonly RIGHT: ReadonlyVec2 = Object.freeze(new Vec2(1, 0));
+  static readonly RIGHT: ReadonlyVec2 = /* @__PURE__ */ Object.freeze(
+    /* @__PURE__ */ new Vec2(1, 0),
+  );
 
   //////// Properties
 

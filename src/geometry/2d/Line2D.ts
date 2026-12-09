@@ -34,7 +34,7 @@ export class Line2D implements Line2DLike {
   static readonly STRIDE = 4;
 
   /** Frozen infinite line through the origin along `+X` (`origin = (0, 0)`, `direction = (1, 0)`). */
-  static readonly UNIT_X: ReadonlyLine2D = (() => {
+  static readonly UNIT_X: ReadonlyLine2D = /* @__PURE__ */ (() => {
     const l = new Line2D({ x: 0, y: 0 }, { x: 1, y: 0 });
     Object.freeze(l.origin);
     Object.freeze(l.direction);
@@ -42,7 +42,7 @@ export class Line2D implements Line2DLike {
   })();
 
   /** Frozen infinite line through the origin along `+Y` (`origin = (0, 0)`, `direction = (0, 1)`). */
-  static readonly UNIT_Y: ReadonlyLine2D = (() => {
+  static readonly UNIT_Y: ReadonlyLine2D = /* @__PURE__ */ (() => {
     const l = new Line2D({ x: 0, y: 0 }, { x: 0, y: 1 });
     Object.freeze(l.origin);
     Object.freeze(l.direction);

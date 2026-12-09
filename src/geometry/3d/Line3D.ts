@@ -34,7 +34,7 @@ export class Line3D implements Line3DLike {
   static readonly STRIDE = 6;
 
   /** Frozen infinite line through the origin along `+X` (`origin = (0, 0, 0)`, `direction = (1, 0, 0)`). */
-  static readonly UNIT_X: ReadonlyLine3D = (() => {
+  static readonly UNIT_X: ReadonlyLine3D = /* @__PURE__ */ (() => {
     const l = new Line3D({ x: 0, y: 0, z: 0 }, { x: 1, y: 0, z: 0 });
     Object.freeze(l.origin);
     Object.freeze(l.direction);
@@ -42,7 +42,7 @@ export class Line3D implements Line3DLike {
   })();
 
   /** Frozen infinite line through the origin along `+Y` (`origin = (0, 0, 0)`, `direction = (0, 1, 0)`). */
-  static readonly UNIT_Y: ReadonlyLine3D = (() => {
+  static readonly UNIT_Y: ReadonlyLine3D = /* @__PURE__ */ (() => {
     const l = new Line3D({ x: 0, y: 0, z: 0 }, { x: 0, y: 1, z: 0 });
     Object.freeze(l.origin);
     Object.freeze(l.direction);
@@ -50,7 +50,7 @@ export class Line3D implements Line3DLike {
   })();
 
   /** Frozen infinite line through the origin along `+Z` (`origin = (0, 0, 0)`, `direction = (0, 0, 1)`). */
-  static readonly UNIT_Z: ReadonlyLine3D = (() => {
+  static readonly UNIT_Z: ReadonlyLine3D = /* @__PURE__ */ (() => {
     const l = new Line3D({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 });
     Object.freeze(l.origin);
     Object.freeze(l.direction);

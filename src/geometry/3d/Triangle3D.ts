@@ -36,7 +36,7 @@ export class Triangle3D implements Triangle3DLike {
   static readonly STRIDE = 9;
 
   /** Frozen degenerate triangle at the origin (`a = b = c = (0, 0, 0)`). */
-  static readonly ZERO: ReadonlyTriangle3D = (() => {
+  static readonly ZERO: ReadonlyTriangle3D = /* @__PURE__ */ (() => {
     const t = new Triangle3D();
     Object.freeze(t.a);
     Object.freeze(t.b);
@@ -45,7 +45,7 @@ export class Triangle3D implements Triangle3DLike {
   })();
 
   /** Frozen unit right triangle in the XY plane (`a = (0, 0, 0)`, `b = (1, 0, 0)`, `c = (0, 1, 0)`). */
-  static readonly UNIT: ReadonlyTriangle3D = (() => {
+  static readonly UNIT: ReadonlyTriangle3D = /* @__PURE__ */ (() => {
     const t = new Triangle3D({ x: 0, y: 0, z: 0 }, { x: 1, y: 0, z: 0 }, { x: 0, y: 1, z: 0 });
     Object.freeze(t.a);
     Object.freeze(t.b);

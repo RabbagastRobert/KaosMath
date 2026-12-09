@@ -153,7 +153,9 @@ export class TriangleMesh implements TriangleMeshLike {
   static readonly EPSILON = EPSILON;
 
   /** Frozen empty mesh (`positions = Float32Array(0)`, `indices = Uint32Array(0)`). */
-  static readonly EMPTY: ReadonlyTriangleMesh = Object.freeze(new TriangleMesh());
+  static readonly EMPTY: ReadonlyTriangleMesh = /* @__PURE__ */ Object.freeze(
+    /* @__PURE__ */ new TriangleMesh(),
+  );
 
   //////// Properties
 

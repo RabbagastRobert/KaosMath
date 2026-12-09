@@ -34,7 +34,7 @@ export class AABB2D implements AABB2DLike {
   static readonly STRIDE = 4;
 
   /** Frozen zero-area box at the origin (`min = (0, 0)`, `max = (0, 0)`). */
-  static readonly ZERO: ReadonlyAABB2D = (() => {
+  static readonly ZERO: ReadonlyAABB2D = /* @__PURE__ */ (() => {
     const r = new AABB2D();
     Object.freeze(r.min);
     Object.freeze(r.max);
@@ -42,7 +42,7 @@ export class AABB2D implements AABB2DLike {
   })();
 
   /** Frozen unit box (`min = (0, 0)`, `max = (1, 1)`). */
-  static readonly UNIT: ReadonlyAABB2D = (() => {
+  static readonly UNIT: ReadonlyAABB2D = /* @__PURE__ */ (() => {
     const r = new AABB2D({ x: 0, y: 0 }, { x: 1, y: 1 });
     Object.freeze(r.min);
     Object.freeze(r.max);

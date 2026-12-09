@@ -36,7 +36,7 @@ export class OBB2D implements OBB2DLike {
   static readonly STRIDE = 5;
 
   /** Frozen zero-area box at the origin (`center = (0, 0)`, `halfExtents = (0, 0)`, `rotation = 0`). */
-  static readonly ZERO: ReadonlyOBB2D = (() => {
+  static readonly ZERO: ReadonlyOBB2D = /* @__PURE__ */ (() => {
     const b = new OBB2D();
     Object.freeze(b.center);
     Object.freeze(b.halfExtents);
@@ -44,7 +44,7 @@ export class OBB2D implements OBB2DLike {
   })();
 
   /** Frozen 1x1 unit box centered at the origin (`center = (0, 0)`, `halfExtents = (0.5, 0.5)`, `rotation = 0`). */
-  static readonly UNIT: ReadonlyOBB2D = (() => {
+  static readonly UNIT: ReadonlyOBB2D = /* @__PURE__ */ (() => {
     const b = new OBB2D({ x: 0, y: 0 }, { x: 0.5, y: 0.5 }, 0);
     Object.freeze(b.center);
     Object.freeze(b.halfExtents);

@@ -135,14 +135,14 @@ export class Ellipse implements EllipseLike {
   static readonly STRIDE = 5;
 
   /** Frozen zero-size ellipse at the origin (`center = (0, 0)`, `radiusX = 0`, `radiusY = 0`, `rotation = 0`). */
-  static readonly ZERO: ReadonlyEllipse = (() => {
+  static readonly ZERO: ReadonlyEllipse = /* @__PURE__ */ (() => {
     const e = new Ellipse();
     Object.freeze(e.center);
     return Object.freeze(e);
   })();
 
   /** Frozen unit ellipse (unit circle) at the origin (`center = (0, 0)`, `radiusX = 1`, `radiusY = 1`, `rotation = 0`). */
-  static readonly UNIT: ReadonlyEllipse = (() => {
+  static readonly UNIT: ReadonlyEllipse = /* @__PURE__ */ (() => {
     const e = new Ellipse(undefined, 1, 1, 0);
     Object.freeze(e.center);
     return Object.freeze(e);

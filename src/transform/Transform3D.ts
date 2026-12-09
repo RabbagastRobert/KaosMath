@@ -36,7 +36,7 @@ export class Transform3D implements Transform3DLike {
   static readonly STRIDE = 10;
 
   /** Frozen identity transform (`position = (0, 0, 0)`, `rotation = (0, 0, 0, 1)`, `scale = (1, 1, 1)`). */
-  static readonly IDENTITY: ReadonlyTransform3D = (() => {
+  static readonly IDENTITY: ReadonlyTransform3D = /* @__PURE__ */ (() => {
     const t = new Transform3D();
     Object.freeze(t.position);
     Object.freeze(t.rotation);

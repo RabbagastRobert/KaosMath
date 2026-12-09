@@ -34,7 +34,7 @@ export class AABB3D implements AABB3DLike {
   static readonly STRIDE = 6;
 
   /** Frozen zero-volume box at the origin (`min = (0, 0, 0)`, `max = (0, 0, 0)`). */
-  static readonly ZERO: ReadonlyAABB3D = (() => {
+  static readonly ZERO: ReadonlyAABB3D = /* @__PURE__ */ (() => {
     const c = new AABB3D();
     Object.freeze(c.min);
     Object.freeze(c.max);
@@ -42,7 +42,7 @@ export class AABB3D implements AABB3DLike {
   })();
 
   /** Frozen unit box (`min = (0, 0, 0)`, `max = (1, 1, 1)`). */
-  static readonly UNIT: ReadonlyAABB3D = (() => {
+  static readonly UNIT: ReadonlyAABB3D = /* @__PURE__ */ (() => {
     const c = new AABB3D({ x: 0, y: 0, z: 0 }, { x: 1, y: 1, z: 1 });
     Object.freeze(c.min);
     Object.freeze(c.max);

@@ -76,7 +76,9 @@ export class ConvexMesh implements ConvexMeshLike {
   static readonly EPSILON = EPSILON;
 
   /** Frozen empty convex mesh (`positions = Float32Array(0)`, `indices = Uint32Array(0)`). */
-  static readonly EMPTY: ReadonlyConvexMesh = Object.freeze(new ConvexMesh());
+  static readonly EMPTY: ReadonlyConvexMesh = /* @__PURE__ */ Object.freeze(
+    /* @__PURE__ */ new ConvexMesh(),
+  );
 
   //////// Properties
 

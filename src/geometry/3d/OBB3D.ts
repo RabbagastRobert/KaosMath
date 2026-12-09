@@ -44,7 +44,7 @@ export class OBB3D implements OBB3DLike {
   static readonly STRIDE = 10;
 
   /** Frozen zero-volume box at the origin (`center = (0, 0, 0)`, `halfExtents = (0, 0, 0)`, `rotation = (0, 0, 0, 1)`). */
-  static readonly ZERO: ReadonlyOBB3D = (() => {
+  static readonly ZERO: ReadonlyOBB3D = /* @__PURE__ */ (() => {
     const b = new OBB3D();
     Object.freeze(b.center);
     Object.freeze(b.halfExtents);
@@ -53,7 +53,7 @@ export class OBB3D implements OBB3DLike {
   })();
 
   /** Frozen 1x1x1 unit box centered at the origin (`center = (0, 0, 0)`, `halfExtents = (0.5, 0.5, 0.5)`, `rotation = (0, 0, 0, 1)`). */
-  static readonly UNIT: ReadonlyOBB3D = (() => {
+  static readonly UNIT: ReadonlyOBB3D = /* @__PURE__ */ (() => {
     const b = new OBB3D({ x: 0, y: 0, z: 0 }, { x: 0.5, y: 0.5, z: 0.5 }, Quat.IDENTITY);
     Object.freeze(b.center);
     Object.freeze(b.halfExtents);

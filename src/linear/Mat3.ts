@@ -56,9 +56,13 @@ export class Mat3 implements Mat3Like {
   static readonly STRIDE = 9;
 
   /** Frozen 3x3 identity matrix. */
-  static readonly IDENTITY: ReadonlyMat3 = Object.freeze(new Mat3(1, 0, 0, 0, 1, 0, 0, 0, 1));
+  static readonly IDENTITY: ReadonlyMat3 = /* @__PURE__ */ Object.freeze(
+    /* @__PURE__ */ new Mat3(1, 0, 0, 0, 1, 0, 0, 0, 1),
+  );
   /** Frozen 3x3 zero matrix. */
-  static readonly ZERO: ReadonlyMat3 = Object.freeze(new Mat3(0, 0, 0, 0, 0, 0, 0, 0, 0));
+  static readonly ZERO: ReadonlyMat3 = /* @__PURE__ */ Object.freeze(
+    /* @__PURE__ */ new Mat3(0, 0, 0, 0, 0, 0, 0, 0, 0),
+  );
 
   //////// Properties
 

@@ -37,14 +37,14 @@ export class Sphere implements SphereLike {
   static readonly STRIDE = 4;
 
   /** Frozen zero-radius sphere at the origin (`center = (0, 0, 0)`, `radius = 0`). */
-  static readonly ZERO: ReadonlySphere = (() => {
+  static readonly ZERO: ReadonlySphere = /* @__PURE__ */ (() => {
     const s = new Sphere(undefined, 0);
     Object.freeze(s.center);
     return Object.freeze(s);
   })();
 
   /** Frozen unit sphere at the origin (`center = (0, 0, 0)`, `radius = 1`). */
-  static readonly UNIT: ReadonlySphere = (() => {
+  static readonly UNIT: ReadonlySphere = /* @__PURE__ */ (() => {
     const s = new Sphere(undefined, 1);
     Object.freeze(s.center);
     return Object.freeze(s);
