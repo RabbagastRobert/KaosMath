@@ -556,7 +556,34 @@ export class Transform3D implements Transform3DLike {
     }
 
     this.scale.set(sx, sy, sz);
-    this.rotation.fromMat4(m);
+
+    if (
+      sx === 0 ||
+      sy === 0 ||
+      sz === 0 ||
+      !Number.isFinite(sx) ||
+      !Number.isFinite(sy) ||
+      !Number.isFinite(sz)
+    ) {
+      this.rotation.set(0, 0, 0, 1);
+      return this;
+    }
+
+    const invSx = 1 / sx;
+    const invSy = 1 / sy;
+    const invSz = 1 / sz;
+    setQuatFromBasis(
+      this.rotation,
+      m.m00 * invSx,
+      m.m10 * invSx,
+      m.m20 * invSx,
+      m.m01 * invSy,
+      m.m11 * invSy,
+      m.m21 * invSy,
+      m.m02 * invSz,
+      m.m12 * invSz,
+      m.m22 * invSz,
+    );
     return this;
   }
 
