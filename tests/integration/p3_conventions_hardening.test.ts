@@ -5,6 +5,8 @@ const {
   EPSILON,
   Vec2,
   Vec3,
+  Mat2,
+  Mat3,
   Mat4,
   Quat,
   Transform2D,
@@ -177,15 +179,21 @@ describe("P3 Convention Harmonization & Test Hardening", () => {
       true,
     );
 
-    // Closed TriangleMesh: fully enclosed segment now returns seg.start (consistent with segmentIntersectsTriangleMesh === true)
-    const boxMesh = TriangleMesh.fromAABB(box);
-    expect(Intersect3D.segmentIntersectsTriangleMesh(segInside, boxMesh)).toBe(true);
+    // ConvexMesh is a solid volume (t = 0 inside), while TriangleMesh ray/segment queries are surface-only
+    const boxConvex = ConvexMesh.fromAABB(box);
     expect(
-      Intersect3D.segmentIntersectTriangleMesh(segInside, boxMesh)?.equals({ x: 0, y: 0, z: 0 }),
+      Intersect3D.segmentIntersectConvexMesh(segInside, boxConvex)?.equals({ x: 0, y: 0, z: 0 }),
     ).toBe(true);
-    expect(Intersect3D.rayIntersectTriangleMesh(r3, boxMesh)?.equals({ x: 0, y: 0, z: 0 })).toBe(
+    expect(Intersect3D.rayIntersectConvexMesh(r3, boxConvex)?.equals({ x: 0, y: 0, z: 0 })).toBe(
       true,
     );
+
+    const boxMesh = TriangleMesh.fromAABB(box);
+    expect(Intersect3D.segmentIntersectsTriangleMesh(segInside, boxMesh)).toBe(true);
+    expect(Intersect3D.segmentIntersectTriangleMesh(segInside, boxMesh)).toBeNull();
+    expect(
+      Intersect3D.rayIntersectTriangleMesh(r3, boxMesh)?.approxEquals({ x: 2, y: 0, z: 0 }),
+    ).toBe(true);
   });
 
   it("provides uniform getBounds and distanceToPointSq across all bounded and solid shapes", () => {
@@ -337,5 +345,160 @@ describe("P3 Convention Harmonization & Test Hardening", () => {
     t.toArray(f32);
     const tBack = Transform3D.fromArray(f32);
     expect(tBack.approxEquals(t, 1e-5)).toBe(true);
+  });
+
+  it("computes exact Euclidean Frustum.distanceToPoint and distanceToPointSq (finite & infinite-far)", () => {
+    // Unit frustum [-1, 1]^3: inside, face, edge, and corner cases
+    expect(Frustum.distanceToPoint(Frustum.UNIT, { x: 0, y: 0, z: 0 })).toBe(0);
+    expect(Frustum.distanceToPointSq(Frustum.UNIT, { x: 1, y: 0, z: 0 })).toBe(0);
+    expect(Frustum.distanceToPoint(Frustum.UNIT, { x: 3, y: 0, z: 0 })).toBeCloseTo(2, 6);
+    expect(Frustum.distanceToPointSq(Frustum.UNIT, { x: 3, y: 0, z: 0 })).toBeCloseTo(4, 6);
+    expect(Frustum.distanceToPoint(Frustum.UNIT, { x: 2, y: 2, z: 0 })).toBeCloseTo(Math.SQRT2, 6);
+    expect(Frustum.distanceToPointSq(Frustum.UNIT, { x: 2, y: 2, z: 0 })).toBeCloseTo(2, 6);
+    expect(Frustum.distanceToPoint(Frustum.UNIT, { x: 2, y: 2, z: 2 })).toBeCloseTo(
+      Math.sqrt(3),
+      6,
+    );
+    expect(Frustum.distanceToPointSq(Frustum.UNIT, { x: 2, y: 2, z: 2 })).toBeCloseTo(3, 6);
+
+    // Infinite-far reversed-Z perspective frustum (fovY = 90°, aspect = 1, near = 1 -> near quad is [-1,1]^2 at z = -1)
+    const infProj = Mat4.perspectiveReversedZO(Math.PI / 2, 1, 1, Number.POSITIVE_INFINITY);
+    const infFrustum = Frustum.fromMat4ReversedZO(infProj);
+    // Inside deep in frustum
+    expect(infFrustum.distanceToPoint({ x: 0, y: 0, z: -100 })).toBe(0);
+    // Directly behind near plane
+    expect(infFrustum.distanceToPoint({ x: 0, y: 0, z: 1 })).toBeCloseTo(2, 6);
+    // Closest point on the top-right edge ray (t, t, -t), t >= 1, from (2, 2, 0) is (4/3, 4/3, -4/3): distSq = 8/3
+    expect(infFrustum.distanceToPointSq({ x: 2, y: 2, z: 0 })).toBeCloseTo(8 / 3, 6);
+    expect(infFrustum.distanceToPoint({ x: 2, y: 2, z: 0 })).toBeCloseTo(Math.sqrt(8 / 3), 6);
+    // Behind near top-right corner (1, 1, -1) from (2, 2, 2): distSq = 1 + 1 + 9 = 11
+    expect(infFrustum.distanceToPointSq({ x: 2, y: 2, z: 2 })).toBeCloseTo(11, 6);
+    expect(infFrustum.distanceToPoint({ x: 2, y: 2, z: 2 })).toBeCloseTo(Math.sqrt(11), 6);
+    // Outside right 45° side plane (x + z = 0) at (12, 0, -10): perp distance = (12 - 10) / sqrt(2) = sqrt(2)
+    expect(infFrustum.distanceToPointSq({ x: 12, y: 0, z: -10 })).toBeCloseTo(2, 5);
+    expect(infFrustum.distanceToPoint({ x: 12, y: 0, z: -10 })).toBeCloseTo(Math.SQRT2, 5);
+  });
+
+  it("guards static Mat2/Mat3/Mat4.invert and Plane.transformByMat4 against near-singular and NaN matrices", () => {
+    const tiny2 = new Mat2(1e-160, 0, 0, 1e-160);
+    const nan2 = new Mat2(Number.NaN, 0, 0, 1);
+    expect(Mat2.invert(tiny2).equals(Mat2.ZERO)).toBe(true);
+    expect(Mat2.invert(nan2).equals(Mat2.ZERO)).toBe(true);
+
+    const tiny3 = Mat3.fromScaling(1e-120, 1e-120, 1e-120);
+    const nan3 = new Mat3(Number.NaN, 0, 0, 0, 1, 0, 0, 0, 1);
+    expect(Mat3.invert(tiny3).equals(Mat3.ZERO)).toBe(true);
+    expect(Mat3.invert(nan3).equals(Mat3.ZERO)).toBe(true);
+
+    const tiny4 = Mat4.fromScaling(1e-100, 1e-100, 1e-100);
+    const nan4 = new Mat4();
+    nan4.m00 = Number.NaN;
+    expect(Mat4.invert(tiny4).equals(Mat4.ZERO)).toBe(true);
+    expect(Mat4.invert(nan4).equals(Mat4.ZERO)).toBe(true);
+
+    const plane = new Plane({ x: 0, y: 1, z: 0 }, -2);
+    const orig = plane.clone();
+    plane.transformByMat4(tiny4);
+    expect(plane.equals(orig)).toBe(true);
+    plane.transformByMat4(nan4);
+    expect(plane.equals(orig)).toBe(true);
+  });
+
+  it("avoids false t = 0 hits on open concave TriangleMesh ray/segment queries", () => {
+    // 5-sided open room (missing +Z face) around [-2, 2]^3; origin (0,0,0) has high winding number (> 0.5)
+    const fullBox = TriangleMesh.fromAABB(
+      new AABB3D({ x: -2, y: -2, z: -2 }, { x: 2, y: 2, z: 2 }),
+    );
+    const keptIndices: number[] = [];
+    const pos = fullBox.positions;
+    const idx = fullBox.indices;
+    for (let i = 0; i < idx.length; i += 3) {
+      const i0 = idx[i];
+      const i1 = idx[i + 1];
+      const i2 = idx[i + 2];
+      // Drop the two triangles on the +Z face (all 3 vertices have z === 2)
+      if (pos[i0 * 3 + 2] === 2 && pos[i1 * 3 + 2] === 2 && pos[i2 * 3 + 2] === 2) {
+        continue;
+      }
+      keptIndices.push(i0, i1, i2);
+    }
+    const openRoom = new TriangleMesh(pos, new Uint32Array(keptIndices));
+    expect(openRoom.isClosed()).toBe(false);
+
+    // Ray pointing out through the open +Z doorway must miss (null), not falsely hit at origin
+    const rayOut = new Ray3D({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 });
+    expect(Intersect3D.rayIntersectTriangleMesh(rayOut, openRoom)).toBeNull();
+    expect(
+      Intersect3D.segmentIntersectTriangleMesh(
+        new Segment3D({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 5 }),
+        openRoom,
+      ),
+    ).toBeNull();
+
+    // Ray pointing at the back -Z wall hits the wall at (0, 0, -2), not at origin
+    const rayBack = new Ray3D({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: -1 });
+    expect(
+      Intersect3D.rayIntersectTriangleMesh(rayBack, openRoom)?.approxEquals({ x: 0, y: 0, z: -2 }),
+    ).toBe(true);
+  });
+
+  it("matches Transform2D instance and static lerp tie-breaking at +/-PI", () => {
+    const a = new Transform2D({ x: 0, y: 0 }, 0);
+    const bPos = new Transform2D({ x: 0, y: 0 }, Math.PI);
+    const bNeg = new Transform2D({ x: 0, y: 0 }, -Math.PI);
+
+    const staticPos = Transform2D.lerp(a, bPos, 0.5);
+    const instPos = a.clone().lerp(bPos, 0.5);
+    expect(instPos.rotation).toBeCloseTo(staticPos.rotation, 12);
+    expect(instPos.rotation).toBeCloseTo(Math.PI / 2, 12);
+
+    const staticNeg = Transform2D.lerp(a, bNeg, 0.5);
+    const instNeg = a.clone().lerp(bNeg, 0.5);
+    expect(instNeg.rotation).toBeCloseTo(staticNeg.rotation, 12);
+    expect(instNeg.rotation).toBeCloseTo(-Math.PI / 2, 12);
+  });
+
+  it("enforces out-always-last on maxFarDistance methods (Frustum, ConvexMesh, TriangleMesh)", () => {
+    const infFrustum = Frustum.fromMat4ReversedZO(
+      Mat4.perspectiveReversedZO(Math.PI / 2, 1, 1, Number.POSITIVE_INFINITY),
+    );
+
+    const cornersOut: [
+      KaosMath.Vec3,
+      KaosMath.Vec3,
+      KaosMath.Vec3,
+      KaosMath.Vec3,
+      KaosMath.Vec3,
+      KaosMath.Vec3,
+      KaosMath.Vec3,
+      KaosMath.Vec3,
+    ] = [
+      new Vec3(),
+      new Vec3(),
+      new Vec3(),
+      new Vec3(),
+      new Vec3(),
+      new Vec3(),
+      new Vec3(),
+      new Vec3(),
+    ];
+    expect(infFrustum.getCorners(9, cornersOut)).toBe(cornersOut);
+    expect(cornersOut[4].z).toBeCloseTo(-10, 5);
+
+    const boundsOut = new AABB3D();
+    expect(infFrustum.getBounds(9, boundsOut)).toBe(boundsOut);
+    expect(boundsOut.min.z).toBeCloseTo(-10, 5);
+
+    const supOut = new Vec3();
+    expect(infFrustum.getSupport(new Vec3(1, 1, -1), 9, supOut)).toBe(supOut);
+    expect(supOut.approxEquals({ x: 10, y: 10, z: -10 }, 1e-4)).toBe(true);
+
+    const convexOut = new ConvexMesh();
+    expect(ConvexMesh.fromFrustum(infFrustum, 9, convexOut)).toBe(convexOut);
+    expect(convexOut.isEmpty()).toBe(false);
+
+    const triOut = new TriangleMesh();
+    expect(TriangleMesh.fromFrustum(infFrustum, 9, triOut)).toBe(triOut);
+    expect(triOut.isEmpty()).toBe(false);
   });
 });
