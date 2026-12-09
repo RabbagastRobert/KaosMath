@@ -1,13 +1,43 @@
 {
   "name": "kaosmath",
   "version": "0.1.0",
-  "description": "KaosMath - Math library for game development",
+  "description": "Zero-dependency TypeScript math library for 2D/3D game development, WebGL/WebGPU rendering, physics, and ECS architectures",
+  "keywords": [
+    "bvh",
+    "curves",
+    "ecs",
+    "gamedev",
+    "geometry",
+    "gjk",
+    "intersection",
+    "math",
+    "matrix",
+    "physics",
+    "quaternion",
+    "splines",
+    "vector",
+    "webgl",
+    "webgpu"
+  ],
+  "homepage": "https://github.com/RabbagastRobert/KaosMath",
+  "bugs": {
+    "url": "https://github.com/RabbagastRobert/KaosMath/issues"
+  },
   "license": "MIT",
+  "author": {
+    "name": "Robert 'Rabbagast' Larsen"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/RabbagastRobert/KaosMath.git"
+  },
   "files": [
     "dist"
   ],
   "type": "module",
   "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -76,6 +106,9 @@
     "oxlint": "^1.96.0",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=22"
   },
   "packageManager": "pnpm@12.26.0"
 }
