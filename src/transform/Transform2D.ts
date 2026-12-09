@@ -4,7 +4,7 @@ import type { ReadonlyMat3 } from "../linear/Mat3.js";
 import { Mat3 } from "../linear/Mat3.js";
 import { Mat4 } from "../linear/Mat4.js";
 import type { MutableArrayLike } from "../core/types.js";
-import { EPSILON } from "../core/scalar.js";
+import { EPSILON, lerpAngle } from "../core/scalar.js";
 
 /** A mutable 2D TRS transform-like object with `position`, `rotation` (radians), and `scale`. */
 export interface Transform2DLike {
@@ -19,8 +19,6 @@ export interface ReadonlyTransform2D {
   readonly rotation: number;
   readonly scale: ReadonlyVec2;
 }
-
-const TWO_PI = Math.PI * 2;
 
 /**
  * 2D TRS (Translation, Rotation, Scale) transform (Y-up, counter-clockwise rotation in radians).
@@ -332,15 +330,7 @@ export class Transform2D implements Transform2DLike {
   lerp(t: ReadonlyTransform2D, alpha: number): this {
     this.position.x += (t.position.x - this.position.x) * alpha;
     this.position.y += (t.position.y - this.position.y) * alpha;
-
-    let delta = (t.rotation - this.rotation) % TWO_PI;
-    if (delta > Math.PI) {
-      delta -= TWO_PI;
-    } else if (delta < -Math.PI) {
-      delta += TWO_PI;
-    }
-    this.rotation += delta * alpha;
-
+    this.rotation = lerpAngle(this.rotation, t.rotation, alpha);
     this.scale.x += (t.scale.x - this.scale.x) * alpha;
     this.scale.y += (t.scale.y - this.scale.y) * alpha;
     return this;
@@ -666,13 +656,7 @@ export class Transform2D implements Transform2DLike {
 
     out.position.x = ax + (bx - ax) * alpha;
     out.position.y = ay + (by - ay) * alpha;
-    let diff = (bRot - aRot) % (Math.PI * 2);
-    if (diff > Math.PI) {
-      diff -= Math.PI * 2;
-    } else if (diff < -Math.PI) {
-      diff += Math.PI * 2;
-    }
-    out.rotation = aRot + diff * alpha;
+    out.rotation = lerpAngle(aRot, bRot, alpha);
     out.scale.x = aSx + (bSx - aSx) * alpha;
     out.scale.y = aSy + (bSy - aSy) * alpha;
     return out;
