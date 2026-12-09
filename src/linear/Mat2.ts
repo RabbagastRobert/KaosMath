@@ -150,6 +150,40 @@ export class Mat2 implements Mat2Like {
     return out;
   }
 
+  /**
+   * Reads an 8-float WebGL2 `std140` padded column-major 2x2 matrix
+   * `[m00, m10, _, _, m01, m11, _, _]` starting at `offset`.
+   */
+  fromPaddedArray(array: ArrayLike<number>, offset = 0): this {
+    this.m00 = array[offset];
+    this.m10 = array[offset + 1];
+    this.m01 = array[offset + 4];
+    this.m11 = array[offset + 5];
+    return this;
+  }
+
+  /**
+   * Writes an 8-float WebGL2 `std140` padded column-major 2x2 matrix
+   * `[m00, m10, 0, 0, m01, m11, 0, 0]` into `out` starting at `offset`,
+   * or returns a new 8-element tuple.
+   */
+  toPaddedArray(): [number, number, number, number, number, number, number, number];
+  toPaddedArray<T extends MutableArrayLike<number>>(out: T, offset?: number): T;
+  toPaddedArray(out?: MutableArrayLike<number>, offset = 0): MutableArrayLike<number> {
+    if (out === undefined) {
+      return [this.m00, this.m10, 0, 0, this.m01, this.m11, 0, 0];
+    }
+    out[offset] = this.m00;
+    out[offset + 1] = this.m10;
+    out[offset + 2] = 0;
+    out[offset + 3] = 0;
+    out[offset + 4] = this.m01;
+    out[offset + 5] = this.m11;
+    out[offset + 6] = 0;
+    out[offset + 7] = 0;
+    return out;
+  }
+
   /** Sets columns 0 and 1 from `col0` and `col1`. */
   fromColumns(col0: ReadonlyVec2, col1: ReadonlyVec2): this {
     this.m00 = col0.x;
@@ -502,6 +536,14 @@ export class Mat2 implements Mat2Like {
   /** Reads `[m00, m10, m01, m11]` from a column-major array/TypedArray starting at `offset` into `out`. */
   static fromArray(array: ArrayLike<number>, offset = 0, out = new Mat2()): Mat2 {
     return out.fromArray(array, offset);
+  }
+
+  /**
+   * Reads an 8-float WebGL2 `std140` padded column-major 2x2 matrix
+   * `[m00, m10, _, _, m01, m11, _, _]` starting at `offset` into `out`.
+   */
+  static fromPaddedArray(array: ArrayLike<number>, offset = 0, out = new Mat2()): Mat2 {
+    return out.fromPaddedArray(array, offset);
   }
 
   /** Creates a matrix from two column vectors into `out`. */

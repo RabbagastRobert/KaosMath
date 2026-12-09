@@ -293,5 +293,21 @@ describe("Mat2", () => {
       expect(Mat2.equals(m, { m00: 1, m10: 2, m01: 3, m11: 4 })).toBe(true);
       expect(Mat2.approxEquals(m, { m00: 1, m10: 2, m01: 3, m11: 4 + 1e-7 })).toBe(true);
     });
+
+    it("supports WebGL2 std140 toPaddedArray and fromPaddedArray", () => {
+      const m = new Mat2(1, 2, 3, 4);
+      expect(m.toPaddedArray()).toEqual([1, 2, 0, 0, 3, 4, 0, 0]);
+
+      const buf = new Float32Array(12);
+      buf.fill(99);
+      const ret = m.toPaddedArray(buf, 2);
+      expect(ret).toBe(buf);
+      expect(Array.from(buf)).toEqual([99, 99, 1, 2, 0, 0, 3, 4, 0, 0, 99, 99]);
+
+      expect(Mat2.fromPaddedArray(buf, 2).equals(m)).toBe(true);
+      const out = new Mat2();
+      expect(out.fromPaddedArray(buf, 2)).toBe(out);
+      expect(out.equals(m)).toBe(true);
+    });
   });
 });
