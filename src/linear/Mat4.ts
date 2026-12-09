@@ -40,6 +40,14 @@ export interface Mat4Like {
   m33: number;
 }
 
+/** A read-only screen viewport rectangle (top-left origin, matching DOM/Canvas/WebGPU coordinates). */
+export interface ReadonlyViewport {
+  readonly x?: number;
+  readonly y?: number;
+  readonly width: number;
+  readonly height: number;
+}
+
 /** A read-only 4x4 column-major matrix-like object. */
 export interface ReadonlyMat4 {
   readonly m00: number;
@@ -2002,6 +2010,39 @@ export class Mat4 implements Mat4Like {
   }
 
   /**
+   * Projects a 3D world-space point `worldPoint` through this WebGL (`[-1, 1]` NDC depth)
+   * view-projection matrix into top-left viewport pixel coordinates `(x, y)` and `[0, 1]` depth `z`.
+   */
+  project(worldPoint: ReadonlyVec3, viewport: ReadonlyViewport, out = new Vec3()): Vec3 {
+    return Mat4.project(this, worldPoint, viewport, out);
+  }
+
+  /**
+   * Projects a 3D world-space point `worldPoint` through this WebGPU (`[0, 1]` or reversed-Z `[1, 0]`
+   * NDC depth) view-projection matrix into top-left viewport pixel coordinates `(x, y)` and depth `z`.
+   */
+  projectZO(worldPoint: ReadonlyVec3, viewport: ReadonlyViewport, out = new Vec3()): Vec3 {
+    return Mat4.projectZO(this, worldPoint, viewport, out);
+  }
+
+  /**
+   * Unprojects a top-left viewport point `(screenX, screenY, depth)` with `depth` in `[0, 1]`
+   * through this inverse WebGL (`[-1, 1]` NDC depth) view-projection matrix into 3D world space.
+   */
+  unproject(screenPoint: ReadonlyVec3, viewport: ReadonlyViewport, out = new Vec3()): Vec3 {
+    return Mat4.unproject(this, screenPoint, viewport, out);
+  }
+
+  /**
+   * Unprojects a top-left viewport point `(screenX, screenY, depth)` with `depth` in `[0, 1]`
+   * through this inverse WebGPU (`[0, 1]` or reversed-Z `[1, 0]` NDC depth) view-projection matrix
+   * into 3D world space.
+   */
+  unprojectZO(screenPoint: ReadonlyVec3, viewport: ReadonlyViewport, out = new Vec3()): Vec3 {
+    return Mat4.unprojectZO(this, screenPoint, viewport, out);
+  }
+
+  /**
    * Transforms a 3D point `v` by this affine matrix (`out = A * v + t`), skipping the 4th-row
    * dot product and perspective divide (faster than `transformPoint` for affine/model/view matrices).
    */
@@ -2902,6 +2943,122 @@ export class Mat4 implements Mat4Like {
     out.x = (m.m00 * x + m.m01 * y + m.m02 * z + m.m03) * invW;
     out.y = (m.m10 * x + m.m11 * y + m.m12 * z + m.m13) * invW;
     out.z = (m.m20 * x + m.m21 * y + m.m22 * z + m.m23) * invW;
+    return out;
+  }
+
+  /**
+   * Projects a 3D world-space point `worldPoint` through a WebGL (`[-1, 1]` NDC depth)
+   * view-projection matrix `viewProj` into top-left viewport pixel coordinates `(x, y)` and
+   * `[0, 1]` depth `z` into `out`.
+   */
+  static project(
+    viewProj: ReadonlyMat4,
+    worldPoint: ReadonlyVec3,
+    viewport: ReadonlyViewport,
+    out = new Vec3(),
+  ): Vec3 {
+    const x = worldPoint.x;
+    const y = worldPoint.y;
+    const z = worldPoint.z;
+    const w = viewProj.m30 * x + viewProj.m31 * y + viewProj.m32 * z + viewProj.m33;
+    const invW = w !== 0 ? 1 / w : 1;
+    const ndcX = (viewProj.m00 * x + viewProj.m01 * y + viewProj.m02 * z + viewProj.m03) * invW;
+    const ndcY = (viewProj.m10 * x + viewProj.m11 * y + viewProj.m12 * z + viewProj.m13) * invW;
+    const ndcZ = (viewProj.m20 * x + viewProj.m21 * y + viewProj.m22 * z + viewProj.m23) * invW;
+    const vpX = viewport.x ?? 0;
+    const vpY = viewport.y ?? 0;
+    out.x = vpX + (ndcX * 0.5 + 0.5) * viewport.width;
+    out.y = vpY + (0.5 - ndcY * 0.5) * viewport.height;
+    out.z = ndcZ * 0.5 + 0.5;
+    return out;
+  }
+
+  /**
+   * Projects a 3D world-space point `worldPoint` through a WebGPU (`[0, 1]` or reversed-Z `[1, 0]`
+   * NDC depth) view-projection matrix `viewProj` into top-left viewport pixel coordinates `(x, y)`
+   * and depth `z` into `out`.
+   */
+  static projectZO(
+    viewProj: ReadonlyMat4,
+    worldPoint: ReadonlyVec3,
+    viewport: ReadonlyViewport,
+    out = new Vec3(),
+  ): Vec3 {
+    const x = worldPoint.x;
+    const y = worldPoint.y;
+    const z = worldPoint.z;
+    const w = viewProj.m30 * x + viewProj.m31 * y + viewProj.m32 * z + viewProj.m33;
+    const invW = w !== 0 ? 1 / w : 1;
+    const ndcX = (viewProj.m00 * x + viewProj.m01 * y + viewProj.m02 * z + viewProj.m03) * invW;
+    const ndcY = (viewProj.m10 * x + viewProj.m11 * y + viewProj.m12 * z + viewProj.m13) * invW;
+    const ndcZ = (viewProj.m20 * x + viewProj.m21 * y + viewProj.m22 * z + viewProj.m23) * invW;
+    const vpX = viewport.x ?? 0;
+    const vpY = viewport.y ?? 0;
+    out.x = vpX + (ndcX * 0.5 + 0.5) * viewport.width;
+    out.y = vpY + (0.5 - ndcY * 0.5) * viewport.height;
+    out.z = ndcZ;
+    return out;
+  }
+
+  /**
+   * Unprojects a top-left viewport point `(screenX, screenY, depth)` with `depth` in `[0, 1]`
+   * through an inverse WebGL (`[-1, 1]` NDC depth) view-projection matrix `invViewProj` into
+   * 3D world space in `out`.
+   */
+  static unproject(
+    invViewProj: ReadonlyMat4,
+    screenPoint: ReadonlyVec3,
+    viewport: ReadonlyViewport,
+    out = new Vec3(),
+  ): Vec3 {
+    const vpX = viewport.x ?? 0;
+    const vpY = viewport.y ?? 0;
+    const ndcX = ((screenPoint.x - vpX) / viewport.width) * 2 - 1;
+    const ndcY = 1 - ((screenPoint.y - vpY) / viewport.height) * 2;
+    const ndcZ = screenPoint.z * 2 - 1;
+    const w =
+      invViewProj.m30 * ndcX + invViewProj.m31 * ndcY + invViewProj.m32 * ndcZ + invViewProj.m33;
+    const invW = w !== 0 ? 1 / w : 1;
+    out.x =
+      (invViewProj.m00 * ndcX + invViewProj.m01 * ndcY + invViewProj.m02 * ndcZ + invViewProj.m03) *
+      invW;
+    out.y =
+      (invViewProj.m10 * ndcX + invViewProj.m11 * ndcY + invViewProj.m12 * ndcZ + invViewProj.m13) *
+      invW;
+    out.z =
+      (invViewProj.m20 * ndcX + invViewProj.m21 * ndcY + invViewProj.m22 * ndcZ + invViewProj.m23) *
+      invW;
+    return out;
+  }
+
+  /**
+   * Unprojects a top-left viewport point `(screenX, screenY, depth)` with `depth` in `[0, 1]`
+   * through an inverse WebGPU (`[0, 1]` or reversed-Z `[1, 0]` NDC depth) view-projection matrix
+   * `invViewProj` into 3D world space in `out`.
+   */
+  static unprojectZO(
+    invViewProj: ReadonlyMat4,
+    screenPoint: ReadonlyVec3,
+    viewport: ReadonlyViewport,
+    out = new Vec3(),
+  ): Vec3 {
+    const vpX = viewport.x ?? 0;
+    const vpY = viewport.y ?? 0;
+    const ndcX = ((screenPoint.x - vpX) / viewport.width) * 2 - 1;
+    const ndcY = 1 - ((screenPoint.y - vpY) / viewport.height) * 2;
+    const ndcZ = screenPoint.z;
+    const w =
+      invViewProj.m30 * ndcX + invViewProj.m31 * ndcY + invViewProj.m32 * ndcZ + invViewProj.m33;
+    const invW = w !== 0 ? 1 / w : 1;
+    out.x =
+      (invViewProj.m00 * ndcX + invViewProj.m01 * ndcY + invViewProj.m02 * ndcZ + invViewProj.m03) *
+      invW;
+    out.y =
+      (invViewProj.m10 * ndcX + invViewProj.m11 * ndcY + invViewProj.m12 * ndcZ + invViewProj.m13) *
+      invW;
+    out.z =
+      (invViewProj.m20 * ndcX + invViewProj.m21 * ndcY + invViewProj.m22 * ndcZ + invViewProj.m23) *
+      invW;
     return out;
   }
 

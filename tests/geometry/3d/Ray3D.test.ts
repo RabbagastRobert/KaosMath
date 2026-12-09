@@ -49,4 +49,52 @@ describe("Ray3D", () => {
     expect(r.isFinite()).toBe(true);
     expect(r.toString()).toContain("Ray3D(");
   });
+
+  it("constructs picking rays via fromScreen, fromScreenZO, and fromScreenReversedZO (including infinite far)", () => {
+    const vp = { x: 10, y: 20, width: 800, height: 600 };
+    const eye = { x: 0, y: 0, z: 10 };
+    const view = Mat4.lookAt(eye, { x: 0, y: 0, z: 0 }, { x: 0, y: 1, z: 0 });
+    const worldTarget = { x: 2, y: -1.5, z: -5 };
+
+    // WebGL [-1, 1]
+    const vpGL = Mat4.mul(Mat4.perspective(Math.PI / 3, 800 / 600, 1, 100), view);
+    const invGL = Mat4.invert(vpGL);
+    const scrGL = vpGL.project(worldTarget, vp);
+    const rayGL = Ray3D.fromScreen(scrGL.x, scrGL.y, vp, invGL);
+    expect(rayGL.origin.z).toBeCloseTo(9, 4); // eye.z - near
+    expect(rayGL.direction.length()).toBeCloseTo(1, 6);
+    expect(rayGL.distanceToPoint(worldTarget)).toBeCloseTo(0, 4);
+
+    // WebGPU [0, 1]
+    const vpZO = Mat4.mul(Mat4.perspectiveZO(Math.PI / 3, 800 / 600, 1, 100), view);
+    const invZO = Mat4.invert(vpZO);
+    const scrZO = vpZO.projectZO(worldTarget, vp);
+    const rayZO = new Ray3D().fromScreenZO(scrZO.x, scrZO.y, vp, invZO);
+    expect(rayZO.origin.approxEquals(rayGL.origin, 1e-4)).toBe(true);
+    expect(rayZO.direction.approxEquals(rayGL.direction, 1e-4)).toBe(true);
+    expect(rayZO.distanceToPoint(worldTarget)).toBeCloseTo(0, 4);
+
+    // WebGPU Reversed-Z [1, 0] with far = Infinity
+    const vpRev = Mat4.mul(
+      Mat4.perspectiveReversedZO(Math.PI / 3, 800 / 600, 1, Number.POSITIVE_INFINITY),
+      view,
+    );
+    const invRev = Mat4.invert(vpRev);
+    const scrRev = vpRev.projectZO(worldTarget, vp);
+    const rayRev = Ray3D.fromScreenReversedZO(scrRev.x, scrRev.y, vp, invRev);
+    expect(rayRev.origin.approxEquals(rayGL.origin, 1e-4)).toBe(true);
+    expect(rayRev.direction.approxEquals(rayGL.direction, 1e-4)).toBe(true);
+    expect(rayRev.distanceToPoint(worldTarget)).toBeCloseTo(0, 4);
+
+    // Orthographic picking ray at viewport center points straight along -Z
+    const vpOrtho = Mat4.mul(Mat4.orthoZO(-10, 10, -10, 10, 1, 50), view);
+    const rayOrtho = Ray3D.fromScreenZO(
+      vp.x + vp.width / 2,
+      vp.y + vp.height / 2,
+      vp,
+      Mat4.invert(vpOrtho),
+    );
+    expect(rayOrtho.origin.approxEquals({ x: 0, y: 0, z: 9 }, 1e-4)).toBe(true);
+    expect(rayOrtho.direction.approxEquals({ x: 0, y: 0, z: -1 }, 1e-4)).toBe(true);
+  });
 });

@@ -1,4 +1,4 @@
-import type { ReadonlyMat4 } from "../../linear/Mat4.js";
+import type { ReadonlyMat4, ReadonlyViewport } from "../../linear/Mat4.js";
 import type { ReadonlyTransform3D } from "../../transform/Transform3D.js";
 import type { MutableArrayLike } from "../../core/types.js";
 import type { ReadonlyVec3, Vec3Like } from "../../linear/Vec3.js";
@@ -15,6 +15,60 @@ export interface Ray3DLike {
 export interface ReadonlyRay3D {
   readonly origin: ReadonlyVec3;
   readonly direction: ReadonlyVec3;
+}
+
+function unprojectRayFromNDC(
+  screenX: number,
+  screenY: number,
+  viewport: ReadonlyViewport,
+  invViewProj: ReadonlyMat4,
+  zNear: number,
+  zMid: number,
+  out: Ray3D,
+): Ray3D {
+  const vpX = viewport.x ?? 0;
+  const vpY = viewport.y ?? 0;
+  const ndcX = ((screenX - vpX) / viewport.width) * 2 - 1;
+  const ndcY = 1 - ((screenY - vpY) / viewport.height) * 2;
+
+  const w0 =
+    invViewProj.m30 * ndcX + invViewProj.m31 * ndcY + invViewProj.m32 * zNear + invViewProj.m33;
+  const invW0 = w0 !== 0 ? 1 / w0 : 1;
+  const ox =
+    (invViewProj.m00 * ndcX + invViewProj.m01 * ndcY + invViewProj.m02 * zNear + invViewProj.m03) *
+    invW0;
+  const oy =
+    (invViewProj.m10 * ndcX + invViewProj.m11 * ndcY + invViewProj.m12 * zNear + invViewProj.m13) *
+    invW0;
+  const oz =
+    (invViewProj.m20 * ndcX + invViewProj.m21 * ndcY + invViewProj.m22 * zNear + invViewProj.m23) *
+    invW0;
+
+  const w1 =
+    invViewProj.m30 * ndcX + invViewProj.m31 * ndcY + invViewProj.m32 * zMid + invViewProj.m33;
+  const invW1 = w1 !== 0 ? 1 / w1 : 1;
+  const tx =
+    (invViewProj.m00 * ndcX + invViewProj.m01 * ndcY + invViewProj.m02 * zMid + invViewProj.m03) *
+    invW1;
+  const ty =
+    (invViewProj.m10 * ndcX + invViewProj.m11 * ndcY + invViewProj.m12 * zMid + invViewProj.m13) *
+    invW1;
+  const tz =
+    (invViewProj.m20 * ndcX + invViewProj.m21 * ndcY + invViewProj.m22 * zMid + invViewProj.m23) *
+    invW1;
+
+  out.origin.set(ox, oy, oz);
+  const dx = tx - ox;
+  const dy = ty - oy;
+  const dz = tz - oz;
+  const len = Math.hypot(dx, dy, dz);
+  if (len > 0) {
+    const invLen = 1 / len;
+    out.direction.set(dx * invLen, dy * invLen, dz * invLen);
+  } else {
+    out.direction.set(0, 0, 0);
+  }
+  return out;
 }
 
 /**
@@ -126,6 +180,52 @@ export class Ray3D implements Ray3DLike {
     } else {
       this.direction.set(0, 0, 0);
     }
+    return this;
+  }
+
+  /**
+   * Builds a world-space picking ray from top-left viewport pixel coordinates `(screenX, screenY)`
+   * and an inverse WebGL (`[-1, 1]` NDC depth) view-projection matrix `invViewProj`.
+   *
+   * Sets `origin` on the near plane and unit `direction` pointing into the scene (works for
+   * perspective, orthographic, and infinite-far projections).
+   */
+  fromScreen(
+    screenX: number,
+    screenY: number,
+    viewport: ReadonlyViewport,
+    invViewProj: ReadonlyMat4,
+  ): this {
+    Ray3D.fromScreen(screenX, screenY, viewport, invViewProj, this);
+    return this;
+  }
+
+  /**
+   * Builds a world-space picking ray from top-left viewport pixel coordinates `(screenX, screenY)`
+   * and an inverse WebGPU standard-Z (`[0, 1]` NDC depth) view-projection matrix `invViewProj`.
+   */
+  fromScreenZO(
+    screenX: number,
+    screenY: number,
+    viewport: ReadonlyViewport,
+    invViewProj: ReadonlyMat4,
+  ): this {
+    Ray3D.fromScreenZO(screenX, screenY, viewport, invViewProj, this);
+    return this;
+  }
+
+  /**
+   * Builds a world-space picking ray from top-left viewport pixel coordinates `(screenX, screenY)`
+   * and an inverse WebGPU reversed-Z (`[1, 0]` NDC depth) view-projection matrix `invViewProj`
+   * (supports infinite far planes).
+   */
+  fromScreenReversedZO(
+    screenX: number,
+    screenY: number,
+    viewport: ReadonlyViewport,
+    invViewProj: ReadonlyMat4,
+  ): this {
+    Ray3D.fromScreenReversedZO(screenX, screenY, viewport, invViewProj, this);
     return this;
   }
 
@@ -377,6 +477,50 @@ export class Ray3D implements Ray3DLike {
   /** Creates a ray starting at `origin` with unit direction toward `target` into `out`. */
   static fromPoints(origin: ReadonlyVec3, target: ReadonlyVec3, out = new Ray3D()): Ray3D {
     return out.fromPoints(origin, target);
+  }
+
+  /**
+   * Creates a world-space picking ray from top-left viewport coordinates `(screenX, screenY)`
+   * and an inverse WebGL (`[-1, 1]` NDC depth) view-projection matrix `invViewProj` into `out`.
+   */
+  static fromScreen(
+    screenX: number,
+    screenY: number,
+    viewport: ReadonlyViewport,
+    invViewProj: ReadonlyMat4,
+    out = new Ray3D(),
+  ): Ray3D {
+    return unprojectRayFromNDC(screenX, screenY, viewport, invViewProj, -1, 0, out);
+  }
+
+  /**
+   * Creates a world-space picking ray from top-left viewport coordinates `(screenX, screenY)`
+   * and an inverse WebGPU standard-Z (`[0, 1]` NDC depth) view-projection matrix `invViewProj`
+   * into `out`.
+   */
+  static fromScreenZO(
+    screenX: number,
+    screenY: number,
+    viewport: ReadonlyViewport,
+    invViewProj: ReadonlyMat4,
+    out = new Ray3D(),
+  ): Ray3D {
+    return unprojectRayFromNDC(screenX, screenY, viewport, invViewProj, 0, 0.5, out);
+  }
+
+  /**
+   * Creates a world-space picking ray from top-left viewport coordinates `(screenX, screenY)`
+   * and an inverse WebGPU reversed-Z (`[1, 0]` NDC depth) view-projection matrix `invViewProj`
+   * into `out` (supports infinite far planes).
+   */
+  static fromScreenReversedZO(
+    screenX: number,
+    screenY: number,
+    viewport: ReadonlyViewport,
+    invViewProj: ReadonlyMat4,
+    out = new Ray3D(),
+  ): Ray3D {
+    return unprojectRayFromNDC(screenX, screenY, viewport, invViewProj, 1, 0.5, out);
   }
 
   /** Reads `[ox, oy, oz, dx, dy, dz]` from an interleaved array/TypedArray starting at `offset` into `out`. */

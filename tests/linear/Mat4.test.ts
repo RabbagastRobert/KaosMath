@@ -419,6 +419,52 @@ describe("Mat4", () => {
       ).toBe(true);
     });
 
+    it("projects and unprojects between world space and viewport pixels (WebGL, WebGPU, Reversed-Z)", () => {
+      const vp = { x: 100, y: 50, width: 800, height: 600 };
+      const view = Mat4.lookAt({ x: 0, y: 2, z: 10 }, { x: 0, y: 0, z: 0 }, { x: 0, y: 1, z: 0 });
+      const worldPt = { x: 1.5, y: -0.75, z: -2.0 };
+
+      // 1. WebGL [-1, 1]
+      const vpGL = Mat4.mul(Mat4.perspective(Math.PI / 3, 800 / 600, 0.5, 100), view);
+      const invGL = Mat4.invert(vpGL);
+      const scrGL = vpGL.project(worldPt, vp);
+      expect(scrGL.x).toBeGreaterThan(vp.x);
+      expect(scrGL.x).toBeLessThan(vp.x + vp.width);
+      expect(scrGL.y).toBeGreaterThan(vp.y);
+      expect(scrGL.y).toBeLessThan(vp.y + vp.height);
+      expect(scrGL.z).toBeGreaterThan(0);
+      expect(scrGL.z).toBeLessThan(1);
+      expect(invGL.unproject(scrGL, vp).approxEquals(worldPt, 1e-4)).toBe(true);
+
+      // Center of view (camera target) projects to viewport center
+      const centerGL = Mat4.project(vpGL, { x: 0, y: 0, z: 0 }, vp);
+      expect(centerGL.x).toBeCloseTo(vp.x + vp.width * 0.5, 4);
+      expect(centerGL.y).toBeCloseTo(vp.y + vp.height * 0.5, 4);
+
+      // 2. WebGPU standard-Z [0, 1]
+      const vpZO = Mat4.mul(Mat4.perspectiveZO(Math.PI / 3, 800 / 600, 0.5, 100), view);
+      const invZO = Mat4.invert(vpZO);
+      const scrZO = vpZO.projectZO(worldPt, vp);
+      expect(scrZO.x).toBeCloseTo(scrGL.x, 4);
+      expect(scrZO.y).toBeCloseTo(scrGL.y, 4);
+      expect(scrZO.z).toBeGreaterThan(0);
+      expect(scrZO.z).toBeLessThan(1);
+      expect(invZO.unprojectZO(scrZO, vp).approxEquals(worldPt, 1e-4)).toBe(true);
+
+      // 3. WebGPU Reversed-Z [1, 0] with infinite far plane
+      const vpRev = Mat4.mul(
+        Mat4.perspectiveReversedZO(Math.PI / 3, 800 / 600, 0.5, Number.POSITIVE_INFINITY),
+        view,
+      );
+      const invRev = Mat4.invert(vpRev);
+      const scrRev = vpRev.projectZO(worldPt, vp);
+      expect(scrRev.x).toBeCloseTo(scrGL.x, 4);
+      expect(scrRev.y).toBeCloseTo(scrGL.y, 4);
+      expect(scrRev.z).toBeGreaterThan(0);
+      expect(scrRev.z).toBeLessThan(1);
+      expect(invRev.unprojectZO(scrRev, vp).approxEquals(worldPt, 1e-4)).toBe(true);
+    });
+
     it("lerps element-wise between two matrices", () => {
       const a = new Mat4().zero();
       const b = new Mat4(4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 48, 52, 56, 60, 64);
