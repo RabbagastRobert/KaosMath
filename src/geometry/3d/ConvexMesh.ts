@@ -28,6 +28,8 @@ import type { ReadonlyTriangle3D } from "./Triangle3D.js";
 import { Triangle3D } from "./Triangle3D.js";
 import { EPSILON } from "../../core/scalar.js";
 
+const scratchSignedDistClosest = /* @__PURE__ */ new Vec3();
+
 /**
  * A mutable 3D convex polyhedron-like object backed by tightly packed TypedArrays:
  * flat vertex `positions` (`[x0, y0, z0, ...]`) and outward-CCW triangle `indices`.
@@ -1061,9 +1063,12 @@ export class ConvexMesh implements ConvexMeshLike {
       return maxPlaneDist;
     }
     // Outside: exact Euclidean distance to closest point on triangle surface
-    const closest = new Vec3();
-    TriangleMesh.closestPointOnSurface(m, p, closest);
-    return Math.hypot(px - closest.x, py - closest.y, pz - closest.z);
+    TriangleMesh.closestPointOnSurface(m, p, scratchSignedDistClosest);
+    return Math.hypot(
+      px - scratchSignedDistClosest.x,
+      py - scratchSignedDistClosest.y,
+      pz - scratchSignedDistClosest.z,
+    );
   }
 
   /** Returns the unsigned distance from `p` to `m` (`0` if inside or on surface). */

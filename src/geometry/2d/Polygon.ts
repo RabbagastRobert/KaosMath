@@ -283,12 +283,16 @@ export class Polygon implements PolygonLike {
     if (r.max.x < r.min.x || r.max.y < r.min.y) {
       return this.makeEmpty();
     }
-    this.set([
-      { x: r.min.x, y: r.min.y },
-      { x: r.max.x, y: r.min.y },
-      { x: r.max.x, y: r.max.y },
-      { x: r.min.x, y: r.max.y },
-    ]);
+    const verts = this.vertices;
+    verts.length = 4;
+    if (verts[0]) verts[0].set(r.min.x, r.min.y);
+    else verts[0] = new Vec2(r.min.x, r.min.y);
+    if (verts[1]) verts[1].set(r.max.x, r.min.y);
+    else verts[1] = new Vec2(r.max.x, r.min.y);
+    if (verts[2]) verts[2].set(r.max.x, r.max.y);
+    else verts[2] = new Vec2(r.max.x, r.max.y);
+    if (verts[3]) verts[3].set(r.min.x, r.max.y);
+    else verts[3] = new Vec2(r.min.x, r.max.y);
     return this;
   }
 

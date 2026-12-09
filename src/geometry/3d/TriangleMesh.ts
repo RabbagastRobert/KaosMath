@@ -26,6 +26,9 @@ import type { ReadonlyTriangle3D } from "./Triangle3D.js";
 import { Triangle3D } from "./Triangle3D.js";
 import { EPSILON } from "../../core/scalar.js";
 
+const scratchClosestTmp = /* @__PURE__ */ new Vec3();
+const scratchSignedDistClosest = /* @__PURE__ */ new Vec3();
+
 /**
  * A mutable indexed 3D triangle mesh-like object backed by tightly packed TypedArrays:
  * flat vertex `positions` (`[x0, y0, z0, ...]`) and triangle `indices`.
@@ -1736,7 +1739,6 @@ export class TriangleMesh implements TriangleMeshLike {
     let bestX = 0;
     let bestY = 0;
     let bestZ = 0;
-    const tmp = { x: 0, y: 0, z: 0 };
 
     for (let i = 0; i < triCount; i++) {
       const base = i * 3;
@@ -1762,13 +1764,13 @@ export class TriangleMesh implements TriangleMeshLike {
         pos[o2],
         pos[o2 + 1],
         pos[o2 + 2],
-        tmp,
+        scratchClosestTmp,
       );
       if (dSq < bestDistSq) {
         bestDistSq = dSq;
-        bestX = tmp.x;
-        bestY = tmp.y;
-        bestZ = tmp.z;
+        bestX = scratchClosestTmp.x;
+        bestY = scratchClosestTmp.y;
+        bestZ = scratchClosestTmp.z;
       }
     }
     return out.set(bestX, bestY, bestZ);
@@ -1790,9 +1792,12 @@ export class TriangleMesh implements TriangleMeshLike {
     if (TriangleMesh.isEmpty(m)) {
       return Infinity;
     }
-    const closest = new Vec3();
-    TriangleMesh.closestPointOnSurface(m, p, closest);
-    const dist = Math.hypot(p.x - closest.x, p.y - closest.y, p.z - closest.z);
+    TriangleMesh.closestPointOnSurface(m, p, scratchSignedDistClosest);
+    const dist = Math.hypot(
+      p.x - scratchSignedDistClosest.x,
+      p.y - scratchSignedDistClosest.y,
+      p.z - scratchSignedDistClosest.z,
+    );
     if (dist <= SURFACE_EPS) {
       return 0;
     }
