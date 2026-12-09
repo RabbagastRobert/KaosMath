@@ -45,6 +45,10 @@
       "types": "./dist/linear/index.d.ts",
       "import": "./dist/linear/index.js"
     },
+    "./spatial": {
+      "types": "./dist/spatial/index.d.ts",
+      "import": "./dist/spatial/index.js"
+    },
     "./transform": {
       "types": "./dist/transform/index.d.ts",
       "import": "./dist/transform/index.js"
