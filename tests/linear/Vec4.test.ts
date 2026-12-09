@@ -211,6 +211,16 @@ describe("Vec4", () => {
       expect(z.isFinite()).toBe(true);
     });
 
+    it("normalizeAndGetLength returns original length and handles zero safely", () => {
+      const v = new Vec4(1, 2, 2, 4);
+      expect(v.normalizeAndGetLength()).toBeCloseTo(5, 12);
+      expect(v.approxEquals({ x: 0.2, y: 0.4, z: 0.4, w: 0.8 })).toBe(true);
+
+      const z = new Vec4(0, 0, 0, 0);
+      expect(z.normalizeAndGetLength()).toBe(0);
+      expect(z).toEqual({ x: 0, y: 0, z: 0, w: 0 });
+    });
+
     it("supports setLength and clampLength with safe zero handling", () => {
       const v = new Vec4(1, 2, 2, 4).setLength(10);
       expect(v.approxEquals({ x: 2, y: 4, z: 4, w: 8 })).toBe(true);

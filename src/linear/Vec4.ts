@@ -364,6 +364,24 @@ export class Vec4 implements Vec4Like {
   }
 
   /**
+   * Normalizes this vector to unit length and returns its original length.
+   * Safe for zero vectors: leaves `(0, 0, 0, 0)` unchanged and returns `0`.
+   */
+  normalizeAndGetLength(): number {
+    const lenSq = this.x * this.x + this.y * this.y + this.z * this.z + this.w * this.w;
+    if (lenSq > 0) {
+      const len = Math.sqrt(lenSq);
+      const invLen = 1 / len;
+      this.x *= invLen;
+      this.y *= invLen;
+      this.z *= invLen;
+      this.w *= invLen;
+      return len;
+    }
+    return 0;
+  }
+
+  /**
    * Sets this vector's length while preserving its direction.
    * Safe for zero vectors: leaves `(0, 0, 0, 0)` unchanged.
    */
