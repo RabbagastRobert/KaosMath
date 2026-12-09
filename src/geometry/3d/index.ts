@@ -7,6 +7,7 @@ export * from "./Frustum.js";
 export * from "./Line3D.js";
 export * from "./OBB3D.js";
 export * from "./OrientedCapsule3D.js";
+export * from "./OrientedCylinder.js";
 export * from "./Plane.js";
 export * from "./Ray3D.js";
 export * from "./Segment3D.js";
