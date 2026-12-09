@@ -1761,10 +1761,45 @@ export class OBB3D implements OBB3DLike {
     return Math.hypot(qpx, qpy, qpz);
   }
 
-  /** Returns the squared Euclidean distance from `b` to `p`. */
+  /** Returns the squared Euclidean distance from `b` to `p` (`0` inside, `Infinity` if empty). */
   static distanceToPointSq(b: ReadonlyOBB3D, p: ReadonlyVec3): number {
-    const d = OBB3D.distanceToPoint(b, p);
-    return d * d;
+    if (b.halfExtents.x < 0 || b.halfExtents.y < 0 || b.halfExtents.z < 0) {
+      return Infinity;
+    }
+    const dx = p.x - b.center.x;
+    const dy = p.y - b.center.y;
+    const dz = p.z - b.center.z;
+
+    const qx = b.rotation.x;
+    const qy = b.rotation.y;
+    const qz = b.rotation.z;
+    const qw = b.rotation.w;
+    const x2 = qx + qx;
+    const y2 = qy + qy;
+    const z2 = qz + qz;
+    const xx = qx * x2;
+    const xy = qx * y2;
+    const xz = qx * z2;
+    const yy = qy * y2;
+    const yz = qy * z2;
+    const zz = qz * z2;
+    const wx = qw * x2;
+    const wy = qw * y2;
+    const wz = qw * z2;
+
+    const qpx = Math.max(
+      0,
+      Math.abs(dx * (1 - (yy + zz)) + dy * (xy + wz) + dz * (xz - wy)) - b.halfExtents.x,
+    );
+    const qpy = Math.max(
+      0,
+      Math.abs(dx * (xy - wz) + dy * (1 - (xx + zz)) + dz * (yz + wx)) - b.halfExtents.y,
+    );
+    const qpz = Math.max(
+      0,
+      Math.abs(dx * (xz + wy) + dy * (yz - wx) + dz * (1 - (xx + yy))) - b.halfExtents.z,
+    );
+    return qpx * qpx + qpy * qpy + qpz * qpz;
   }
 
   /**

@@ -1809,10 +1809,20 @@ export class TriangleMesh implements TriangleMeshLike {
     return Math.max(0, TriangleMesh.signedDistanceToPoint(m, p));
   }
 
-  /** Returns the squared Euclidean distance from `m` to `p`. */
+  /** Returns the squared Euclidean distance from `m` to `p` (`0` if inside or on surface). */
   static distanceToPointSq(m: ReadonlyTriangleMesh, p: ReadonlyVec3): number {
-    const d = TriangleMesh.distanceToPoint(m, p);
-    return d * d;
+    if (TriangleMesh.isEmpty(m)) {
+      return Infinity;
+    }
+    TriangleMesh.closestPointOnSurface(m, p, scratchSignedDistClosest);
+    const dx = p.x - scratchSignedDistClosest.x;
+    const dy = p.y - scratchSignedDistClosest.y;
+    const dz = p.z - scratchSignedDistClosest.z;
+    const distSq = dx * dx + dy * dy + dz * dz;
+    if (distSq <= SURFACE_EPS * SURFACE_EPS) {
+      return 0;
+    }
+    return TriangleMesh.windingNumber(m, p) >= 0.5 ? 0 : distSq;
   }
 
   /** Returns `true` if `m` has no vertices or fewer than 3 indices. */

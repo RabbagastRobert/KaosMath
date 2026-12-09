@@ -78,7 +78,7 @@ function pointInPolygonRayCast(vertices: readonly ReadonlyVec2[], px: number, py
   return inside;
 }
 
-function closestPointOnBoundary(
+function closestPointOnBoundarySq(
   vertices: readonly ReadonlyVec2[],
   px: number,
   py: number,
@@ -95,7 +95,9 @@ function closestPointOnBoundary(
     if (out !== null) {
       out.set(vertices[0].x, vertices[0].y);
     }
-    return Math.hypot(px - vertices[0].x, py - vertices[0].y);
+    const dx = px - vertices[0].x;
+    const dy = py - vertices[0].y;
+    return dx * dx + dy * dy;
   }
 
   let bestDistSq = Infinity;
@@ -129,7 +131,7 @@ function closestPointOnBoundary(
   if (out !== null) {
     out.set(bestX, bestY);
   }
-  return Math.sqrt(bestDistSq);
+  return bestDistSq;
 }
 
 /**
@@ -734,7 +736,7 @@ export class Polygon implements PolygonLike {
     if (pointInPolygonRayCast(p.vertices, point.x, point.y)) {
       return out.set(point.x, point.y);
     }
-    closestPointOnBoundary(p.vertices, point.x, point.y, out);
+    closestPointOnBoundarySq(p.vertices, point.x, point.y, out);
     return out;
   }
 
@@ -987,10 +989,11 @@ export class Polygon implements PolygonLike {
     if (p.vertices.length === 0) {
       return Infinity;
     }
-    const dist = closestPointOnBoundary(p.vertices, point.x, point.y, null);
-    if (dist <= GEOM_EPS) {
+    const distSq = closestPointOnBoundarySq(p.vertices, point.x, point.y, null);
+    if (distSq <= GEOM_EPS * GEOM_EPS) {
       return 0;
     }
+    const dist = Math.sqrt(distSq);
     const inside = pointInPolygonRayCast(p.vertices, point.x, point.y);
     return inside ? -dist : dist;
   }
@@ -1003,10 +1006,16 @@ export class Polygon implements PolygonLike {
     return Math.max(0, Polygon.signedDistanceToPoint(p, point));
   }
 
-  /** Returns the squared Euclidean distance from `poly` to `p`. */
+  /** Returns the squared Euclidean distance from `poly` to `p` (`0` inside, `Infinity` if empty). */
   static distanceToPointSq(poly: ReadonlyPolygon, p: ReadonlyVec2): number {
-    const d = Polygon.distanceToPoint(poly, p);
-    return d * d;
+    if (poly.vertices.length === 0) {
+      return Infinity;
+    }
+    if (pointInPolygonRayCast(poly.vertices, p.x, p.y)) {
+      return 0;
+    }
+    const distSq = closestPointOnBoundarySq(poly.vertices, p.x, p.y, null);
+    return distSq <= GEOM_EPS * GEOM_EPS ? 0 : distSq;
   }
 
   /** Returns `true` if `a` strictly equals `b`. */

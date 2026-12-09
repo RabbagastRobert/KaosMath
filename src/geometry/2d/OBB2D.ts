@@ -934,10 +934,18 @@ export class OBB2D implements OBB2DLike {
     return Math.hypot(qx, qy);
   }
 
-  /** Returns the squared Euclidean distance from `b` to `p`. */
+  /** Returns the squared Euclidean distance from `b` to `p` (`0` inside, `Infinity` if empty). */
   static distanceToPointSq(b: ReadonlyOBB2D, p: ReadonlyVec2): number {
-    const d = OBB2D.distanceToPoint(b, p);
-    return d * d;
+    if (b.halfExtents.x < 0 || b.halfExtents.y < 0) {
+      return Infinity;
+    }
+    const dx = p.x - b.center.x;
+    const dy = p.y - b.center.y;
+    const c = Math.cos(b.rotation);
+    const s = Math.sin(b.rotation);
+    const qx = Math.max(0, Math.abs(dx * c + dy * s) - b.halfExtents.x);
+    const qy = Math.max(0, Math.abs(-dx * s + dy * c) - b.halfExtents.y);
+    return qx * qx + qy * qy;
   }
 
   /**

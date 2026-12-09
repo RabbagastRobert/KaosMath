@@ -635,10 +635,52 @@ export class Triangle2D implements Triangle2DLike {
     return Math.max(0, Triangle2D.signedDistanceToPoint(tri, p));
   }
 
-  /** Returns the squared Euclidean distance from `tri` to `p`. */
+  /** Returns the squared Euclidean distance from `tri` to `p` (`0` if inside or on the boundary). */
   static distanceToPointSq(tri: ReadonlyTriangle2D, p: ReadonlyVec2): number {
-    const d = Triangle2D.distanceToPoint(tri, p);
-    return d * d;
+    const e0x = tri.b.x - tri.a.x;
+    const e0y = tri.b.y - tri.a.y;
+    const e1x = tri.c.x - tri.b.x;
+    const e1y = tri.c.y - tri.b.y;
+    const e2x = tri.a.x - tri.c.x;
+    const e2y = tri.a.y - tri.c.y;
+
+    const v0x = p.x - tri.a.x;
+    const v0y = p.y - tri.a.y;
+    const v1x = p.x - tri.b.x;
+    const v1y = p.y - tri.b.y;
+    const v2x = p.x - tri.c.x;
+    const v2y = p.y - tri.c.y;
+
+    const s = Math.sign(e0x * e2y - e0y * e2x);
+    if (
+      s !== 0 &&
+      s * (v0x * e0y - v0y * e0x) >= 0 &&
+      s * (v1x * e1y - v1y * e1x) >= 0 &&
+      s * (v2x * e2y - v2y * e2x) >= 0
+    ) {
+      return 0;
+    }
+
+    const e0LenSq = e0x * e0x + e0y * e0y;
+    const t0 = e0LenSq !== 0 ? Math.max(0, Math.min(1, (v0x * e0x + v0y * e0y) / e0LenSq)) : 0;
+    const pq0x = v0x - e0x * t0;
+    const pq0y = v0y - e0y * t0;
+
+    const e1LenSq = e1x * e1x + e1y * e1y;
+    const t1 = e1LenSq !== 0 ? Math.max(0, Math.min(1, (v1x * e1x + v1y * e1y) / e1LenSq)) : 0;
+    const pq1x = v1x - e1x * t1;
+    const pq1y = v1y - e1y * t1;
+
+    const e2LenSq = e2x * e2x + e2y * e2y;
+    const t2 = e2LenSq !== 0 ? Math.max(0, Math.min(1, (v2x * e2x + v2y * e2y) / e2LenSq)) : 0;
+    const pq2x = v2x - e2x * t2;
+    const pq2y = v2y - e2y * t2;
+
+    return Math.min(
+      pq0x * pq0x + pq0y * pq0y,
+      pq1x * pq1x + pq1y * pq1y,
+      pq2x * pq2x + pq2y * pq2y,
+    );
   }
 
   /**

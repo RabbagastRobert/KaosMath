@@ -1076,10 +1076,65 @@ export class ConvexMesh implements ConvexMeshLike {
     return Math.max(0, ConvexMesh.signedDistanceToPoint(m, p));
   }
 
-  /** Returns the squared Euclidean distance from `m` to `p`. */
+  /** Returns the squared Euclidean distance from `m` to `p` (`0` if inside or on surface). */
   static distanceToPointSq(m: ReadonlyConvexMesh, p: ReadonlyVec3): number {
-    const d = ConvexMesh.distanceToPoint(m, p);
-    return d * d;
+    const pos = m.positions;
+    const idx = m.indices;
+    const vCount = Math.floor(pos.length / 3);
+    const triCount = Math.floor(idx.length / 3);
+    if (vCount === 0 || triCount === 0) {
+      return Infinity;
+    }
+    const px = p.x;
+    const py = p.y;
+    const pz = p.z;
+    const epsSq = GEOM_EPS * GEOM_EPS;
+    let validFaces = 0;
+    let inside = true;
+
+    for (let i = 0; i < triCount; i++) {
+      const base = i * 3;
+      const i0 = idx[base];
+      const i1 = idx[base + 1];
+      const i2 = idx[base + 2];
+      if (i0 >= vCount || i1 >= vCount || i2 >= vCount) {
+        continue;
+      }
+      const o0 = i0 * 3;
+      const o1 = i1 * 3;
+      const o2 = i2 * 3;
+      const ax = pos[o0];
+      const ay = pos[o0 + 1];
+      const az = pos[o0 + 2];
+      const abx = pos[o1] - ax;
+      const aby = pos[o1 + 1] - ay;
+      const abz = pos[o1 + 2] - az;
+      const acx = pos[o2] - ax;
+      const acy = pos[o2 + 1] - ay;
+      const acz = pos[o2 + 2] - az;
+      const nx = aby * acz - abz * acy;
+      const ny = abz * acx - abx * acz;
+      const nz = abx * acy - aby * acx;
+      if (nx * nx + ny * ny + nz * nz <= epsSq) {
+        continue;
+      }
+      validFaces++;
+      if (inside && nx * (px - ax) + ny * (py - ay) + nz * (pz - az) > 0) {
+        inside = false;
+      }
+    }
+
+    if (validFaces === 0) {
+      return Infinity;
+    }
+    if (inside) {
+      return 0;
+    }
+    TriangleMesh.closestPointOnSurface(m, p, scratchSignedDistClosest);
+    const dx = px - scratchSignedDistClosest.x;
+    const dy = py - scratchSignedDistClosest.y;
+    const dz = pz - scratchSignedDistClosest.z;
+    return dx * dx + dy * dy + dz * dz;
   }
 
   /** Writes the axis-aligned bounding box of `m` into `out`. */
