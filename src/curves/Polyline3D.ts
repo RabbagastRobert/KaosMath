@@ -648,6 +648,35 @@ export class Polyline3D implements Polyline3DLike {
     return out.fromArray(array, offset, count, closed);
   }
 
+  /** Writes `[x0, y0, z0, ...]` of `p` into `out` starting at `offset`, or returns a new flat `number[]`. */
+  static toArray(p: ReadonlyPolyline3D): number[];
+  static toArray<T extends MutableArrayLike<number>>(
+    p: ReadonlyPolyline3D,
+    out: T,
+    offset?: number,
+  ): T;
+  static toArray(
+    p: ReadonlyPolyline3D,
+    out?: MutableArrayLike<number>,
+    offset = 0,
+  ): MutableArrayLike<number> {
+    const n = p.points.length;
+    if (out === undefined) {
+      const result: number[] = [];
+      for (let i = 0; i < n; i++) {
+        result.push(p.points[i].x, p.points[i].y, p.points[i].z);
+      }
+      return result;
+    }
+    for (let i = 0; i < n; i++) {
+      const idx = offset + i * 3;
+      out[idx] = p.points[i].x;
+      out[idx + 1] = p.points[i].y;
+      out[idx + 2] = p.points[i].z;
+    }
+    return out;
+  }
+
   /** Writes the `segmentIndex`-th line segment of `p` into `out`. */
   static getSegment(p: ReadonlyPolyline3D, segmentIndex: number, out = new Segment3D()): Segment3D {
     const segCount = getSegmentCount(p.points, p.closed);

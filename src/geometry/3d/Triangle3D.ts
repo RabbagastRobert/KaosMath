@@ -466,6 +466,35 @@ export class Triangle3D implements Triangle3DLike {
     return out.fromArray(array, offset);
   }
 
+  /** Writes `[ax, ay, az, bx, by, bz, cx, cy, cz]` of `t` into an interleaved array/TypedArray starting at `offset`, or returns a new 9-element tuple. */
+  static toArray(
+    t: ReadonlyTriangle3D,
+  ): [number, number, number, number, number, number, number, number, number];
+  static toArray<T extends MutableArrayLike<number>>(
+    t: ReadonlyTriangle3D,
+    out: T,
+    offset?: number,
+  ): T;
+  static toArray(
+    t: ReadonlyTriangle3D,
+    out?: MutableArrayLike<number>,
+    offset = 0,
+  ): MutableArrayLike<number> {
+    if (out === undefined) {
+      return [t.a.x, t.a.y, t.a.z, t.b.x, t.b.y, t.b.z, t.c.x, t.c.y, t.c.z];
+    }
+    out[offset] = t.a.x;
+    out[offset + 1] = t.a.y;
+    out[offset + 2] = t.a.z;
+    out[offset + 3] = t.b.x;
+    out[offset + 4] = t.b.y;
+    out[offset + 5] = t.b.z;
+    out[offset + 6] = t.c.x;
+    out[offset + 7] = t.c.y;
+    out[offset + 8] = t.c.z;
+    return out;
+  }
+
   /** Reads `(a, b, c)` components from separate SoA buffers at `index` into `out`. */
   static fromSoA(
     aXs: ArrayLike<number>,

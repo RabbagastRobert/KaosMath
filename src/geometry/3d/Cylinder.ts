@@ -621,6 +621,29 @@ export class Cylinder implements CylinderLike {
     return out.fromArray(array, offset);
   }
 
+  /** Writes `[cx, cy, cz, radius, height]` of `c` into an interleaved array/TypedArray starting at `offset`, or returns a new 5-element tuple. */
+  static toArray(c: ReadonlyCylinder): [number, number, number, number, number];
+  static toArray<T extends MutableArrayLike<number>>(
+    c: ReadonlyCylinder,
+    out: T,
+    offset?: number,
+  ): T;
+  static toArray(
+    c: ReadonlyCylinder,
+    out?: MutableArrayLike<number>,
+    offset = 0,
+  ): MutableArrayLike<number> {
+    if (out === undefined) {
+      return [c.center.x, c.center.y, c.center.z, c.radius, c.height];
+    }
+    out[offset] = c.center.x;
+    out[offset + 1] = c.center.y;
+    out[offset + 2] = c.center.z;
+    out[offset + 3] = c.radius;
+    out[offset + 4] = c.height;
+    return out;
+  }
+
   /** Reads `(center.x, center.y, center.z, radius, height)` from separate SoA buffers at `index` into `out`. */
   static fromSoA(
     xs: ArrayLike<number>,

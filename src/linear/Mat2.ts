@@ -548,6 +548,27 @@ export class Mat2 implements Mat2Like {
   }
 
   /**
+   * Writes `[m00, m10, m01, m11]` of `m` in column-major order into an array/TypedArray
+   * starting at `offset`, or returns a new 4-element tuple.
+   */
+  static toArray(m: ReadonlyMat2): [number, number, number, number];
+  static toArray<T extends MutableArrayLike<number>>(m: ReadonlyMat2, out: T, offset?: number): T;
+  static toArray(
+    m: ReadonlyMat2,
+    out?: MutableArrayLike<number>,
+    offset = 0,
+  ): MutableArrayLike<number> {
+    if (out === undefined) {
+      return [m.m00, m.m10, m.m01, m.m11];
+    }
+    out[offset] = m.m00;
+    out[offset + 1] = m.m10;
+    out[offset + 2] = m.m01;
+    out[offset + 3] = m.m11;
+    return out;
+  }
+
+  /**
    * Reads an 8-float WebGL2 `std140` padded column-major 2x2 matrix
    * `[m00, m10, _, _, m01, m11, _, _]` starting at `offset` into `out`.
    */

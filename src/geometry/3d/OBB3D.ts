@@ -1199,6 +1199,43 @@ export class OBB3D implements OBB3DLike {
     return out.fromArray(array, offset);
   }
 
+  /** Writes `[cx, cy, cz, hx, hy, hz, qx, qy, qz, qw]` of `b` into an interleaved array/TypedArray starting at `offset`, or returns a new 10-element tuple. */
+  static toArray(
+    b: ReadonlyOBB3D,
+  ): [number, number, number, number, number, number, number, number, number, number];
+  static toArray<T extends MutableArrayLike<number>>(b: ReadonlyOBB3D, out: T, offset?: number): T;
+  static toArray(
+    b: ReadonlyOBB3D,
+    out?: MutableArrayLike<number>,
+    offset = 0,
+  ): MutableArrayLike<number> {
+    if (out === undefined) {
+      return [
+        b.center.x,
+        b.center.y,
+        b.center.z,
+        b.halfExtents.x,
+        b.halfExtents.y,
+        b.halfExtents.z,
+        b.rotation.x,
+        b.rotation.y,
+        b.rotation.z,
+        b.rotation.w,
+      ];
+    }
+    out[offset] = b.center.x;
+    out[offset + 1] = b.center.y;
+    out[offset + 2] = b.center.z;
+    out[offset + 3] = b.halfExtents.x;
+    out[offset + 4] = b.halfExtents.y;
+    out[offset + 5] = b.halfExtents.z;
+    out[offset + 6] = b.rotation.x;
+    out[offset + 7] = b.rotation.y;
+    out[offset + 8] = b.rotation.z;
+    out[offset + 9] = b.rotation.w;
+    return out;
+  }
+
   /** Reads `(center, halfExtents, rotation)` from separate SoA buffers at `index` into `out`. */
   static fromSoA(
     cxs: ArrayLike<number>,

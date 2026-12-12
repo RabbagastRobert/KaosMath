@@ -668,6 +668,25 @@ export class OBB2D implements OBB2DLike {
     return out.fromArray(array, offset);
   }
 
+  /** Writes `[cx, cy, hx, hy, rotation]` of `b` into an interleaved array/TypedArray starting at `offset`, or returns a new 5-element tuple. */
+  static toArray(b: ReadonlyOBB2D): [number, number, number, number, number];
+  static toArray<T extends MutableArrayLike<number>>(b: ReadonlyOBB2D, out: T, offset?: number): T;
+  static toArray(
+    b: ReadonlyOBB2D,
+    out?: MutableArrayLike<number>,
+    offset = 0,
+  ): MutableArrayLike<number> {
+    if (out === undefined) {
+      return [b.center.x, b.center.y, b.halfExtents.x, b.halfExtents.y, b.rotation];
+    }
+    out[offset] = b.center.x;
+    out[offset + 1] = b.center.y;
+    out[offset + 2] = b.halfExtents.x;
+    out[offset + 3] = b.halfExtents.y;
+    out[offset + 4] = b.rotation;
+    return out;
+  }
+
   /** Reads `(center.x, center.y, halfExtents.x, halfExtents.y, rotation)` from separate SoA buffers at `index` into `out`. */
   static fromSoA(
     cxs: ArrayLike<number>,

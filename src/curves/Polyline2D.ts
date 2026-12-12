@@ -618,6 +618,34 @@ export class Polyline2D implements Polyline2DLike {
     return out.fromArray(array, offset, count, closed);
   }
 
+  /** Writes `[x0, y0, x1, y1, ...]` of `p` into `out` starting at `offset`, or returns a new flat `number[]`. */
+  static toArray(p: ReadonlyPolyline2D): number[];
+  static toArray<T extends MutableArrayLike<number>>(
+    p: ReadonlyPolyline2D,
+    out: T,
+    offset?: number,
+  ): T;
+  static toArray(
+    p: ReadonlyPolyline2D,
+    out?: MutableArrayLike<number>,
+    offset = 0,
+  ): MutableArrayLike<number> {
+    const n = p.points.length;
+    if (out === undefined) {
+      const result: number[] = [];
+      for (let i = 0; i < n; i++) {
+        result.push(p.points[i].x, p.points[i].y);
+      }
+      return result;
+    }
+    for (let i = 0; i < n; i++) {
+      const idx = offset + i * 2;
+      out[idx] = p.points[i].x;
+      out[idx + 1] = p.points[i].y;
+    }
+    return out;
+  }
+
   /** Writes the `segmentIndex`-th line segment of `p` into `out`. */
   static getSegment(p: ReadonlyPolyline2D, segmentIndex: number, out = new Segment2D()): Segment2D {
     const segCount = getSegmentCount(p.points, p.closed);

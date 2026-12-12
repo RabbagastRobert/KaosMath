@@ -608,6 +608,37 @@ export class Cone implements ConeLike {
     return out.fromArray(array, offset);
   }
 
+  /** Writes `[ax, ay, az, dx, dy, dz, height, radius]` of `c` into an interleaved array/TypedArray starting at `offset`, or returns an 8-element tuple. */
+  static toArray(c: ReadonlyCone): [number, number, number, number, number, number, number, number];
+  static toArray<T extends MutableArrayLike<number>>(c: ReadonlyCone, out: T, offset?: number): T;
+  static toArray(
+    c: ReadonlyCone,
+    out?: MutableArrayLike<number>,
+    offset = 0,
+  ): MutableArrayLike<number> {
+    if (out === undefined) {
+      return [
+        c.apex.x,
+        c.apex.y,
+        c.apex.z,
+        c.direction.x,
+        c.direction.y,
+        c.direction.z,
+        c.height,
+        c.radius,
+      ];
+    }
+    out[offset] = c.apex.x;
+    out[offset + 1] = c.apex.y;
+    out[offset + 2] = c.apex.z;
+    out[offset + 3] = c.direction.x;
+    out[offset + 4] = c.direction.y;
+    out[offset + 5] = c.direction.z;
+    out[offset + 6] = c.height;
+    out[offset + 7] = c.radius;
+    return out;
+  }
+
   /** Reads cone components from structure-of-arrays (SoA) buffers at `index` into `out`. */
   static fromSoA(
     apexXs: ArrayLike<number>,

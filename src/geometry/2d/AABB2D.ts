@@ -691,6 +691,24 @@ export class AABB2D implements AABB2DLike {
     return out.fromArray(array, offset);
   }
 
+  /** Writes `[minX, minY, maxX, maxY]` of `b` into an interleaved array/TypedArray starting at `offset`, or returns a new 4-element tuple. */
+  static toArray(b: ReadonlyAABB2D): [number, number, number, number];
+  static toArray<T extends MutableArrayLike<number>>(b: ReadonlyAABB2D, out: T, offset?: number): T;
+  static toArray(
+    b: ReadonlyAABB2D,
+    out?: MutableArrayLike<number>,
+    offset = 0,
+  ): MutableArrayLike<number> {
+    if (out === undefined) {
+      return [b.min.x, b.min.y, b.max.x, b.max.y];
+    }
+    out[offset] = b.min.x;
+    out[offset + 1] = b.min.y;
+    out[offset + 2] = b.max.x;
+    out[offset + 3] = b.max.y;
+    return out;
+  }
+
   /** Reads `(min.x, min.y, max.x, max.y)` from separate SoA buffers at `index` into `out`. */
   static fromSoA(
     minXs: ArrayLike<number>,

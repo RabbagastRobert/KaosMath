@@ -555,6 +555,22 @@ export class Vec2 implements Vec2Like {
     return out.fromArray(array, offset);
   }
 
+  /** Writes `(x, y)` of `v` into an interleaved array/TypedArray starting at `offset`, or returns a new `[x, y]` tuple. */
+  static toArray(v: ReadonlyVec2): [number, number];
+  static toArray<T extends MutableArrayLike<number>>(v: ReadonlyVec2, out: T, offset?: number): T;
+  static toArray(
+    v: ReadonlyVec2,
+    out?: MutableArrayLike<number>,
+    offset = 0,
+  ): MutableArrayLike<number> {
+    if (out === undefined) {
+      return [v.x, v.y];
+    }
+    out[offset] = v.x;
+    out[offset + 1] = v.y;
+    return out;
+  }
+
   /** Reads `(x, y)` from separate SoA buffers at `index` into `out`. */
   static fromSoA(
     xs: ArrayLike<number>,

@@ -591,6 +591,29 @@ export class Transform2D implements Transform2DLike {
     return out.fromArray(array, offset);
   }
 
+  /** Writes `[px, py, rotation, sx, sy]` of `t` into an interleaved array/TypedArray starting at `offset`, or returns a new 5-element tuple. */
+  static toArray(t: ReadonlyTransform2D): [number, number, number, number, number];
+  static toArray<T extends MutableArrayLike<number>>(
+    t: ReadonlyTransform2D,
+    out: T,
+    offset?: number,
+  ): T;
+  static toArray(
+    t: ReadonlyTransform2D,
+    out?: MutableArrayLike<number>,
+    offset = 0,
+  ): MutableArrayLike<number> {
+    if (out === undefined) {
+      return [t.position.x, t.position.y, t.rotation, t.scale.x, t.scale.y];
+    }
+    out[offset] = t.position.x;
+    out[offset + 1] = t.position.y;
+    out[offset + 2] = t.rotation;
+    out[offset + 3] = t.scale.x;
+    out[offset + 4] = t.scale.y;
+    return out;
+  }
+
   /** Reads `(position, rotation, scale)` from SoA buffers at `index` into `out`. */
   static fromSoA(
     pxs: ArrayLike<number>,

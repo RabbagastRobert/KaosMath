@@ -409,6 +409,30 @@ export class Triangle2D implements Triangle2DLike {
     return out.fromArray(array, offset);
   }
 
+  /** Writes `[ax, ay, bx, by, cx, cy]` of `t` into an interleaved array/TypedArray starting at `offset`, or returns a new 6-element tuple. */
+  static toArray(t: ReadonlyTriangle2D): [number, number, number, number, number, number];
+  static toArray<T extends MutableArrayLike<number>>(
+    t: ReadonlyTriangle2D,
+    out: T,
+    offset?: number,
+  ): T;
+  static toArray(
+    t: ReadonlyTriangle2D,
+    out?: MutableArrayLike<number>,
+    offset = 0,
+  ): MutableArrayLike<number> {
+    if (out === undefined) {
+      return [t.a.x, t.a.y, t.b.x, t.b.y, t.c.x, t.c.y];
+    }
+    out[offset] = t.a.x;
+    out[offset + 1] = t.a.y;
+    out[offset + 2] = t.b.x;
+    out[offset + 3] = t.b.y;
+    out[offset + 4] = t.c.x;
+    out[offset + 5] = t.c.y;
+    return out;
+  }
+
   /** Reads `(a.x, a.y, b.x, b.y, c.x, c.y)` from separate SoA buffers at `index` into `out`. */
   static fromSoA(
     aXs: ArrayLike<number>,

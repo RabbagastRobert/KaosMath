@@ -563,6 +563,24 @@ export class Vec4 implements Vec4Like {
     return out.fromArray(array, offset);
   }
 
+  /** Writes `(x, y, z, w)` of `v` into an interleaved array/TypedArray starting at `offset`, or returns a new `[x, y, z, w]` tuple. */
+  static toArray(v: ReadonlyVec4): [number, number, number, number];
+  static toArray<T extends MutableArrayLike<number>>(v: ReadonlyVec4, out: T, offset?: number): T;
+  static toArray(
+    v: ReadonlyVec4,
+    out?: MutableArrayLike<number>,
+    offset = 0,
+  ): MutableArrayLike<number> {
+    if (out === undefined) {
+      return [v.x, v.y, v.z, v.w];
+    }
+    out[offset] = v.x;
+    out[offset + 1] = v.y;
+    out[offset + 2] = v.z;
+    out[offset + 3] = v.w;
+    return out;
+  }
+
   /** Reads `(x, y, z, w)` from separate SoA buffers at `index` into `out`. */
   static fromSoA(
     xs: ArrayLike<number>,

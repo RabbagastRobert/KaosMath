@@ -692,6 +692,34 @@ export class CatmullRom2D implements CatmullRom2DLike {
     return out.fromArray(array, offset, count, closed, curveType, tension);
   }
 
+  /** Writes `[x0, y0, x1, y1, ...]` of `c` into `out` starting at `offset`, or returns a new flat `number[]`. */
+  static toArray(c: ReadonlyCatmullRom2D): number[];
+  static toArray<T extends MutableArrayLike<number>>(
+    c: ReadonlyCatmullRom2D,
+    out: T,
+    offset?: number,
+  ): T;
+  static toArray(
+    c: ReadonlyCatmullRom2D,
+    out?: MutableArrayLike<number>,
+    offset = 0,
+  ): MutableArrayLike<number> {
+    const n = c.points.length;
+    if (out === undefined) {
+      const result: number[] = [];
+      for (let i = 0; i < n; i++) {
+        result.push(c.points[i].x, c.points[i].y);
+      }
+      return result;
+    }
+    for (let i = 0; i < n; i++) {
+      const idx = offset + i * 2;
+      out[idx] = c.points[i].x;
+      out[idx + 1] = c.points[i].y;
+    }
+    return out;
+  }
+
   /** Writes the exact equivalent cubic `Bezier2D` for segment `segmentIndex` of `c` into `out`. */
   static getSegmentBezier(
     c: ReadonlyCatmullRom2D,

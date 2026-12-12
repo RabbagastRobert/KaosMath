@@ -419,6 +419,45 @@ export class OrientedCylinder implements OrientedCylinderLike {
     return out.fromArray(array, offset);
   }
 
+  /** Writes `[cx, cy, cz, radius, height, qx, qy, qz, qw]` of `c` into `out` starting at `offset`, or returns a new 9-element tuple. */
+  static toArray(
+    c: ReadonlyOrientedCylinder,
+  ): [number, number, number, number, number, number, number, number, number];
+  static toArray<T extends MutableArrayLike<number>>(
+    c: ReadonlyOrientedCylinder,
+    out: T,
+    offset?: number,
+  ): T;
+  static toArray(
+    c: ReadonlyOrientedCylinder,
+    out?: MutableArrayLike<number>,
+    offset = 0,
+  ): MutableArrayLike<number> {
+    if (out === undefined) {
+      return [
+        c.center.x,
+        c.center.y,
+        c.center.z,
+        c.radius,
+        c.height,
+        c.rotation.x,
+        c.rotation.y,
+        c.rotation.z,
+        c.rotation.w,
+      ];
+    }
+    out[offset] = c.center.x;
+    out[offset + 1] = c.center.y;
+    out[offset + 2] = c.center.z;
+    out[offset + 3] = c.radius;
+    out[offset + 4] = c.height;
+    out[offset + 5] = c.rotation.x;
+    out[offset + 6] = c.rotation.y;
+    out[offset + 7] = c.rotation.z;
+    out[offset + 8] = c.rotation.w;
+    return out;
+  }
+
   /** Transforms `c` by a 4x4 affine matrix `m` into `out`. */
   static transformMat4(
     c: ReadonlyOrientedCylinder,

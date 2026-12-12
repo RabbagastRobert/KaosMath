@@ -2289,6 +2289,75 @@ export class Mat4 implements Mat4Like {
     return out.fromArray(array, offset);
   }
 
+  /**
+   * Writes all 16 elements of `m` in column-major order into an array/TypedArray starting at `offset`,
+   * or returns a new 16-element tuple.
+   */
+  static toArray(
+    m: ReadonlyMat4,
+  ): [
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+  ];
+  static toArray<T extends MutableArrayLike<number>>(m: ReadonlyMat4, out: T, offset?: number): T;
+  static toArray(
+    m: ReadonlyMat4,
+    out?: MutableArrayLike<number>,
+    offset = 0,
+  ): MutableArrayLike<number> {
+    if (out === undefined) {
+      return [
+        m.m00,
+        m.m10,
+        m.m20,
+        m.m30,
+        m.m01,
+        m.m11,
+        m.m21,
+        m.m31,
+        m.m02,
+        m.m12,
+        m.m22,
+        m.m32,
+        m.m03,
+        m.m13,
+        m.m23,
+        m.m33,
+      ];
+    }
+    out[offset] = m.m00;
+    out[offset + 1] = m.m10;
+    out[offset + 2] = m.m20;
+    out[offset + 3] = m.m30;
+    out[offset + 4] = m.m01;
+    out[offset + 5] = m.m11;
+    out[offset + 6] = m.m21;
+    out[offset + 7] = m.m31;
+    out[offset + 8] = m.m02;
+    out[offset + 9] = m.m12;
+    out[offset + 10] = m.m22;
+    out[offset + 11] = m.m32;
+    out[offset + 12] = m.m03;
+    out[offset + 13] = m.m13;
+    out[offset + 14] = m.m23;
+    out[offset + 15] = m.m33;
+    return out;
+  }
+
   /** Creates a matrix from four column vectors into `out`. */
   static fromColumns(
     col0: ReadonlyVec4,

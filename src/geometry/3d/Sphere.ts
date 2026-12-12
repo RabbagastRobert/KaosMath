@@ -572,6 +572,24 @@ export class Sphere implements SphereLike {
     return out.fromArray(array, offset);
   }
 
+  /** Writes `[cx, cy, cz, radius]` of `s` into an interleaved array/TypedArray starting at `offset`, or returns a new 4-element tuple. */
+  static toArray(s: ReadonlySphere): [number, number, number, number];
+  static toArray<T extends MutableArrayLike<number>>(s: ReadonlySphere, out: T, offset?: number): T;
+  static toArray(
+    s: ReadonlySphere,
+    out?: MutableArrayLike<number>,
+    offset = 0,
+  ): MutableArrayLike<number> {
+    if (out === undefined) {
+      return [s.center.x, s.center.y, s.center.z, s.radius];
+    }
+    out[offset] = s.center.x;
+    out[offset + 1] = s.center.y;
+    out[offset + 2] = s.center.z;
+    out[offset + 3] = s.radius;
+    return out;
+  }
+
   /** Reads `(center.x, center.y, center.z, radius)` from separate SoA buffers at `index` into `out`. */
   static fromSoA(
     xs: ArrayLike<number>,

@@ -422,6 +422,26 @@ export class Line3D implements Line3DLike {
     return out.fromArray(array, offset);
   }
 
+  /** Writes `[ox, oy, oz, dx, dy, dz]` of `l` into an interleaved array/TypedArray starting at `offset`, or returns a new 6-element tuple. */
+  static toArray(l: ReadonlyLine3D): [number, number, number, number, number, number];
+  static toArray<T extends MutableArrayLike<number>>(l: ReadonlyLine3D, out: T, offset?: number): T;
+  static toArray(
+    l: ReadonlyLine3D,
+    out?: MutableArrayLike<number>,
+    offset = 0,
+  ): MutableArrayLike<number> {
+    if (out === undefined) {
+      return [l.origin.x, l.origin.y, l.origin.z, l.direction.x, l.direction.y, l.direction.z];
+    }
+    out[offset] = l.origin.x;
+    out[offset + 1] = l.origin.y;
+    out[offset + 2] = l.origin.z;
+    out[offset + 3] = l.direction.x;
+    out[offset + 4] = l.direction.y;
+    out[offset + 5] = l.direction.z;
+    return out;
+  }
+
   /** Reads `(origin, direction)` from separate SoA buffers at `index` into `out`. */
   static fromSoA(
     originXs: ArrayLike<number>,

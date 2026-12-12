@@ -1039,6 +1039,24 @@ export class Quat implements QuatLike {
     return out.fromArray(array, offset);
   }
 
+  /** Writes `(x, y, z, w)` of `q` into an interleaved array/TypedArray starting at `offset`, or returns a new `[x, y, z, w]` tuple. */
+  static toArray(q: ReadonlyQuat): [number, number, number, number];
+  static toArray<T extends MutableArrayLike<number>>(q: ReadonlyQuat, out: T, offset?: number): T;
+  static toArray(
+    q: ReadonlyQuat,
+    out?: MutableArrayLike<number>,
+    offset = 0,
+  ): MutableArrayLike<number> {
+    if (out === undefined) {
+      return [q.x, q.y, q.z, q.w];
+    }
+    out[offset] = q.x;
+    out[offset + 1] = q.y;
+    out[offset + 2] = q.z;
+    out[offset + 3] = q.w;
+    return out;
+  }
+
   /** Reads `(x, y, z, w)` from separate SoA buffers at `index` into `out`. */
   static fromSoA(
     xs: ArrayLike<number>,

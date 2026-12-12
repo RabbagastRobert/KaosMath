@@ -641,6 +641,36 @@ export class Polygon implements PolygonLike {
     return out.fromArray(array, offset, count);
   }
 
+  /**
+   * Writes `[x0, y0, x1, y1, ...]` of `p` into an interleaved array/TypedArray starting at `offset`,
+   * or returns a new flat `number[]`.
+   */
+  static toArray(p: ReadonlyPolygon): number[];
+  static toArray<T extends MutableArrayLike<number>>(
+    p: ReadonlyPolygon,
+    out: T,
+    offset?: number,
+  ): T;
+  static toArray(
+    p: ReadonlyPolygon,
+    out?: MutableArrayLike<number>,
+    offset = 0,
+  ): MutableArrayLike<number> {
+    const n = p.vertices.length;
+    if (out === undefined) {
+      const result: number[] = [];
+      for (let i = 0; i < n; i++) {
+        result.push(p.vertices[i].x, p.vertices[i].y);
+      }
+      return result;
+    }
+    for (let i = 0; i < n; i++) {
+      out[offset + i * 2] = p.vertices[i].x;
+      out[offset + i * 2 + 1] = p.vertices[i].y;
+    }
+    return out;
+  }
+
   //////// Static operations (non-mutating, optional `out` target)
 
   /** Translates `p` by `offset` into `out`. */

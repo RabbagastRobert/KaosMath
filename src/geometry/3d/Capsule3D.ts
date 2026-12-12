@@ -641,6 +641,31 @@ export class Capsule3D implements Capsule3DLike {
     return out.fromArray(array, offset);
   }
 
+  /** Writes `[sx, sy, sz, ex, ey, ez, radius]` of `c` into an interleaved array/TypedArray starting at `offset`, or returns a new 7-element tuple. */
+  static toArray(c: ReadonlyCapsule3D): [number, number, number, number, number, number, number];
+  static toArray<T extends MutableArrayLike<number>>(
+    c: ReadonlyCapsule3D,
+    out: T,
+    offset?: number,
+  ): T;
+  static toArray(
+    c: ReadonlyCapsule3D,
+    out?: MutableArrayLike<number>,
+    offset = 0,
+  ): MutableArrayLike<number> {
+    if (out === undefined) {
+      return [c.start.x, c.start.y, c.start.z, c.end.x, c.end.y, c.end.z, c.radius];
+    }
+    out[offset] = c.start.x;
+    out[offset + 1] = c.start.y;
+    out[offset + 2] = c.start.z;
+    out[offset + 3] = c.end.x;
+    out[offset + 4] = c.end.y;
+    out[offset + 5] = c.end.z;
+    out[offset + 6] = c.radius;
+    return out;
+  }
+
   /** Reads `(start.x, start.y, start.z, end.x, end.y, end.z, radius)` from separate SoA buffers at `index` into `out`. */
   static fromSoA(
     startXs: ArrayLike<number>,

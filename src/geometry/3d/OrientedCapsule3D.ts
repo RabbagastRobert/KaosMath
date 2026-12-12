@@ -1008,6 +1008,45 @@ export class OrientedCapsule3D implements OrientedCapsule3DLike {
     return out.fromArray(array, offset);
   }
 
+  /** Writes `[cx, cy, cz, halfHeight, radius, qx, qy, qz, qw]` of `c` into an interleaved array/TypedArray starting at `offset`, or returns a new 9-element tuple. */
+  static toArray(
+    c: ReadonlyOrientedCapsule3D,
+  ): [number, number, number, number, number, number, number, number, number];
+  static toArray<T extends MutableArrayLike<number>>(
+    c: ReadonlyOrientedCapsule3D,
+    out: T,
+    offset?: number,
+  ): T;
+  static toArray(
+    c: ReadonlyOrientedCapsule3D,
+    out?: MutableArrayLike<number>,
+    offset = 0,
+  ): MutableArrayLike<number> {
+    if (out === undefined) {
+      return [
+        c.center.x,
+        c.center.y,
+        c.center.z,
+        c.halfHeight,
+        c.radius,
+        c.rotation.x,
+        c.rotation.y,
+        c.rotation.z,
+        c.rotation.w,
+      ];
+    }
+    out[offset] = c.center.x;
+    out[offset + 1] = c.center.y;
+    out[offset + 2] = c.center.z;
+    out[offset + 3] = c.halfHeight;
+    out[offset + 4] = c.radius;
+    out[offset + 5] = c.rotation.x;
+    out[offset + 6] = c.rotation.y;
+    out[offset + 7] = c.rotation.z;
+    out[offset + 8] = c.rotation.w;
+    return out;
+  }
+
   /** Reads `(center, halfHeight, radius, rotation)` from separate SoA buffers at `index` into `out`. */
   static fromSoA(
     cxs: ArrayLike<number>,

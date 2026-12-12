@@ -370,6 +370,24 @@ export class Line2D implements Line2DLike {
     return out.fromArray(array, offset);
   }
 
+  /** Writes `[ox, oy, dx, dy]` of `l` into an interleaved array/TypedArray starting at `offset`, or returns a new 4-element tuple. */
+  static toArray(l: ReadonlyLine2D): [number, number, number, number];
+  static toArray<T extends MutableArrayLike<number>>(l: ReadonlyLine2D, out: T, offset?: number): T;
+  static toArray(
+    l: ReadonlyLine2D,
+    out?: MutableArrayLike<number>,
+    offset = 0,
+  ): MutableArrayLike<number> {
+    if (out === undefined) {
+      return [l.origin.x, l.origin.y, l.direction.x, l.direction.y];
+    }
+    out[offset] = l.origin.x;
+    out[offset + 1] = l.origin.y;
+    out[offset + 2] = l.direction.x;
+    out[offset + 3] = l.direction.y;
+    return out;
+  }
+
   /** Reads `(origin.x, origin.y, direction.x, direction.y)` from separate SoA buffers at `index` into `out`. */
   static fromSoA(
     originXs: ArrayLike<number>,

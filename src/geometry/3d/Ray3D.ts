@@ -528,6 +528,26 @@ export class Ray3D implements Ray3DLike {
     return out.fromArray(array, offset);
   }
 
+  /** Writes `[ox, oy, oz, dx, dy, dz]` of `r` into an interleaved array/TypedArray starting at `offset`, or returns a new 6-element tuple. */
+  static toArray(r: ReadonlyRay3D): [number, number, number, number, number, number];
+  static toArray<T extends MutableArrayLike<number>>(r: ReadonlyRay3D, out: T, offset?: number): T;
+  static toArray(
+    r: ReadonlyRay3D,
+    out?: MutableArrayLike<number>,
+    offset = 0,
+  ): MutableArrayLike<number> {
+    if (out === undefined) {
+      return [r.origin.x, r.origin.y, r.origin.z, r.direction.x, r.direction.y, r.direction.z];
+    }
+    out[offset] = r.origin.x;
+    out[offset + 1] = r.origin.y;
+    out[offset + 2] = r.origin.z;
+    out[offset + 3] = r.direction.x;
+    out[offset + 4] = r.direction.y;
+    out[offset + 5] = r.direction.z;
+    return out;
+  }
+
   /** Reads `(origin, direction)` from separate SoA buffers at `index` into `out`. */
   static fromSoA(
     originXs: ArrayLike<number>,

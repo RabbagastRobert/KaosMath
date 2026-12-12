@@ -659,6 +659,29 @@ export class Ellipse implements EllipseLike {
     return out.fromArray(array, offset);
   }
 
+  /** Writes `[cx, cy, radiusX, radiusY, rotation]` of `e` into an interleaved array/TypedArray starting at `offset`, or returns a new 5-element tuple. */
+  static toArray(e: ReadonlyEllipse): [number, number, number, number, number];
+  static toArray<T extends MutableArrayLike<number>>(
+    e: ReadonlyEllipse,
+    out: T,
+    offset?: number,
+  ): T;
+  static toArray(
+    e: ReadonlyEllipse,
+    out?: MutableArrayLike<number>,
+    offset = 0,
+  ): MutableArrayLike<number> {
+    if (out === undefined) {
+      return [e.center.x, e.center.y, e.radiusX, e.radiusY, e.rotation];
+    }
+    out[offset] = e.center.x;
+    out[offset + 1] = e.center.y;
+    out[offset + 2] = e.radiusX;
+    out[offset + 3] = e.radiusY;
+    out[offset + 4] = e.rotation;
+    return out;
+  }
+
   /** Reads `(center.x, center.y, radiusX, radiusY, rotation)` from separate SoA buffers at `index` into `out`. */
   static fromSoA(
     xs: ArrayLike<number>,

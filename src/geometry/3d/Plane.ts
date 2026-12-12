@@ -455,6 +455,24 @@ export class Plane implements PlaneLike {
     return out.fromArray(array, offset);
   }
 
+  /** Writes `[nx, ny, nz, constant]` of `p` into an interleaved array/TypedArray starting at `offset`, or returns a new 4-element tuple. */
+  static toArray(p: ReadonlyPlane): [number, number, number, number];
+  static toArray<T extends MutableArrayLike<number>>(p: ReadonlyPlane, out: T, offset?: number): T;
+  static toArray(
+    p: ReadonlyPlane,
+    out?: MutableArrayLike<number>,
+    offset = 0,
+  ): MutableArrayLike<number> {
+    if (out === undefined) {
+      return [p.normal.x, p.normal.y, p.normal.z, p.constant];
+    }
+    out[offset] = p.normal.x;
+    out[offset + 1] = p.normal.y;
+    out[offset + 2] = p.normal.z;
+    out[offset + 3] = p.constant;
+    return out;
+  }
+
   /** Reads `(normal.x, normal.y, normal.z, constant)` from separate SoA buffers at `index` into `out`. */
   static fromSoA(
     nxs: ArrayLike<number>,

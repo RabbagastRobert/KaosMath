@@ -729,6 +729,31 @@ export class Frustum implements FrustumLike {
     return out.fromArray(array, offset);
   }
 
+  /**
+   * Writes 24 numbers (`[nx, ny, nz, c]` × 6 in order `left, right, bottom, top, near, far`)
+   * of `f` into `out` starting at `offset`, or returns a new 24-element array.
+   */
+  static toArray(f: ReadonlyFrustum): number[];
+  static toArray<T extends MutableArrayLike<number>>(
+    f: ReadonlyFrustum,
+    out: T,
+    offset?: number,
+  ): T;
+  static toArray(
+    f: ReadonlyFrustum,
+    out?: MutableArrayLike<number>,
+    offset = 0,
+  ): MutableArrayLike<number> {
+    const target: MutableArrayLike<number> = out ?? [];
+    Plane.toArray(f.left, target, offset);
+    Plane.toArray(f.right, target, offset + 4);
+    Plane.toArray(f.bottom, target, offset + 8);
+    Plane.toArray(f.top, target, offset + 12);
+    Plane.toArray(f.near, target, offset + 16);
+    Plane.toArray(f.far, target, offset + 20);
+    return target;
+  }
+
   /** Reads the 6 frustum planes from per-plane SoA buffers (`[nx, ny, nz, constant]` at `index * 4`) into `out`. */
   static fromSoA(
     lefts: ArrayLike<number>,

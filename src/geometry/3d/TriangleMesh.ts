@@ -1037,6 +1037,38 @@ export class TriangleMesh implements TriangleMeshLike {
     return out.fromArray(array, offset);
   }
 
+  /**
+   * Writes `[vertexCount, indexCount, ...positions, ...indices]` of `m` into `out` starting at
+   * `offset` so `fromArray(toArray(m))` losslessly round-trips both vertex positions and triangle
+   * indices.
+   */
+  static toArray(m: ReadonlyTriangleMesh): number[];
+  static toArray<T extends MutableArrayLike<number>>(
+    m: ReadonlyTriangleMesh,
+    out: T,
+    offset?: number,
+  ): T;
+  static toArray(
+    m: ReadonlyTriangleMesh,
+    out?: MutableArrayLike<number>,
+    offset = 0,
+  ): MutableArrayLike<number> {
+    const target: MutableArrayLike<number> = out ?? [];
+    const pLen = m.positions.length;
+    const iLen = m.indices.length;
+    target[offset] = Math.floor(pLen / 3);
+    target[offset + 1] = iLen;
+    const posStart = offset + 2;
+    for (let i = 0; i < pLen; i++) {
+      target[posStart + i] = m.positions[i];
+    }
+    const idxStart = posStart + pLen;
+    for (let i = 0; i < iLen; i++) {
+      target[idxStart + i] = m.indices[i];
+    }
+    return target;
+  }
+
   /** Populates `out` from a list of `Triangle3D` objects. */
   static fromTriangles(
     triangles: ArrayLike<ReadonlyTriangle3D>,

@@ -319,6 +319,24 @@ export class Ray2D implements Ray2DLike {
     return out.fromArray(array, offset);
   }
 
+  /** Writes `[ox, oy, dx, dy]` of `r` into an interleaved array/TypedArray starting at `offset`, or returns a new 4-element tuple. */
+  static toArray(r: ReadonlyRay2D): [number, number, number, number];
+  static toArray<T extends MutableArrayLike<number>>(r: ReadonlyRay2D, out: T, offset?: number): T;
+  static toArray(
+    r: ReadonlyRay2D,
+    out?: MutableArrayLike<number>,
+    offset = 0,
+  ): MutableArrayLike<number> {
+    if (out === undefined) {
+      return [r.origin.x, r.origin.y, r.direction.x, r.direction.y];
+    }
+    out[offset] = r.origin.x;
+    out[offset + 1] = r.origin.y;
+    out[offset + 2] = r.direction.x;
+    out[offset + 3] = r.direction.y;
+    return out;
+  }
+
   /** Reads `(origin.x, origin.y, direction.x, direction.y)` from separate SoA buffers at `index` into `out`. */
   static fromSoA(
     originXs: ArrayLike<number>,

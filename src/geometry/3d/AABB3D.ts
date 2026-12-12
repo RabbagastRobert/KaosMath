@@ -842,6 +842,26 @@ export class AABB3D implements AABB3DLike {
     return out.fromArray(array, offset);
   }
 
+  /** Writes `[minX, minY, minZ, maxX, maxY, maxZ]` of `b` into an interleaved array/TypedArray starting at `offset`, or returns a new 6-element tuple. */
+  static toArray(b: ReadonlyAABB3D): [number, number, number, number, number, number];
+  static toArray<T extends MutableArrayLike<number>>(b: ReadonlyAABB3D, out: T, offset?: number): T;
+  static toArray(
+    b: ReadonlyAABB3D,
+    out?: MutableArrayLike<number>,
+    offset = 0,
+  ): MutableArrayLike<number> {
+    if (out === undefined) {
+      return [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z];
+    }
+    out[offset] = b.min.x;
+    out[offset + 1] = b.min.y;
+    out[offset + 2] = b.min.z;
+    out[offset + 3] = b.max.x;
+    out[offset + 4] = b.max.y;
+    out[offset + 5] = b.max.z;
+    return out;
+  }
+
   /** Reads `(min.x, min.y, min.z, max.x, max.y, max.z)` from separate SoA buffers at `index` into `out`. */
   static fromSoA(
     minXs: ArrayLike<number>,

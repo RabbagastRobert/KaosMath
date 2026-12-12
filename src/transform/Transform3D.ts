@@ -928,6 +928,47 @@ export class Transform3D implements Transform3DLike {
     return out.fromArray(array, offset);
   }
 
+  /** Writes `[px, py, pz, qx, qy, qz, qw, sx, sy, sz]` of `t` into an interleaved array/TypedArray starting at `offset`, or returns a new 10-element tuple. */
+  static toArray(
+    t: ReadonlyTransform3D,
+  ): [number, number, number, number, number, number, number, number, number, number];
+  static toArray<T extends MutableArrayLike<number>>(
+    t: ReadonlyTransform3D,
+    out: T,
+    offset?: number,
+  ): T;
+  static toArray(
+    t: ReadonlyTransform3D,
+    out?: MutableArrayLike<number>,
+    offset = 0,
+  ): MutableArrayLike<number> {
+    if (out === undefined) {
+      return [
+        t.position.x,
+        t.position.y,
+        t.position.z,
+        t.rotation.x,
+        t.rotation.y,
+        t.rotation.z,
+        t.rotation.w,
+        t.scale.x,
+        t.scale.y,
+        t.scale.z,
+      ];
+    }
+    out[offset] = t.position.x;
+    out[offset + 1] = t.position.y;
+    out[offset + 2] = t.position.z;
+    out[offset + 3] = t.rotation.x;
+    out[offset + 4] = t.rotation.y;
+    out[offset + 5] = t.rotation.z;
+    out[offset + 6] = t.rotation.w;
+    out[offset + 7] = t.scale.x;
+    out[offset + 8] = t.scale.y;
+    out[offset + 9] = t.scale.z;
+    return out;
+  }
+
   /** Reads `(position, rotation, scale)` from SoA buffers at `index` into `out`. */
   static fromSoA(
     pxs: ArrayLike<number>,

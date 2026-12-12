@@ -424,6 +424,30 @@ export class Segment3D implements Segment3DLike {
     return out.fromArray(array, offset);
   }
 
+  /** Writes `[startX, startY, startZ, endX, endY, endZ]` of `s` into an interleaved array/TypedArray starting at `offset`, or returns a new 6-element tuple. */
+  static toArray(s: ReadonlySegment3D): [number, number, number, number, number, number];
+  static toArray<T extends MutableArrayLike<number>>(
+    s: ReadonlySegment3D,
+    out: T,
+    offset?: number,
+  ): T;
+  static toArray(
+    s: ReadonlySegment3D,
+    out?: MutableArrayLike<number>,
+    offset = 0,
+  ): MutableArrayLike<number> {
+    if (out === undefined) {
+      return [s.start.x, s.start.y, s.start.z, s.end.x, s.end.y, s.end.z];
+    }
+    out[offset] = s.start.x;
+    out[offset + 1] = s.start.y;
+    out[offset + 2] = s.start.z;
+    out[offset + 3] = s.end.x;
+    out[offset + 4] = s.end.y;
+    out[offset + 5] = s.end.z;
+    return out;
+  }
+
   /** Reads `(start.x, start.y, start.z, end.x, end.y, end.z)` from separate SoA buffers at `index` into `out`. */
   static fromSoA(
     startXs: ArrayLike<number>,

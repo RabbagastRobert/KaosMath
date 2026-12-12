@@ -500,6 +500,23 @@ export class Circle implements CircleLike {
     return out.fromArray(array, offset);
   }
 
+  /** Writes `[cx, cy, radius]` of `c` into an interleaved array/TypedArray starting at `offset`, or returns a new `[cx, cy, radius]` tuple. */
+  static toArray(c: ReadonlyCircle): [number, number, number];
+  static toArray<T extends MutableArrayLike<number>>(c: ReadonlyCircle, out: T, offset?: number): T;
+  static toArray(
+    c: ReadonlyCircle,
+    out?: MutableArrayLike<number>,
+    offset = 0,
+  ): MutableArrayLike<number> {
+    if (out === undefined) {
+      return [c.center.x, c.center.y, c.radius];
+    }
+    out[offset] = c.center.x;
+    out[offset + 1] = c.center.y;
+    out[offset + 2] = c.radius;
+    return out;
+  }
+
   /** Reads `(center.x, center.y, radius)` from separate SoA buffers at `index` into `out`. */
   static fromSoA(
     xs: ArrayLike<number>,

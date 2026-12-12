@@ -532,6 +532,29 @@ export class Capsule2D implements Capsule2DLike {
     return out.fromArray(array, offset);
   }
 
+  /** Writes `[sx, sy, ex, ey, radius]` of `c` into an interleaved array/TypedArray starting at `offset`, or returns a new 5-element tuple. */
+  static toArray(c: ReadonlyCapsule2D): [number, number, number, number, number];
+  static toArray<T extends MutableArrayLike<number>>(
+    c: ReadonlyCapsule2D,
+    out: T,
+    offset?: number,
+  ): T;
+  static toArray(
+    c: ReadonlyCapsule2D,
+    out?: MutableArrayLike<number>,
+    offset = 0,
+  ): MutableArrayLike<number> {
+    if (out === undefined) {
+      return [c.start.x, c.start.y, c.end.x, c.end.y, c.radius];
+    }
+    out[offset] = c.start.x;
+    out[offset + 1] = c.start.y;
+    out[offset + 2] = c.end.x;
+    out[offset + 3] = c.end.y;
+    out[offset + 4] = c.radius;
+    return out;
+  }
+
   /** Reads `(start.x, start.y, end.x, end.y, radius)` from separate SoA buffers at `index` into `out`. */
   static fromSoA(
     startXs: ArrayLike<number>,

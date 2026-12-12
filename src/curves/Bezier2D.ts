@@ -699,6 +699,34 @@ export class Bezier2D implements Bezier2DLike {
     return out.fromArray(array, offset);
   }
 
+  /** Writes `[p0x, p0y, p1x, p1y, p2x, p2y, p3x, p3y]` of `b` into an interleaved array/TypedArray starting at `offset`, or returns a new 8-element tuple. */
+  static toArray(
+    b: ReadonlyBezier2D,
+  ): [number, number, number, number, number, number, number, number];
+  static toArray<T extends MutableArrayLike<number>>(
+    b: ReadonlyBezier2D,
+    out: T,
+    offset?: number,
+  ): T;
+  static toArray(
+    b: ReadonlyBezier2D,
+    out?: MutableArrayLike<number>,
+    offset = 0,
+  ): MutableArrayLike<number> {
+    if (out === undefined) {
+      return [b.p0.x, b.p0.y, b.p1.x, b.p1.y, b.p2.x, b.p2.y, b.p3.x, b.p3.y];
+    }
+    out[offset] = b.p0.x;
+    out[offset + 1] = b.p0.y;
+    out[offset + 2] = b.p1.x;
+    out[offset + 3] = b.p1.y;
+    out[offset + 4] = b.p2.x;
+    out[offset + 5] = b.p2.y;
+    out[offset + 6] = b.p3.x;
+    out[offset + 7] = b.p3.y;
+    return out;
+  }
+
   /** Reads control points from separate SoA buffers at `index` into `out`. */
   static fromSoA(
     p0Xs: ArrayLike<number>,

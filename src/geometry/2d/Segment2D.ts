@@ -387,6 +387,28 @@ export class Segment2D implements Segment2DLike {
     return out.fromArray(array, offset);
   }
 
+  /** Writes `[startX, startY, endX, endY]` of `s` into an interleaved array/TypedArray starting at `offset`, or returns a new 4-element tuple. */
+  static toArray(s: ReadonlySegment2D): [number, number, number, number];
+  static toArray<T extends MutableArrayLike<number>>(
+    s: ReadonlySegment2D,
+    out: T,
+    offset?: number,
+  ): T;
+  static toArray(
+    s: ReadonlySegment2D,
+    out?: MutableArrayLike<number>,
+    offset = 0,
+  ): MutableArrayLike<number> {
+    if (out === undefined) {
+      return [s.start.x, s.start.y, s.end.x, s.end.y];
+    }
+    out[offset] = s.start.x;
+    out[offset + 1] = s.start.y;
+    out[offset + 2] = s.end.x;
+    out[offset + 3] = s.end.y;
+    return out;
+  }
+
   /** Reads `(start.x, start.y, end.x, end.y)` from separate SoA buffers at `index` into `out`. */
   static fromSoA(
     startXs: ArrayLike<number>,
