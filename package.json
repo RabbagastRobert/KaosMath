@@ -1,6 +1,6 @@
 {
   "name": "kaosmath",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Zero-dependency TypeScript math library for 2D/3D game development, WebGL/WebGPU rendering, physics, and ECS architectures",
   "keywords": [
     "bvh",
